@@ -1,8 +1,22 @@
-"""Fiabilisation du gabarit (F-18 ; banque de tests : T-FMT-09 à T-FMT-23).
+"""Fiabilisation du gabarit (F-18 ; banque de tests : T-FMT-09 à T-FMT-23) et contrôles ajoutés par
+F-17 (T-FMT-24 à T-FMT-27, T-PDF-05).
 
 Tests d'acceptation écrits avant l'implémentation, avec T-FMT-07a et 07b (`test_format.py`),
 dont les marqueurs xfail sont retirés. T-FMT-19 à 23 viennent de la revue croisée de F-18
 (25/11/2026). Données fictives uniquement.
+
+F-17 (contrats des vagues 3 à 5, § 8.1 et 8.11) : `verifier_facture(…, ref_bon_commande=None)` contrôle
+le bon de commande (ligne vide sans référence) et chaque ligne d'adresse du destinataire
+(`_lignes_destinataire`, partagée avec l'écriture) ; `montant_total_releve(ws, *, entite)` rend Σ
+`montant(heures, taux)` relus dans les lignes de cours ; une valeur parasite sous la dernière séance,
+dans la plage du `=SUM` du total, est signalée avec sa ligne (T-FMT-27). Les tests de rendu qui lancent
+LibreOffice passent par un profil isolé et temporaire (`-env:UserInstallation`, T-PDF-05) : avec le
+profil par défaut, deux conversions lancées en même temps sur le poste peuvent échouer en silence
+(code 0, aucun PDF), constat des vagues 3 et 4. Lectures retenues (`💡 [proposé — à valider]`) : les écarts du bon
+de commande, de son libellé et de l'adresse portent les clés `bon_commande`, `bon_commande_libelle` et
+`destinataire_adresse` du relevé ; `montant_total_releve` rend la somme exacte, non arrondie ; les
+rendus successifs d'une exécution des tests partagent un profil isolé temporaire, deux rendus
+simultanés ont chacun le leur.
 
 Mesures retenues, déterministes :
 
@@ -31,11 +45,19 @@ Mesures retenues, déterministes :
 
 from __future__ import annotations
 
+import atexit
+import importlib
+import inspect
 import math
 import re
+import shutil
 import subprocess
+import sys
+import tempfile
+import threading
 import zlib
 from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -44,6 +66,7 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import column_index_from_string, get_column_letter
 
 from facturation import pcf_format as fmt
+from facturation.heures import montant as montant_exact
 from facturation.verification import trouver_libreoffice
 from tests.conftest import NDA_FICTIF, creer_master
 
@@ -91,21 +114,55 @@ def _facture(n: int, *, ref_contrat: str | None = CONTRAT, dest: dict | None = N
 
 
 def _verifier(ws, dest, groupes, n: int, *, ref_contrat: str | None = CONTRAT) -> list:
+    options = {"ref_contrat": ref_contrat}
+    # `_facture` écrit le bon de commande BON. Depuis F-17 (§ 8.1), `verifier_facture` contrôle cette
+    # ligne (vide attendue sans référence) : on lui passe la référence écrite. Le test de signature
+    # garde la banque verte avant F-17 ; il se simplifiera une fois F-17 fusionné.
+    if "ref_bon_commande" in inspect.signature(fmt.verifier_facture).parameters:
+        options["ref_bon_commande"] = BON
     return fmt.verifier_facture(
         ws, entite=ENTITE, n_facture=f"R_ECO{n:03d}", date_emission=EMISSION, dest=dest,
-        ecole_name=ECOLE, groups=groupes, ref_contrat=ref_contrat,
+        ecole_name=ECOLE, groups=groupes, **options,
     )
 
 
-def _pages_pdf(wb: Workbook, dossier: Path) -> int:
+_PROFIL_PARTAGE: list[Path] = []
+
+
+def _profil_isole() -> Path:
+    """Profil LibreOffice isolé et temporaire, partagé par les rendus successifs de cette exécution
+    des tests (T-PDF-05) ; supprimé à la fin. Un profil neuf coûte une trentaine de secondes au premier
+    lancement de LibreOffice : il n'est créé qu'une fois."""
+    if not _PROFIL_PARTAGE:
+        dossier = Path(tempfile.mkdtemp(prefix="facturation_profil_libreoffice_"))
+        atexit.register(shutil.rmtree, dossier, ignore_errors=True)
+        _PROFIL_PARTAGE.append(dossier)
+    return _PROFIL_PARTAGE[0]
+
+
+def _commande_libreoffice(dossier: Path, xlsx: Path, profil: Path) -> list[str]:
+    """Conversion en PDF par LibreOffice avec un profil isolé (`-env:UserInstallation`), comme
+    `pdf.exporter_onglet_pdf` (§ 8.3) : une autre instance de LibreOffice ouverte sur le poste ne la
+    fait plus échouer."""
+    return [str(trouver_libreoffice()), "--headless", "--norestore", f"-env:UserInstallation={profil.as_uri()}",
+            "--convert-to", "pdf", "--outdir", str(dossier), str(xlsx)]
+
+
+def _convertir_en_pdf(xlsx: Path, dossier: Path, profil: Path | None = None) -> int:
+    """Rend le classeur en PDF dans `dossier` (profil isolé : celui de l'exécution, ou `profil`) et
+    compte les pages du PDF."""
+    subprocess.run(
+        _commande_libreoffice(dossier, xlsx, profil or _profil_isole()),
+        check=True, capture_output=True, timeout=240,
+    )
+    return len(re.findall(rb"/Type\s*/Page(?!s)", (dossier / f"{xlsx.stem}.pdf").read_bytes()))
+
+
+def _pages_pdf(wb: Workbook, dossier: Path, *, profil: Path | None = None) -> int:
     """Nombre de pages du PDF rendu par LibreOffice."""
     xlsx = dossier / "facture.xlsx"
     wb.save(xlsx)
-    subprocess.run(
-        [str(trouver_libreoffice()), "--headless", "--convert-to", "pdf", "--outdir", str(dossier), str(xlsx)],
-        check=True, capture_output=True, timeout=180,
-    )
-    return len(re.findall(rb"/Type\s*/Page(?!s)", (dossier / "facture.pdf").read_bytes()))
+    return _convertir_en_pdf(xlsx, dossier, profil)
 
 
 def _sauts_manuels(ws) -> list[int]:
@@ -650,3 +707,225 @@ def test_t_fmt_23_traits_verticaux_du_tableau_sur_chaque_page(racine_fictive, n)
         if not trait(r, g, d)
     ]
     assert not manquants, f"sauts après {_sauts_manuels(ws)} ; {len(manquants)} traits manquants, dont {manquants[:8]}"
+
+
+# ──────────────────────────────────────────────────────────────────────
+# 10. F-17 : bon de commande, adresse du destinataire, montant relu, valeur parasite
+# ──────────────────────────────────────────────────────────────────────
+
+
+def _verifier_avec_bon(ws, dest, groupes, n: int, *, ref_bon_commande: str | None = BON) -> list:
+    """`verifier_facture` avec la référence du bon de commande (§ 8.1), passée explicitement."""
+    return fmt.verifier_facture(
+        ws, entite=ENTITE, n_facture=f"R_ECO{n:03d}", date_emission=EMISSION, dest=dest,
+        ecole_name=ECOLE, groups=groupes, ref_contrat=CONTRAT, ref_bon_commande=ref_bon_commande,
+    )
+
+
+@pytest.mark.parametrize(
+    ("cellule", "valeur", "cle"),
+    [
+        (None, None, None),
+        ("D14", "BC-AUTRE-9999", "bon_commande"),
+        ("C14", "Commande :", "bon_commande_libelle"),
+    ],
+    ids=["conforme", "reference", "libelle"],
+)
+def test_t_fmt_24_bon_de_commande_altere_detecte(racine_fictive, cellule, valeur, cle):
+    """T-FMT-24 — bon de commande écrit (BON) : facture conforme, aucun écart ; sa référence ou son
+    libellé altérés : un seul écart, qui nomme la clé (garde cassée)."""
+    _, ws, dest, groupes = _facture(7)
+    if cellule is not None:
+        ws[cellule] = valeur
+    ecarts = _verifier_avec_bon(ws, dest, groupes, 7)
+    if cle is None:
+        assert ecarts == []
+    else:
+        assert len(ecarts) == 1 and ecarts[0].startswith(f"ERREUR sur cellule {cle} :"), ecarts
+
+
+def test_t_fmt_24_bon_de_commande_sans_reference_ligne_vide_attendue(racine_fictive):
+    """T-FMT-24 — sans référence, la ligne du bon de commande doit être vide (comme celle du contrat) :
+    un bon de commande écrit est signalé ; le relevé lit la référence et son libellé."""
+    _, ws, dest, groupes = _facture(7)
+    pm = fmt.post_mortem(ws, entite=ENTITE)
+    assert (pm["bon_commande"], pm["bon_commande_libelle"]) == (BON, "Bon de commande :")
+    ecarts = _verifier_avec_bon(ws, dest, groupes, 7, ref_bon_commande=None)
+    assert any(e.startswith("ERREUR sur cellule bon_commande :") for e in ecarts), ecarts
+    assert all(e.startswith("ERREUR sur cellule bon_commande") for e in ecarts), ecarts
+
+
+def test_t_fmt_24_verifier_onglet_controle_le_bon_de_commande(racine_fictive):
+    """T-FMT-24 — `facture.verifier_onglet` passe `spec["ref_bon_commande"]` : un onglet écrit avec un
+    bon de commande, puis altéré, est signalé."""
+    from facturation import facture
+
+    spec = {
+        "entite": ENTITE, "ecole": "ECO", "ecole_label": ECOLE, "fichier_sortie": "ROSARI/ECO/ROSARI_ECO.xlsx",
+        "onglet": "R_ECO001 Nov 2026", "n_facture": "R_ECO001", "date_emission": "2026-12-01",
+        "ref_bon_commande": BON, "ref_contrat": CONTRAT,
+        "lignes": [{"promotion": "L3", "libelle": "Économie", "seances": [{"date": "2026-11-03", "heures": 3.5, "taux": 60}]}],
+    }
+    wb = Workbook()
+    wb.remove(wb.active)
+    dest = fmt.get_destinataire("ECO", entite=ENTITE)
+    ws = facture.ecrire_onglet(wb, spec, dest, entite=ENTITE)
+    assert facture.verifier_onglet(ws, spec, dest, entite=ENTITE) == []
+    ws["D14"] = "BC-AUTRE-9999"
+    ecarts = facture.verifier_onglet(ws, spec, dest, entite=ENTITE)
+    assert len(ecarts) == 1 and ecarts[0].startswith("ERREUR sur cellule bon_commande :"), ecarts
+
+
+def test_t_fmt_25_lignes_du_destinataire(racine_fictive):
+    """T-FMT-25 — `_lignes_destinataire` (partagée par l'écriture et le contrôle) : nom, adresse L1,
+    ville et pays sur une ligne, email ; les lignes vides sont omises."""
+    assert fmt._lignes_destinataire(fmt.get_destinataire("ECO", entite=ENTITE)) == [
+        "ÉCOLE FICTIVE B", "20 rue Test", "00000 TESTVILLE", "factures@ecole-b.example"]
+    assert fmt._lignes_destinataire(fmt.get_destinataire("ABC", entite=ENTITE)) == [
+        "ÉCOLE FICTIVE A", "10 avenue Test", "00000 TESTVILLE, France", "compta@ecole-a.example"]
+
+
+@pytest.mark.parametrize(
+    ("cellule", "valeur"),
+    [("M8", "99 rue Autre"), ("M9", "11111 AUTREVILLE"), ("M10", "autre@ecole-b.example"), ("M10", None)],
+    ids=["adresse", "ville", "email", "email-efface"],
+)
+def test_t_fmt_25_ligne_d_adresse_alteree_detectee(racine_fictive, cellule, valeur):
+    """T-FMT-25 — une ligne d'adresse du destinataire altérée ou effacée (sous le nom, M8 à M10) : un seul
+    écart, sur `destinataire_adresse` (garde cassée : la facture intacte n'en a aucun)."""
+    _, ws, dest, groupes = _facture(7)
+    assert _verifier_avec_bon(ws, dest, groupes, 7) == []
+    ws[cellule].value = valeur
+    ecarts = _verifier_avec_bon(ws, dest, groupes, 7)
+    assert len(ecarts) == 1 and ecarts[0].startswith("ERREUR sur cellule destinataire_adresse"), ecarts
+
+
+@pytest.mark.parametrize("n", [1, 7, 62])
+def test_t_fmt_26_montant_total_releve(racine_fictive, n):
+    """T-FMT-26 — `montant_total_releve` égale Σ heures × taux (exact, `heures.montant`), y compris au-delà
+    de 60 séances (lignes insérées) ; il relit les cellules : une heure modifiée change le montant."""
+    _, ws, _, groupes = _facture(n)
+    attendu = sum((montant_exact(h, t) for _, _, seances in groupes for _, h, t in seances), Decimal(0))
+    assert fmt.montant_total_releve(ws, entite=ENTITE) == attendu
+    ws.cell(row=20, column=COLS["heures"]).value = 4.0  # 3,5 h → 4 h : + 0,5 × 60
+    assert fmt.montant_total_releve(ws, entite=ENTITE) == attendu + Decimal(30)
+
+
+def test_t_fmt_26_montant_total_releve_exact(racine_fictive):
+    """T-FMT-26 — la somme rendue est exacte, sans arrondi : 1,5 h × 33,33 € + 3,5 h × 60 € = 259,995 €."""
+    wb = Workbook()
+    wb.remove(wb.active)
+    ws = fmt.clone_template(wb, "R_ECO001 Nov 2026", entite=ENTITE)
+    fmt.place_sessions(ws, ecole_name=ECOLE, entite=ENTITE,
+                       groups=[("L3", "Économie", [(date(2026, 11, 2), 1.5, 33.33), (date(2026, 11, 3), 3.5, 60)])])
+    assert fmt.montant_total_releve(ws, entite=ENTITE) == Decimal("259.995")
+
+
+@pytest.mark.parametrize("parasite", ["heures-et-taux", "total"])
+@pytest.mark.parametrize("n", [1, 7, 59])
+def test_t_fmt_27_valeur_parasite_sous_la_derniere_seance(racine_fictive, n, parasite):
+    """T-FMT-27 — une valeur parasite sous la dernière séance, dans la plage du `=SUM` du total (heures 5
+    et taux 90 à `cours_first_row + n`, ou un montant dans la colonne du total) : signalée par
+    `verifier_facture`, avec la ligne en cause (garde cassée : la facture intacte n'a aucun écart)."""
+    _, ws, dest, groupes = _facture(n)
+    assert _verifier(ws, dest, groupes, n) == []
+    ligne = fmt.LAYOUT_STANDARD["cours_first_row"] + n
+    if parasite == "heures-et-taux":
+        ws.cell(row=ligne, column=COLS["heures"]).value = 5
+        ws.cell(row=ligne, column=COLS["taux"]).value = 90
+    else:
+        ws.cell(row=ligne, column=COLS["total"]).value = 450
+    ecarts = _verifier(ws, dest, groupes, n)
+    assert any(re.search(rf"(?<!\d){ligne}(?!\d)", e) for e in ecarts), (ligne, ecarts)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# 11. T-PDF-05 : rendus LibreOffice par un profil isolé
+# ──────────────────────────────────────────────────────────────────────
+
+
+def test_t_pdf_05_rendu_des_tests_par_un_profil_isole(tmp_path, monkeypatch):
+    """T-PDF-05 — le rendu PDF des tests (T-FMT-10, T-FMT-11, T-FMT-19b, T-FMT-20b) lance LibreOffice avec
+    `--headless`, `--norestore` et un profil isolé `-env:UserInstallation=file:…` rangé dans un dossier
+    temporaire, comme `exporter_onglet_pdf` ; joué même sans LibreOffice (conversion simulée)."""
+    commandes: list[list[str]] = []
+
+    def conversion_simulee(commande, **options):
+        commandes.append(list(commande))
+        sortie = Path(commande[commande.index("--outdir") + 1])
+        (sortie / "facture.pdf").write_bytes(b"%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n%%EOF\n")
+        return subprocess.CompletedProcess(commande, 0)
+
+    monkeypatch.setattr(subprocess, "run", conversion_simulee)
+    monkeypatch.setattr(sys.modules[__name__], "trouver_libreoffice", lambda: Path("soffice-fictif"))
+
+    assert _pages_pdf(Workbook(), tmp_path) == 1
+
+    (commande,) = commandes
+    assert "--headless" in commande and "--norestore" in commande
+    profils = [a for a in commande if a.startswith("-env:UserInstallation=file:")]
+    assert len(profils) == 1, commande
+    assert Path(tempfile.gettempdir()).resolve() in _profil_isole().resolve().parents
+
+
+@SANS_LIBREOFFICE
+def test_t_pdf_05_deux_rendus_simultanes_reussissent(racine_fictive, tmp_path):
+    """T-PDF-05 — deux rendus des tests lancés au même instant, chacun avec son profil isolé, réussissent
+    tous les deux. Avec le profil par défaut, l'échec de l'un des deux (code 0, aucun PDF) dépend du
+    moment : constaté une fois, puis pas sur trois essais (27/11/2026). La garde de l'isolement est donc
+    le test précédent, qui lit la commande (vu rouge, profil retiré)."""
+    classeurs = []
+    for i, n in enumerate((1, 7)):
+        dossier = tmp_path / f"rendu_{i}"
+        dossier.mkdir()
+        _facture(n)[0].save(dossier / "facture.xlsx")
+        classeurs.append(dossier)
+    depart = threading.Barrier(2)
+    resultats: dict[int, object] = {}
+
+    def rendre(i: int) -> None:
+        dossier = classeurs[i]
+        try:
+            depart.wait(timeout=60)
+            resultats[i] = _convertir_en_pdf(dossier / "facture.xlsx", dossier, dossier / "profil_libreoffice")
+        except Exception as exc:  # noqa: BLE001 — l'échec est rapporté par l'assertion
+            resultats[i] = exc
+
+    fils = [threading.Thread(target=rendre, args=(i,)) for i in range(2)]
+    for fil in fils:
+        fil.start()
+    for fil in fils:
+        fil.join(timeout=300)
+    assert resultats == {0: 1, 1: 1}, resultats
+
+
+@SANS_LIBREOFFICE
+def test_t_pdf_05_deux_exports_simultanes_reussissent(racine_fictive, tmp_path):
+    """T-PDF-05 — deux `exporter_onglet_pdf` lancés au même instant réussissent tous les deux : chaque PDF
+    existe et ne porte qu'une page (un profil temporaire par conversion : `tests/unit/test_pdf.py`)."""
+    module = importlib.import_module("facturation.pdf")
+    classeurs = []
+    for i, n in enumerate((1, 7)):
+        wb, ws, _, _ = _facture(n)
+        chemin = tmp_path / f"classeur_{i}.xlsx"
+        wb.save(chemin)
+        classeurs.append((chemin, ws.title))
+    depart = threading.Barrier(2)
+    resultats: dict[int, object] = {}
+
+    def exporter(i: int) -> None:
+        chemin, onglet = classeurs[i]
+        destination = tmp_path / f"export_{i}.pdf"
+        try:
+            depart.wait(timeout=60)
+            module.exporter_onglet_pdf(chemin, onglet, destination)
+            resultats[i] = len(re.findall(rb"/Type\s*/Page(?!s)", destination.read_bytes()))
+        except Exception as exc:  # noqa: BLE001 — l'échec est rapporté par l'assertion
+            resultats[i] = exc
+
+    fils = [threading.Thread(target=exporter, args=(i,)) for i in range(2)]
+    for fil in fils:
+        fil.start()
+    for fil in fils:
+        fil.join(timeout=400)
+    assert resultats == {0: 1, 1: 1}, resultats
