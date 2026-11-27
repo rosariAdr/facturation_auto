@@ -31,7 +31,7 @@ import argparse
 import sys
 
 from facturation import __version__
-from facturation.commandes import agenda, preparer, profil
+from facturation.commandes import agenda, classer, preparer, profil
 from facturation.commandes import audit
 from facturation.commandes import registre
 
@@ -41,6 +41,7 @@ _COMMANDES = [
     preparer,
     audit,
     registre,
+    classer,
 ]
 
 
