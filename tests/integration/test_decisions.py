@@ -1,6 +1,7 @@
 """Classement ponctuel et règles gardées, de bout en bout : effet des décisions au lancement suivant
 et commandes `facturation classer` / `facturation corriger` (F-16b ; banque de tests : T-DEC-01, 02,
-05, 06 et T-DEC-08 à T-DEC-18 ; les autres dans `tests/unit/test_decisions.py`).
+05, 06, T-DEC-08 à T-DEC-18 et, pour les constats de revue, T-DEC-47 à T-DEC-55 ; les autres dans
+`tests/unit/test_decisions.py`).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.decisions` (ou
 `facturation.cli`) lui-même, pour que l'absence du module fasse échouer les tests sans bloquer la
@@ -38,13 +39,26 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
   n'enregistre rien pour le créneau en cours (ni rien du tout s'il survient d'emblée), code 0 ou 1 ;
   « quitter » rend 0 ; une file vide rend 0 sans rien demander ; sans préparation : 1, avec un renvoi
   à `facturation preparer` ;
-- `exclure` en mode interactif n'est pas testé : le contrat ne dit pas comment la raison se saisit ;
+- `exclure` en mode interactif suit la lecture retenue de `commandes/classer.py` : la raison est
+  demandée, redemandée si elle est vide, et EOF à cette question n'enregistre rien (T-DEC-49) ;
 - `corriger` : `--exclure` vise une séance (S), `--bon-commande` une facture (F), `--inclure` l'une ou
   l'autre ; un numéro court inconnu rend 1 ; un numéro d'une autre sorte, une raison absente, une
   référence vide ou une option mal formée rendent 1 (ou 2 si argparse le refuse), avec un message qui
   nomme la cause ; deux actions, ou aucune, sont une erreur d'usage (2) ;
 - l'affichage de la décision précède l'enregistrement : quand l'enregistrement échoue (verrou d'un
   autre poste), la décision a déjà été affichée.
+
+Constats de revue de F-16b (T-DEC-47 à 55), lectures retenues (`💡 [proposé — à valider]`) :
+- `classer` juge une règle « déjà présente » comme `garder_regle` et le classement (NFC, sans casse,
+  accents et espaces internes gardés) : une règle voisine sans accents ne masque pas la question ;
+- `corriger --inclure` sur une cible où la décision serait sans effet rend 1 (renvoi à `facturation
+  classer` pour un créneau à classer, à `--annuler <id>` pour une séance exclue) ;
+- un `facturation classer` relancé sans nouvelle préparation ne repropose pas en silence un créneau
+  déjà décidé : il ne le montre plus, ou il cite la décision (son id) ;
+- un échec de la règle après le remplacement du MASTER n'est jamais annoncé « règle non gardée » si
+  la règle est écrite : le MASTER est restauré, ou le message dit qu'elle est écrite sans être
+  journalisée ; aucune exception ne sort en trace Python ;
+- l'intitulé d'une séance s'affiche masqué (`masquer_secrets`, § 1.6), comme sa description.
 """
 
 from __future__ import annotations
@@ -53,12 +67,12 @@ import io
 import re
 import sys
 import urllib.request
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from facturation import chemins
+from facturation import chemins, journal, master
 from facturation import pcf_format as fmt
 from tests.aide_preparation import (
     CLE_TARIF_ABC,
@@ -67,6 +81,7 @@ from tests.aide_preparation import (
     POSTE_TEST,
     SEANCE_JURY,
     SEANCES_STANDARD,
+    SeanceFictive,
     brouillon,
     cellules,
     cle,
@@ -80,6 +95,7 @@ from tests.aide_preparation import (
     ics,
     installer,
     ligne_sessions,
+    ouvrir_master,
     poser_verrou_autre_poste,
     prp,
     seances_sauf,
@@ -236,6 +252,12 @@ def _court(preparation, cible: str) -> str:
 
 def _sauvegardes(p) -> Path:
     return p.dossier_entite / "sauvegardes"
+
+
+def _facture(n: str, ecole: str, periode: str, contrat: str | None = None) -> dict:
+    """Ligne fictive de l'onglet `Factures` (facture faite hors de l'outil, sans pièce d'émission)."""
+    return {"N° facture": n, "École": ecole, "Contrat": contrat, "Période": periode,
+            "Date d'émission": datetime(2026, 12, 1), "Total HT": 100, "Statut": "émise"}
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -548,9 +570,15 @@ def test_t_dec_11_corriger_exclure_sans_raison(tmp_path, capsys, raison):
 def test_t_dec_12_corriger_inclure(tmp_path, capsys):
     """T-DEC-12 — `--inclure F<n>` enregistre `inclure` sur l'identifiant complet du brouillon ;
     `--inclure S<n>` sur une séance « même jour sans heure » de `Sessions` l'enregistre sur la clé
-    complète de la séance, qui est facturée au lancement suivant (garde : elle ne l'était pas)."""
-    p = installer(tmp_path, sessions=[ligne_sessions(standard("abc-1"), ecole="ABC", n_facture="R_ABC001")])
+    complète de la séance, qui est facturée au lancement suivant (garde : elle ne l'était pas).
+
+    Revue de F-16b : `--inclure F<n>` vise ici un brouillon bloqué par « période déjà facturée hors
+    outil » (ligne fictive R_ABC004 de `Factures`) ; sur un brouillon sans ce blocage, la décision
+    serait sans effet et désactiverait l'anti-doublon : elle est refusée (T-DEC-34 et 53)."""
+    p = installer(tmp_path, sessions=[ligne_sessions(standard("abc-1"), ecole="ABC", n_facture="R_ABC001")],
+                  factures=[_facture("R_ABC004", "ABC", "Déc 2026")])
     prep = _lancer(p)
+    assert "déjà facturée" in "\n".join(brouillon(prep, "ABC-2026-12").blocages)
     assert CLE_ABC_1 in {d.cle_seance for d in prep.deja_facturees}
     assert CLE_ABC_1 not in cles_facturees(prep)
 
@@ -677,3 +705,232 @@ def test_t_dec_18_corriger_sans_preparation_et_mois_par_defaut(tmp_path, capsys)
     assert sortie.splitlines()[0] == entete(p, mois)
     assert "facturation preparer" in sortie
     assert decisions_ecrites(p, mois) == []
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Constats de revue de F-16b (T-DEC-47 à 55)
+# ──────────────────────────────────────────────────────────────────────
+
+SEANCE_REUNION_BIS = SeanceFictive("inconnu-3", "2026-12-18", "15:00", "16:00", "Réunion pédagogique")
+
+
+@pytest.mark.parametrize("cle_voisine", ["Reunion pedagogique", "Réunion  pédagogique"],
+                         ids=["sans accents", "double espace"])
+def test_t_dec_47_regle_voisine_ne_masque_pas_garder(tmp_path, capsys, monkeypatch, cle_voisine):
+    """T-DEC-47 (constats moyens) — Une règle exacte « Reunion pedagogique » (ou « Réunion  pédagogique »,
+    double espace) ne reconnaît pas le créneau « Réunion pédagogique » : le classement et `garder_regle`
+    gardent accents et espaces internes. `facturation classer` doit donc poser « Garder comme règle ? »
+    au lieu d'annoncer que la règle « existe déjà » ; avec « oui », la ligne « Réunion pédagogique » /
+    « exact » s'écrit, et au lancement suivant, sans décision (annulée), le créneau est reconnu « exact »."""
+    voisine = correspondance(cle_voisine, "exact", "ABC", "Statistiques", "M1")
+    p = installer(tmp_path, correspondances=[*correspondances_standard(), voisine])
+    assert CLE_REUNION in cles_a_classer(_lancer(p))
+    mot = _mot_affiche(p, capsys, monkeypatch)
+
+    code, sortie, entree = _classer(p, [mot, "oui"], capsys, monkeypatch)
+
+    assert code == 0, sortie
+    assert "Garder comme règle" in sortie, sortie
+    assert entree.lues == 2
+    assert len(correspondances_ecrites(p)) == 1
+    derniere = master.lire_master(p.master).correspondances[-1]
+    assert (derniere["Clé"], derniere["Type de clé"]) == ("Réunion pédagogique", "exact")
+    evenements = decisions_ecrites(p)
+    assert len(evenements) == 1
+    assert _corriger(p, capsys, "--annuler", evenements[0]["id"])[0] == 0
+    assert _ligne(_lancer(p), "ABC-2026-12", CLE_REUNION).classee_par == "exact"
+
+
+def test_t_dec_48_vrai_doublon_aucune_question_garder(tmp_path, capsys, monkeypatch):
+    """T-DEC-48 (constats moyen et faible, chemin jamais testé) — Deux créneaux « Réunion pédagogique » :
+    le premier est classé avec « oui » (règle gardée) ; pour le second, la règle existe déjà, la
+    question « Garder comme règle ? » n'est pas reposée et seule la décision est enregistrée : deux
+    décisions, une règle, trois réponses lues. Garde cassée une fois (contrôle « existe déjà » de
+    `classer` neutralisé : la question revient)."""
+    p = installer(tmp_path)
+    prep = _lancer(p, (*SEANCES_STANDARD, SEANCE_REUNION_BIS))
+    assert cles_a_classer(prep) == {CLE_REUNION, cle(SEANCE_REUNION_BIS)}
+    mot = _mot_affiche(p, capsys, monkeypatch)
+
+    code, sortie, entree = _classer(p, [mot, "oui", mot], capsys, monkeypatch)
+
+    assert code == 0, sortie
+    assert entree.lues == 3
+    assert sortie.count("Garder comme règle") == 1
+    assert re.search(r"existe déjà|déjà présente|déjà gardée", sortie), sortie
+    assert [e["cible"] for e in decisions_ecrites(p)] == [CLE_REUNION, cle(SEANCE_REUNION_BIS)]
+    assert len(correspondances_ecrites(p)) == 1
+
+
+def test_t_dec_49_exclure_en_mode_interactif(tmp_path, capsys, monkeypatch):
+    """T-DEC-49 (constat faible, chemin jamais testé) — « exclure » en mode interactif : la raison est
+    demandée, redemandée si elle est vide, puis la décision `exclure` est enregistrée avec cette raison,
+    sans question « Garder comme règle ? » (quatre réponses lues). EOF à la question de la raison :
+    rien n'est enregistré. Garde cassée une fois (raison vide acceptée : l'enregistrement échoue)."""
+    p, _ = _deux_creneaux(tmp_path)
+
+    code, sortie, entree = _classer(p, ["exclure", "", "raison fictive (test)", "passer"], capsys, monkeypatch)
+
+    assert code == 0, sortie
+    assert entree.lues == 4
+    assert "Garder comme règle" not in sortie
+    assert [(e["nature"], e["cible"], e["valeurs"]["raison"]) for e in decisions_ecrites(p)] == [
+        ("exclure", CLE_REUNION, "raison fictive (test)")]
+
+    p_eof, _ = _deux_creneaux(tmp_path / "eof")
+    code, sortie, entree = _classer(p_eof, ["exclure"], capsys, monkeypatch)
+    assert code in (0, 1), sortie
+    assert entree.lues == 1
+    assert decisions_ecrites(p_eof) == []
+
+
+def test_t_dec_50_oui_avec_le_master_ouvert(tmp_path, capsys, monkeypatch):
+    """T-DEC-50 (constats faibles, cas jamais testé) — MASTER ouvert dans Excel et « oui » : la décision du
+    créneau est enregistrée, la règle ne l'est pas (MASTER identique octet pour octet, ni sauvegarde, ni
+    événement `correspondance`), et la sortie le dit (« non gardée » ou MASTER « ouvert »), sans trace.
+    Garde cassée une fois (refus d'un MASTER ouvert contourné : la règle s'écrit)."""
+    p, _ = _deux_creneaux(tmp_path)
+    mot = _mot_affiche(p, capsys, monkeypatch)
+    ouvrir_master(p, "Excel")
+    octets = p.master.read_bytes()
+
+    code, sortie, _ = _classer(p, [mot, "oui", "passer"], capsys, monkeypatch)
+
+    assert code in (0, 1), sortie
+    assert [e["cible"] for e in decisions_ecrites(p)] == [CLE_REUNION]
+    assert correspondances_ecrites(p) == []
+    assert p.master.read_bytes() == octets
+    assert not _sauvegardes(p).exists()
+    assert re.search(r"non gardée|ouvert", sortie, re.IGNORECASE), sortie
+
+
+def test_t_dec_51_journal_des_ecritures_en_echec_message_fidele(tmp_path, capsys, monkeypatch):
+    """T-DEC-51 (constat moyen) — Le journal des écritures ne s'écrit pas (disque plein, simulé) après le
+    remplacement du MASTER : la commande ne doit pas annoncer « règle non gardée » si la règle est bien
+    écrite dans `Correspondances`. Deux réponses conformes : le MASTER est restauré (identique octet pour
+    octet), ou la sortie dit que la règle est écrite mais pas journalisée (sans « non gardée »)."""
+    p = installer(tmp_path)
+    _lancer(p)
+    mot = _mot_affiche(p, capsys, monkeypatch)
+    octets = p.master.read_bytes()
+    ajouter = journal.ajouter_evenement
+
+    def ajouter_sauf_correspondance(chemin, type_, **champs):
+        if type_ == "correspondance":
+            raise OSError(28, "Espace insuffisant sur le disque (simulé)")
+        return ajouter(chemin, type_, **champs)
+
+    monkeypatch.setattr(journal, "ajouter_evenement", ajouter_sauf_correspondance)
+
+    code, sortie, _ = _classer(p, [mot, "oui"], capsys, monkeypatch)
+
+    assert [e["nature"] for e in decisions_ecrites(p)] == ["classer"]
+    assert correspondances_ecrites(p) == []
+    if p.master.read_bytes() != octets:
+        assert len(master.lire_master(p.master).correspondances) == len(correspondances_standard()) + 1
+        assert "non gardée" not in sortie, sortie
+        assert "journal" in sortie.casefold(), sortie
+
+
+def test_t_dec_52_classer_relance_sans_preparation_ne_repropose_pas_en_silence(tmp_path, capsys, monkeypatch):
+    """T-DEC-52 (constat moyen) — Un second `facturation classer`, sans relancer la préparation, ne
+    repropose pas en silence le créneau déjà décidé (deux décisions actives sur une même séance, dont
+    l'annulation de la dernière réveillerait l'ancienne) : il ne le montre plus, ou il cite la décision
+    déjà prise (son id). Aucune décision de plus."""
+    p, _ = _deux_creneaux(tmp_path)
+    mot = _mot_affiche(p, capsys, monkeypatch)
+    code, sortie, _ = _classer(p, [mot, "non", "quitter"], capsys, monkeypatch)
+    assert code == 0, sortie
+    id_ = decisions_ecrites(p)[0]["id"]
+
+    code, sortie, _ = _classer(p, ["quitter"], capsys, monkeypatch)
+
+    assert code == 0, sortie
+    assert id_ in sortie or "Réunion pédagogique" not in sortie, sortie
+    assert len(decisions_ecrites(p)) == 1
+
+
+@pytest.mark.parametrize("cas", ["à classer", "exclue", "facture sans blocage", "exacte"])
+def test_t_dec_53_corriger_inclure_sans_effet_refuse(tmp_path, capsys, cas):
+    """T-DEC-53 (constats moyens) — `corriger --inclure` sur une cible où la décision n'aurait aucun effet
+    rend 1 sans rien enregistrer, au lieu de « Décision enregistrée » : un créneau à classer (renvoi à
+    `facturation classer`), une séance exclue par décision (renvoi à `--annuler <id de l'exclusion>`),
+    une facture sans blocage « période déjà facturée hors outil », une séance facturée exactement sur
+    R_ABC001. (La réintégration d'une séance « même jour sans heure » reste acceptée : T-DEC-12.)"""
+    sessions = [ligne_sessions(standard("abc-1"), ecole="ABC", n_facture="R_ABC001", debut_="09:00", fin_="12:00")]
+    p = installer(tmp_path, sessions=sessions if cas == "exacte" else [])
+    prep = _lancer(p)
+    attendus: tuple[str, ...] = ()
+    if cas == "à classer":
+        cible, attendus = _court(prep, CLE_REUNION), ("facturation classer",)
+    elif cas == "exclue":
+        assert _corriger(p, capsys, "--exclure", _court(prep, CLE_ABC_1), "--raison", "fictive")[0] == 0
+        id_exclusion = decisions_ecrites(p)[0]["id"]
+        assert CLE_ABC_1 in {e.cle_seance for e in _lancer(p).exclues}
+        cible, attendus = CLE_ABC_1, ("--annuler", id_exclusion)
+    elif cas == "facture sans blocage":
+        assert brouillon(prep, "ABC-2026-12").statut == "prêt"
+        cible = _court(prep, "ABC-2026-12")
+    else:
+        assert [(d.cle_seance, d.certitude) for d in prep.deja_facturees] == [(CLE_ABC_1, "exacte")]
+        cible = _court(prep, CLE_ABC_1)
+    avant = decisions_ecrites(p)
+
+    code, sortie = _corriger(p, capsys, "--inclure", cible)
+
+    assert code == 1, sortie
+    for attendu in attendus:
+        assert attendu in sortie, sortie
+    assert decisions_ecrites(p) == avant
+
+
+def test_t_dec_54_caractere_de_controle_sans_trace(tmp_path, capsys, monkeypatch):
+    """T-DEC-54 (constat faible) — Intitulé qui porte un caractère de contrôle (« Réunion\\x0bpédagogique »)
+    et « oui » : openpyxl refuse d'écrire la cellule (`IllegalCharacterError`, qui n'est pas une
+    `ValueError`). La commande se termine sans trace Python (code 0 ou 1, jamais une exception qui
+    sort de `cli.main`), le MASTER reste identique octet pour octet, sans événement `correspondance`."""
+    seance = SeanceFictive("controle-1", "2026-12-11", "13:00", "14:00", "Réunion\x0bpédagogique")
+    p = installer(tmp_path)
+    prep = _lancer(p, (*seances_sauf("inconnu-1"), seance))
+    assert cles_a_classer(prep) == {cle(seance)}
+    mot = _mot_affiche(p, capsys, monkeypatch)
+    octets = p.master.read_bytes()
+
+    code, sortie, _ = _classer(p, [mot, "oui"], capsys, monkeypatch)
+
+    assert code in (0, 1), sortie
+    assert "Traceback" not in sortie
+    assert p.master.read_bytes() == octets
+    assert correspondances_ecrites(p) == []
+
+
+VISIO_A_CLASSER = SeanceFictive("visio-1", "2026-12-11", "13:00", "14:00", "Visio https://exemple.test/salle")
+VISIO_FACTUREE = SeanceFictive("visio-2", "2026-12-14", "09:00", "12:00", "Statistiques M1 https://exemple.test/salle",
+                               "#ABC-M1-STATS")
+
+
+def test_t_dec_55_intitule_masque_dans_classer(tmp_path, capsys, monkeypatch):
+    """T-DEC-55 (constat faible) — L'intitulé d'un créneau s'affiche masqué dans `facturation classer`
+    (§ 1.6), comme sa description : aucune adresse en clair dans la sortie, du créneau à la décision
+    d'exclusion."""
+    p = installer(tmp_path)
+    assert cles_a_classer(_lancer(p, (*seances_sauf("inconnu-1"), VISIO_A_CLASSER))) == {cle(VISIO_A_CLASSER)}
+
+    code, sortie, _ = _classer(p, ["exclure", "raison fictive (test)"], capsys, monkeypatch)
+
+    assert code == 0, sortie
+    assert [e["nature"] for e in decisions_ecrites(p)] == ["exclure"]
+    assert "https://" not in sortie and "exemple.test" not in sortie, sortie
+
+
+@pytest.mark.parametrize("seance", [VISIO_A_CLASSER, VISIO_FACTUREE], ids=["à classer", "facturée"])
+def test_t_dec_55_intitule_masque_dans_corriger(tmp_path, capsys, seance):
+    """T-DEC-55 (constat faible) — L'intitulé d'une séance s'affiche masqué dans la décision que montre
+    `facturation corriger --exclure` (créneau à classer, ou séance d'un brouillon)."""
+    p = installer(tmp_path)
+    prep = _lancer(p, (*SEANCES_STANDARD, VISIO_A_CLASSER, VISIO_FACTUREE))
+
+    code, sortie = _corriger(p, capsys, "--exclure", _court(prep, cle(seance)), "--raison", "fictive")
+
+    assert code == 0, sortie
+    assert "https://" not in sortie and "exemple.test" not in sortie, sortie
