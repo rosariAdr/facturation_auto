@@ -376,3 +376,78 @@ def arborescence(racine: Path) -> dict[str, str]:
         f.relative_to(racine).as_posix(): fichiers.empreinte_fichier(f)
         for f in sorted(racine.rglob("*")) if f.is_file()
     }
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Décisions et règles gardées (F-16b, banque T-DEC)
+# ──────────────────────────────────────────────────────────────────────
+
+# Second créneau non reconnu, après « Réunion pédagogique » du 11/12 : deux créneaux dans la file.
+SEANCE_JURY = SeanceFictive("inconnu-2", "2026-12-18", "15:00", "16:00", "Jury de soutenance")
+# Séance au code d'événement absent de `Correspondances` : à classer, raison « code inconnu ».
+SEANCE_PROJET = SeanceFictive("abc-projet", "2026-12-15", "09:00", "11:00", "Projet tutoré", "#ABC-M2-PROJ")
+CLE_TARIF_ABC = "ABC|Statistiques|M1"
+
+
+def dec():
+    """Module testé (`facturation.decisions`), importé dans le test : son absence fait échouer le
+    test, pas la collecte."""
+    return importlib.import_module("facturation.decisions")
+
+
+def seance_agenda(s: SeanceFictive):
+    """`facturation.agenda.Seance` de la séance fictive (heures de Paris), sans passer par l'agenda."""
+    from facturation.agenda import Seance
+
+    debut_ = debut(s)
+    fin = datetime.strptime(f"{s.jour} {s.fin}", "%Y-%m-%d %H:%M").replace(tzinfo=PARIS)
+    return Seance(uid=s.uid, date=debut_.date(), debut=debut_, fin=fin,
+                  duree_h=(fin - debut_).total_seconds() / 3600, intitule=s.intitule, description=s.description)
+
+
+def valeurs_classer(ecole: str = "ABC", module: str = "Statistiques", promotion: str = "M1",
+                    cle_tarif: str = CLE_TARIF_ABC, mode_heures: str = "agenda", valeur: str = "") -> dict[str, str]:
+    """Valeurs d'une décision `classer` (texte, `valeur` vide en mode agenda), comme `decisions.py` les décrit."""
+    return {"ecole": ecole, "module": module, "promotion": promotion, "cle_tarif": cle_tarif,
+            "mode_heures": mode_heures, "valeur": valeur}
+
+
+def decisions_ecrites(p: config.Profil, mois: str = MOIS) -> list[dict[str, Any]]:
+    """Événements `decision` du journal du mois, dans l'ordre."""
+    return journal.lire_evenements(chemins.journal_mois(p, mois), types=["decision"])
+
+
+def correspondances_ecrites(p: config.Profil) -> list[dict[str, Any]]:
+    """Événements `correspondance` du journal des écritures (`_sorties/journal.jsonl`)."""
+    return journal.lire_evenements(chemins.journal_ecritures(p), types=["correspondance"])
+
+
+def cles_a_classer(preparation) -> set[str]:
+    """`cle_seance` des créneaux de la file à classer."""
+    return {chemins.cle_seance(a.seance) for a in preparation.a_classer}
+
+
+def cellules(chemin: Path) -> dict[str, list[tuple]]:
+    """Valeurs de toutes les cellules du classeur, onglet par onglet (dans l'ordre des onglets),
+    rangée par rangée : de quoi comparer deux états cellule à cellule."""
+    wb = load_workbook(chemin)
+    try:
+        return {ws.title: [tuple(c.value for c in rangee) for rangee in ws.iter_rows()] for ws in wb.worksheets}
+    finally:
+        wb.close()
+
+
+def poser_verrou_autre_poste(p: config.Profil) -> tuple[Path, str]:
+    """Verrou d'entité tenu par un autre poste (format de `master._poser_verrou`) ; rend (chemin, contenu)."""
+    verrou = p.master.with_suffix(".verrou")
+    contenu = "poste = AUTRE-POSTE-FICTIF\ndepuis = 2026-12-20 15:59:00\npid = 4242\n"
+    verrou.write_text(contenu, encoding="utf-8")
+    return verrou, contenu
+
+
+def ouvrir_master(p: config.Profil, logiciel: str = "Excel") -> Path:
+    """Fichier qu'Excel (`~$<nom>`) ou LibreOffice (`.~lock.<nom>#`) laisse à côté d'un classeur ouvert."""
+    nom = f"~${p.master.name}" if logiciel == "Excel" else f".~lock.{p.master.name}#"
+    proprietaire = p.master.parent / nom
+    proprietaire.write_bytes(b"")
+    return proprietaire

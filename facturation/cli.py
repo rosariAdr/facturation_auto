@@ -13,12 +13,15 @@ Lot 1 :
     facturation audit [--mois AAAA-MM | --du JJ/MM/AAAA --au JJ/MM/AAAA] [--ecoles ABC,ECO]   # F-19
     facturation registre [--ecole X] [--mois AAAA-MM] [--echues] [--trous]   # F-25
     facturation registre initialiser | envoyee | payee | note | manquant …   # F-25, écritures
+    facturation classer [--mois AAAA-MM]                # F-16b, créneau par créneau
+    facturation corriger (--exclure S<n> --raison … | --inclure S<n>|F<n> | --bon-commande F<n>=REF | --annuler DEC_ID)   # F-16b
 Toutes acceptent `--profil CHEMIN`.
 
 `preparer` écrit les brouillons et les aperçus sous `_sorties/<AAAA-MM>/`, `audit` son rapport
 sous `_sorties/audits/` : ni l'une ni l'autre n'écrit dans le MASTER. Les actions de `registre`
 écrivent l'onglet `Factures` du MASTER, après validation (« oui » ou `--oui`), avec sauvegarde et
-verrou. Les commandes `classer` (F-16b) et `emettre` (F-17) arrivent plus tard dans le lot 1.
+verrou. `classer` et `corriger` écrivent leurs décisions au journal du mois ; seule une règle gardée
+écrit le MASTER (onglet `Correspondances`, sauvegarde et verrou). `emettre` (F-17) arrive plus tard dans le lot 1.
 
 Répartition (P-0b) : chaque sous-commande vit dans un module de `facturation.commandes` qui
 expose `ajouter(sous)` ; `_COMMANDES` les liste, un par ligne (ajouter en fin de liste), et
@@ -31,7 +34,7 @@ import argparse
 import sys
 
 from facturation import __version__
-from facturation.commandes import agenda, preparer, profil
+from facturation.commandes import agenda, classer, preparer, profil
 from facturation.commandes import audit
 from facturation.commandes import registre
 
@@ -41,6 +44,7 @@ _COMMANDES = [
     preparer,
     audit,
     registre,
+    classer,
 ]
 
 

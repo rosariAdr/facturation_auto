@@ -1356,7 +1356,7 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
             except ValueError as exc:  # école inconnue : la séance n'est jamais facturée, elle revient à classer
                 a_classer.append(SeanceAClasser(
                     seance=seance,
-                    raison=f"décision {d.id} (classer) inapplicable : {exc} ; annulez-la ou classez à nouveau",
+                    raison=f"décision {d.id} (classer) inapplicable : {exc} ; annulez-la (facturation corriger --annuler {d.id}), puis classez à nouveau",
                 ))
         elif id(seance) in reconnues:
             retenues.append(_avec_code(reconnues[id(seance)], lu.ecoles))
