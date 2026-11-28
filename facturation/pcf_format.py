@@ -1845,8 +1845,8 @@ def verifier_facture(
 ) -> list:
     """Compare les cellules relues d'une facture aux valeurs attendues (PCF étape 7.3, FA-12).
 
-    Contrôle les cellules du post-mortem et, ligne par ligne, la date, les heures et
-    le taux de chaque séance. Les valeurs attendues viennent des mêmes sources que
+    Contrôle les cellules du post-mortem et, ligne par ligne, la date, les heures, le
+    taux et la formule du total (`=O20*M20`, T-FMT-28) de chaque séance. Les valeurs attendues viennent des mêmes sources que
     l'écriture : la spec (numéro, date, échéance, contrat, bon de commande, séances) et
     MASTER.Coordonnées (émetteur, SIRET, IBAN, BIC, NDA). L'échéance, le NDA, la ligne de
     contrat et celle du bon de commande sont toujours contrôlées : sans `echeance`,
@@ -1929,8 +1929,11 @@ def verifier_facture(
 
     for i, (jour, heures, taux) in enumerate(seances):
         ligne = layout["cours_first_row"] + i
+        # Le total de ligne est la formule de `place_sessions` : LibreOffice la recalcule (T-FMT-28).
+        total = f"={get_column_letter(cols['taux'])}{ligne}*{get_column_letter(cols['heures'])}{ligne}"
         for nom, col, valeur in (
             ("date", cols["date"], jour), ("heures", cols["heures"], heures), ("taux", cols["taux"], taux),
+            ("total", cols["total"], total),
         ):
             lu = ws.cell(row=ligne, column=col).value
             if nom == "date" and hasattr(lu, "date") and not hasattr(valeur, "hour"):

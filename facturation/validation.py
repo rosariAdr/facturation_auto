@@ -25,6 +25,8 @@ Lectures retenues (`💡 [proposé — à valider]`) :
 - `Validation.horodatage` est l'instant `maintenant` reçu (noté au journal sous `valide_le`) ;
   `Validation.empreinte` est l'empreinte complète du brouillon, même quand la saisie n'en donne que
   le préfixe ; une saisie se compare sans tenir compte de la casse ni des espaces autour ;
+- une empreinte saisie avec `non` ou `corriger` est contrôlée comme pour `oui` : le mode interactif
+  passe toujours celle de l'aperçu affiché ;
 - `a_classer_acceptes` compte les créneaux à classer dont la date tombe dans la période du
   brouillon, acceptés par un `oui` ; il vaut 0 pour `non` et `corriger` ;
 - `Reste.a_classer` est le nombre de créneaux à classer de la préparation du mois ; sans
@@ -259,7 +261,9 @@ def valider(profil: "Profil", mois: str, identifiant: str, *, decision: str, emp
         brouillon = _brouillon_du_fichier(profil, mois, identifiant)
         _refuser_si_engage(profil, mois, identifiant)
         _refuser_si_bloque(brouillon, "preparation.json")
-        if decision == "oui":
+        # Une empreinte donnée (mode interactif : celle de l'aperçu affiché) vaut pour toute décision :
+        # « non » ou « corriger » ne s'enregistrent pas sur un aperçu qu'Adrian n'a jamais vu (T-VAL-06).
+        if decision == "oui" or empreinte_saisie is not None:
             _verifier_empreinte(empreinte_saisie, brouillon)
         recalcule, recalculee = _recalculer(profil, mois, identifiant, contenu_ics=contenu_ics, maintenant=maintenant)
         if recalcule is None:

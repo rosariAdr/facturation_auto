@@ -356,12 +356,13 @@ def _emettre(args: argparse.Namespace) -> int:
         numeros = prp.numeros_courts(preparation)
         identifiants = [numeros.get(f.strip().upper(), f.strip()) for f in args.facture]
     try:
+        master.lire_master(profil.master)  # MASTER abîmé : un refus clair, avant l'état et le plan (T-EMI-33)
         etats = emission.etat_du_mois(profil, mois)
         print("\nOÙ ON EN EST :")
         _afficher_etat(etats)
         print()
         print(emission.plan_emission(profil, mois, identifiants=identifiants))
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, master.MasterVerrouille) as exc:
         _erreur(f"Émission — {exc}")
         return 1
     if args.dry_run:

@@ -36,8 +36,15 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
   avant d'y écrire (§ 15 et 17) : toute perte refuse l'écriture, sans rien modifier ; le classeur
   ouvert est refusé dès le recontrôle aussi ;
 - sans recontrôle de l'agenda, les blocages qui ne dépendent que du MASTER (bon de commande requis,
-  destinataire, émetteur, NDA, SIRET, IBAN, BIC) sont recalculés quand même (T-VAL-07), et
-  l'absence de recontrôle est notée dans l'événement `numero` de la facture ;
+  destinataire, émetteur, NDA, SIRET, IBAN, BIC, et, comme la préparation, l'anti-doublon contre
+  `Sessions` et la période déjà facturée hors outil, T-EMI-17b) sont recalculés quand même
+  (T-VAL-07), et l'absence de recontrôle est notée dans l'événement `numero` de la facture ;
+- sous le verrou, l'étape `numero` relit les pièces sur le disque : une émission qui en chevauche
+  une autre reprend le numéro déjà réservé pour le brouillon, ou le dit « déjà émise » (T-EMI-30) ;
+- `abandonner` relancé après une interruption reprend là où il s'est arrêté (ligne `Factures` déjà
+  « abandonnée » laissée telle quelle), et range aussi le PDF qu'une finalisation interrompue a déjà
+  déposé dans le dossier de l'école (au sha256 du dernier `pdf/faite`) ;
+- `a_envoyer.txt` signale une facture émise « incohérente » (PDF final changé ou disparu, registre) ;
 - `Période_facture` (§ 15) et `Factures.Période` : le mois en entier suivi de l'année
   (« Décembre 2026 ») ; `Date_log` : la date de `maintenant` ; `Durée_h` : les heures facturées (Q-B4) ;
 - une pièce porte, dans `validation`, le rang de la validation consommée (`rang`) : après un
@@ -56,6 +63,7 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -77,6 +85,7 @@ from facturation.heures import arrondi_centime, ligne_tarif, taux_horaire
 from facturation.numerotation import lire_numeros, prochain_numero
 from facturation.regles import RegleEcole, echeance_selon_regle, regles_par_ecole
 from facturation.regles import blocages as blocages_de_la_regle
+from facturation.sessions import chercher
 
 if TYPE_CHECKING:
     from facturation.config import Profil
@@ -101,6 +110,10 @@ COLONNES_SESSIONS = master.ONGLETS_OBLIGATOIRES["Sessions"]
 FORMAT_DATE = "DD/MM/YYYY"
 TAILLE_MIN_PDF = pdf_.TAILLE_MIN_PDF
 STATUTS_REGISTRE_EMIS = (registre.EMISE, registre.ENVOYEE, registre.PAYEE)
+
+# Numéro dans un titre d'onglet, même collé à un mot (« PAID_R_ABC003 », « R_ABC003-Déc 2026 ») :
+# chaque départ possible est essayé, `prochain_numero` ne retient que ceux de la série.
+_NUMERO_DANS_UN_TITRE = re.compile(r"[A-Z]{1,3}_[A-Z][A-Z0-9]*?_?\d{3}(?!\d)", re.IGNORECASE)
 
 # Agenda vide : `charger_entrees` sans téléchargement, pour relire le seul MASTER (sans recontrôle).
 _ICS_VIDE = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//facturation_auto//sans recontrole//FR\r\nEND:VCALENDAR\r\n"
@@ -216,11 +229,6 @@ def _euros(montant: Decimal | None) -> str:
 
 def _message(exc: BaseException) -> str:
     return fichiers.masquer_secrets(str(exc)) or type(exc).__name__
-
-
-def _est_formule(cellule: Any) -> bool:
-    valeur = cellule.value
-    return cellule.data_type == "f" or (isinstance(valeur, str) and valeur.startswith("="))
 
 
 def _brouillon_de_la_piece(piece: journal.PieceEmission) -> prp.Brouillon:
@@ -469,6 +477,20 @@ def _blocages_sans_agenda(brouillon: prp.Brouillon, entrees: prp.EntreesPreparat
             blocages.append(f"{nom} absent (onglet Coordonnées)")
     if b.total_ht is None or any(l.heures is None or l.taux is None for l in b.lignes):
         blocages.append("heures ou taux non calculables")
+    # Anti-doublon (ADR005) et période déjà facturée : ils ne lisent que le MASTER, comme `preparer`.
+    inclure = prp._Decisions.depuis(entrees.decisions).inclure
+    for l in b.lignes:
+        exactes, sans_heure = chercher(b.ecole, l.debut, l.fin, entrees.sessions)
+        trouvees = exactes or ([] if l.cle_seance in inclure else sans_heure)
+        if trouvees:
+            blocages.append(
+                f"séance du {l.date:%d/%m/%Y} {l.debut:%H:%M}–{l.fin:%H:%M} déjà facturée sous "
+                f"{trouvees[0].n_facture or '(sans n°)'} (onglet Sessions, ligne {trouvees[0].rang}) : relancez "
+                f"`facturation preparer --mois {b.mois}`, puis revalidez"
+            )
+    if b.identifiant not in inclure:
+        blocages += prp._periode_deja_facturee(b.ecole, b.contrat, b.mois, entrees.master, entrees.engagees.values(),
+                                               b.identifiant)[0]
     return blocages
 
 
@@ -478,7 +500,7 @@ def _blocages_sans_agenda(brouillon: prp.Brouillon, entrees: prp.EntreesPreparat
 
 
 def _numeros_d_un_classeur(chemin: Path, *, cellule_n: tuple[int, int] | None) -> set[str]:
-    """Titres d'onglets d'un classeur (et chacun de leurs mots), et la cellule N° de chaque onglet si demandé.
+    """Numéros relevés dans les titres d'onglets d'un classeur, et la cellule N° de chaque onglet si demandé.
 
     Raises:
         ValueError: classeur illisible (le message le nomme) : un numéro qu'on ne peut pas relire
@@ -495,8 +517,7 @@ def _numeros_d_un_classeur(chemin: Path, *, cellule_n: tuple[int, int] | None) -
         ) from exc
     try:
         for titre in wb.sheetnames:
-            numeros.add(titre.strip())
-            numeros.update(titre.split())
+            numeros.update(m.group(0) for i in range(len(titre)) if (m := _NUMERO_DANS_UN_TITRE.match(titre, i)))
             if cellule_n is None:
                 continue
             feuille = wb[titre]
@@ -524,7 +545,15 @@ def numeros_connus(profil: "Profil", ecole: str) -> set[str]:
     Raises:
         FileNotFoundError, ValueError: MASTER introuvable ou illisible, classeur du dossier illisible.
     """
-    numeros: set[str] = set(lire_numeros(profil.master))
+    try:
+        numeros: set[str] = set(lire_numeros(profil.master))
+    except (OSError, ValueError):
+        raise
+    except Exception as exc:  # archive abîmée (BadZipFile…) : un message, jamais une trace Python
+        raise master.MasterInvalide(
+            f"MASTER {profil.master.name} illisible ({type(exc).__name__} : {exc}) : ses numéros ne peuvent pas être "
+            "relevés ; ouvrez-le dans Excel, qui propose de le réparer, ou reprenez sa dernière sauvegarde"
+        ) from exc
     for evenement in journal.lire_evenements(chemins.journal_ecritures(profil)):
         if evenement.get("n_facture"):
             numeros.add(str(evenement["n_facture"]))
@@ -1211,8 +1240,16 @@ class _Emission:
     # ── étapes ──
 
     def _numero(self, c: _Candidate) -> str:
+        if c.piece is None:
+            # Sonde relue sous le verrou : une émission qui chevauche celle-ci a pu réserver un numéro pour ce
+            # brouillon depuis la lecture des candidates ; il est repris, jamais doublé (T-EMI-30).
+            c.piece = next((p for p in journal.pieces_emission(self.profil) if p.mois == self.mois
+                            and p.identifiant == c.identifiant and p.statut != journal.ABANDONNEE), None)
+            if c.piece is not None and c.piece.statut != journal.EMISE:
+                c.brouillon = _brouillon_de_la_piece(c.piece)
         if c.piece is not None:
-            self._journaliser(c, c.piece.n_facture, "numero", EV_FAITE, "pièce d'émission présente : N° réutilisé")
+            if c.piece.statut != journal.EMISE:
+                self._journaliser(c, c.piece.n_facture, "numero", EV_FAITE, "pièce d'émission présente : N° réutilisé")
             return c.piece.n_facture
         note = f" ; {MESSAGE_SANS_RECONTROLE}" if not self.recontrole else ""
         self._journaliser(c, None, "numero", EV_DEBUT, f"attribution du numéro{note}")
@@ -1301,16 +1338,9 @@ class _Emission:
         try:
             ws = wb["Sessions"]
             index = master.index_colonnes(ws, COLONNES_SESSIONS, onglet="Sessions")
+            # Les cellules cibles sont vides : une formule compte comme une valeur pour
+            # `derniere_ligne_remplie`, et le contrôle de fidélité refuse déjà un MASTER à formules (§ 1.4).
             premier = master.derniere_ligne_remplie(ws) + 1
-            for decalage, ligne in enumerate(lignes):
-                for colonne in ligne:
-                    cellule = ws.cell(row=premier + decalage, column=index[colonne])
-                    if _est_formule(cellule):
-                        raise EmissionBloquee("master", [
-                            f"cellule {cellule.coordinate} (colonne « {colonne} ») de l'onglet « Sessions » : elle contient "
-                            "une formule, que l'outil n'écrase jamais ; remplacez-la par une valeur dans Excel, puis "
-                            "relancez ; rien n'a été modifié"
-                        ])
             for decalage, ligne in enumerate(lignes):
                 for colonne, valeur in ligne.items():
                     _ecrire_valeur(ws.cell(row=premier + decalage, column=index[colonne]), valeur)
@@ -1458,6 +1488,9 @@ class _Emission:
             with master.ecriture_master(self.profil.master, poste=self.poste) as sauvegarde:
                 self.sauvegardes.append(sauvegarde)
                 n = self._numero(c)
+                if c.piece.statut == journal.EMISE:  # émise entre-temps par une autre exécution
+                    self.deja_emises.append(n)
+                    return
                 etape = "classeur"
                 self._classeur(c, n)
                 etape = "master"
@@ -1684,9 +1717,10 @@ def abandonner(profil: "Profil", n_facture: str, *, raison: str, confirme: bool)
     """Abandonne une facture « en émission » (numéro attribué, jamais envoyée), sans réutiliser son numéro.
 
     Sous `ecriture_master` : la ligne `Factures` passe « abandonnée » avec la raison en note (ou le
-    numéro manquant est noté si la ligne n'existe pas) ; la pièce et le PDF en attente partent dans
-    `abandonnees/` ; événement `abandon`. L'onglet et les lignes `Sessions` restent (piste d'audit),
-    ignorés par l'anti-doublon.
+    numéro manquant est noté si la ligne n'existe pas) ; la pièce et le PDF en attente (ou celui qu'une
+    finalisation interrompue a déjà déposé dans le dossier de l'école) partent dans `abandonnees/` ;
+    événement `abandon`. L'onglet et les lignes `Sessions` restent (piste d'audit), ignorés par
+    l'anti-doublon. Relancé après une interruption, il reprend sans réécrire une ligne déjà abandonnée.
 
     Raises:
         ValueError: sans confirmation, sans raison, facture émise, abandonnée ou inconnue, MASTER
@@ -1716,20 +1750,30 @@ def abandonner(profil: "Profil", n_facture: str, *, raison: str, confirme: bool)
                 registre.creer_onglet(wb)
             ws = wb[registre.ONGLET]
             index = master.index_colonnes(ws, registre.COLONNES, onglet=registre.ONGLET)
-            presente = any(_cle(ws.cell(row=r, column=index[registre.COL_NUMERO]).value) == _cle(n)
-                           for r in range(2, master.derniere_ligne_remplie(ws) + 1))
-            if presente:
-                registre.modifier_ligne(ws, n, statut=registre.ABANDONNEE, note=raison)
-            else:
-                registre.noter_numero_manquant(ws, n, ecole=piece.identifiant.split("-")[0], raison=raison)
-            fichiers.enregistrer_classeur_atomique(wb, profil.master)
+            rangs = [r for r in range(2, master.derniere_ligne_remplie(ws) + 1)
+                     if _cle(ws.cell(row=r, column=index[registre.COL_NUMERO]).value) == _cle(n)]
+            # Relance d'un abandon interrompu après l'enregistrement du MASTER : la ligne reste telle quelle.
+            deja = any(_forme(ws.cell(row=r, column=index[registre.COL_STATUT]).value) == _forme(registre.ABANDONNEE)
+                       for r in rangs)
+            if not deja:
+                if rangs:
+                    registre.modifier_ligne(ws, n, statut=registre.ABANDONNEE, note=raison)
+                else:
+                    registre.noter_numero_manquant(ws, n, ecole=piece.identifiant.split("-")[0], raison=raison)
+                fichiers.enregistrer_classeur_atomique(wb, profil.master)
         finally:
             wb.close()
         cible.parent.mkdir(parents=True, exist_ok=True)
         os.replace(chemins.piece_emission(profil, n), cible)
         en_attente = chemins.pdf_en_attente(profil, n)
-        if en_attente.exists():
-            os.replace(en_attente, cible.with_suffix(".pdf"))
+        final = chemins.pdf_facture(profil, piece.identifiant.split("-")[0], piece.onglet)
+        sha = _dernier_sha_pdf(_evenements(profil), n)
+        destination = cible.with_suffix(".pdf")
+        # Le PDF qu'une finalisation interrompue a déjà déposé dans le dossier de l'école part aussi : jamais
+        # un PDF d'apparence valide ne reste à côté du classeur sous un numéro abandonné (T-EMI-15c).
+        for fichier in (final, en_attente):
+            if fichier.is_file() and not destination.exists() and (fichier == en_attente or _sha256(fichier) == sha):
+                os.replace(fichier, destination)
         journal.ajouter_evenement(chemins.journal_ecritures(profil), "abandon", poste=poste, entite=profil.entite,
                                   n_facture=n, identifiant=piece.identifiant, raison=raison,
                                   sauvegarde=_relatif(profil, sauvegarde))
@@ -1738,8 +1782,9 @@ def abandonner(profil: "Profil", n_facture: str, *, raison: str, confirme: bool)
 def ecrire_a_envoyer(profil: "Profil", mois: str) -> Path:
     """Écrit `_sorties/<mois>/a_envoyer.txt` : pour chaque facture émise du mois, N°, école, total HT,
     échéance, chemin du PDF, canal d'envoi et pièces jointes (`Règles_facturation`), date limite
-    d'envoi et email de contact (`Écoles`). Jamais d'envoi : le fichier finit par « Rien n'a été
-    envoyé : programmez l'envoi vous-même ».
+    d'envoi et email de contact (`Écoles`) ; une facture « incohérente » (PDF final changé ou disparu,
+    registre) est signalée. Jamais d'envoi : le fichier finit par « Rien n'a été envoyé : programmez
+    l'envoi vous-même ».
 
     Returns:
         Le chemin du fichier.
@@ -1747,6 +1792,7 @@ def ecrire_a_envoyer(profil: "Profil", mois: str) -> Path:
     chemins.mois_valide(mois)
     pieces = sorted((p for p in journal.pieces_emission(profil) if p.mois == mois and p.statut == journal.EMISE),
                     key=lambda p: (p.identifiant.split("-")[0], p.n_facture))
+    lu: master.Master | None = None
     try:
         lu = master.lire_master(profil.master)
         ecoles = lu.ecoles
@@ -1777,8 +1823,11 @@ def ecrire_a_envoyer(profil: "Profil", mois: str) -> Path:
             f"  Pièces jointes    : {(regle.pieces_jointes if regle else '') or '—'}",
             f"  Date limite envoi : {(regle.date_limite if regle else '') or '—'}",
             f"  Email de contact  : {_email_ecole(b.ecole, ecoles) or '—'}",
-            "",
         ]
+        _, statut, message, _ = _etat_d_une_piece(profil, piece, b, (), lu)
+        if statut == INCOHERENTE:
+            lignes.append(f"  INCOHÉRENTE       : {message} (`facturation etat`)")
+        lignes.append("")
     lignes.append(MESSAGE_RIEN_ENVOYE)
     chemin = chemins.dossier_mois(profil, mois) / NOM_A_ENVOYER
     fichiers.ecrire_texte_atomique(chemin, "\n".join(lignes) + "\n")
