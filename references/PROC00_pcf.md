@@ -68,7 +68,7 @@ La préparation n'écrit que sous `_sorties/<AAAA-MM>/`, sous le verrou de l'ent
 **Reste manuel, ou à venir :**
 
 - **Planification et rappels (F-20)** : `facturation preparer` se lance à la main ; ni tâche planifiée ni notification.
-- **Étape B (F-16b, F-17)** : les décisions d'Adrian (classer, exclure, inclure, bon de commande) se lisent déjà dans le journal du mois, mais aucune commande ne les écrit encore. L'aperçu cite `facturation classer`, `facturation corriger` et `facturation valider`, qui n'existent pas encore : en attendant, une règle se garde à la main dans `Correspondances`, puis on relance `facturation preparer` ; la validation reste la relecture de l'aperçu. Une école à bon de commande reste bloquée tant que sa référence ne peut pas être saisie : sa facture se fait comme en partie 1.
+- **Étape B (F-16b, F-17)** : les décisions d'Adrian s'écrivent avec `facturation classer` (créneau par créneau de la file, puis « Garder comme règle ? » : la règle gardée va dans `Correspondances`) et `facturation corriger` (exclure une séance avec sa raison, réintégrer, saisir un bon de commande, annuler une décision) ; on relance ensuite `facturation preparer`. La validation (`facturation valider`, citée par l'aperçu) et l'émission arrivent avec F-17 : en attendant, la validation reste la relecture de l'aperçu.
 - **Étape C (F-17, F-17b)** : l'émission n'est pas outillée. La facture s'écrit avec `scripts/nouvelle_facture.py` (partie 1) ; le journal `Sessions` et le suivi `Cours` se tiennent à la main ; le PDF se fait à part. Les factures faites à la main pendant la bascule sont reportées dans `Sessions` et dans `Factures` 💡 [proposé — à valider] : `facturation registre initialiser --reprendre-historique` ajoute au registre les N° de `Sessions` qui y manquent, avec l'école, la période et le total ; la date d'émission et l'échéance restent vides, à compléter dans Excel, car l'outil ne les invente jamais.
 - **Séance modifiée après émission (F-23)** : pas encore de signalement automatique ; l'aperçu cite `facturation recontroler`, qui n'existe pas encore. L'audit montre les écarts entre l'agenda et `Sessions`.
 
@@ -101,7 +101,7 @@ Outillée par `facturation preparer` et `facturation apercu` (F-16a), sauf le la
 
 ### Étape B — Validation (humain)
 
-Pas encore outillée (F-16b pour le classement et les corrections, F-17 pour la validation).
+Classement et corrections outillés par F-16b (`facturation classer`, `facturation corriger`) ; la validation arrive avec F-17.
 - Une validation par facture : **oui**, **non** ou **corriger**.
 - Pour une séance de la file à classer, Adrian la classe et choisit si la correction devient une règle (ADR028).
 - Une facture à laquelle il manque une donnée obligatoire est bloquée ; les autres continuent.
