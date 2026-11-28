@@ -37,6 +37,7 @@ from facturation import __version__
 from facturation.commandes import agenda, classer, preparer, profil
 from facturation.commandes import audit
 from facturation.commandes import registre
+from facturation.commandes import emettre
 
 _COMMANDES = [
     profil,
@@ -45,6 +46,7 @@ _COMMANDES = [
     audit,
     registre,
     classer,
+    emettre,
 ]
 
 
