@@ -53,15 +53,33 @@ Lectures retenues pour l'écriture (`💡 [proposé — à valider]`, F-16b) :
   `Correspondances` absent est créé en dernier onglet ; l'événement `correspondance` porte la ligne
   écrite (`ligne`, colonne → valeur), son rang Excel (`rang`, champ en plus du schéma) et la
   sauvegarde, relative au dossier de l'entité.
+
+Constats de revue de F-16b (`💡 [proposé — à valider]`) : une décision sans effet, ou qui perdrait
+une séance ou la facturerait deux fois, est refusée (`ValueError`, rien d'écrit) :
+- `classer` vers une école dont la période du mois (lignes du lot, comme `preparer` ; le mois civil
+  pour une école hors lot ou sans règle) ne contient pas la séance : le message cite la période et
+  le mois où la classer ; `classer` d'une séance déjà facturée exactement (le message cite le N°),
+  d'une séance exclue par une décision active (il cite son id), ou déjà classée par une décision
+  active (la seconde est refusée : l'annulation de l'une ne réveille jamais l'autre) ;
+- `inclure` sur une facture qui ne porte ni le blocage « période déjà facturée hors outil » ni
+  l'avertissement « période peut-être déjà facturée » ; sur une séance qui n'est pas « même jour
+  sans heure » (renvoi à `facturation classer` pour un créneau à classer, à `--annuler <id>` pour
+  une séance exclue) ;
+- une cible que le masquage du journal (§ 1.6) altérerait.
+`garder_regle` : une clé qui commence par « = » s'écrit en texte, jamais en formule ; un caractère
+de contrôle, ou un onglet « correspondances » d'une autre casse, est refusé ; un échec après le
+remplacement du MASTER (relecture, journal) le remet comme avant, ou, si c'est impossible, lève
+`RegleNonJournalisee`, qui dit que la règle est écrite sans être journalisée.
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
+import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -81,6 +99,11 @@ FORMAT_DATE_GARDEE = "DD/MM/YYYY"
 # Valeur d'un mode d'heures écrite en texte dans une décision (le signe est lu pour être refusé
 # avec le message de `classement.ligne_correspondance`, « nombre positif ou nul »).
 _NOMBRE_RE = re.compile(r"-?[0-9]+(?:[.,][0-9]+)?")
+
+
+class RegleNonJournalisee(RuntimeError):
+    """Règle écrite dans `Correspondances`, sans événement au journal des écritures : l'étape
+    d'après l'enregistrement a échoué et le MASTER n'a pas pu être remis comme avant."""
 
 
 @dataclass(frozen=True)
@@ -191,15 +214,20 @@ def _vide(valeur: Any) -> bool:
     return not _texte(valeur).strip()
 
 
+def _dates_seances(preparation: "Preparation") -> dict[str, date]:
+    """`cle_seance` → date, pour toutes les séances que montre la préparation."""
+    dates = {ligne.cle_seance: ligne.date for b in preparation.brouillons for ligne in b.lignes}
+    dates |= {d.cle_seance: d.date for d in preparation.deja_facturees}
+    dates |= {e.cle_seance: e.seance.date for e in getattr(preparation, "exclues", ())}
+    for groupe in (preparation.a_classer, preparation.hors_lot, preparation.non_facturees_periode_emise):
+        dates |= {chemins.cle_seance(element.seance): element.seance.date for element in groupe}
+    return dates
+
+
 def cles_seances(preparation: "Preparation") -> set[str]:
     """`cle_seance` de toutes les séances que montre la préparation : facturées, déjà facturées,
     exclues, à classer, hors lot et d'une période émise (cibles possibles d'une décision)."""
-    cles = {ligne.cle_seance for b in preparation.brouillons for ligne in b.lignes}
-    cles |= {d.cle_seance for d in preparation.deja_facturees}
-    cles |= {e.cle_seance for e in getattr(preparation, "exclues", ())}
-    for groupe in (preparation.a_classer, preparation.hors_lot, preparation.non_facturees_periode_emise):
-        cles |= {chemins.cle_seance(element.seance) for element in groupe}
-    return cles
+    return set(_dates_seances(preparation))
 
 
 def _absente(decision: Decision, sorte: str) -> ValueError:
@@ -265,7 +293,83 @@ def _controler_tarif(lu: master.Master, *, ecole: str, cle_tarif: str, quoi: str
         )
 
 
-def _controler_classer(profil: "Profil", decision: Decision) -> None:
+def _periodes(lu: master.Master, code: str, annee: int, mois: int) -> list[tuple[date, date]] | None:
+    """Périodes de l'école pour ce mois, comme les calcule `preparation.preparer` (lignes du lot ; le
+    mois civil pour une école hors lot ou sans règle) ; None si elles ne se calculent pas."""
+    from facturation.regles import RegleEcartee, ecoles_du_lot, periode_a_facturer, regles_par_ecole
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RegleEcartee)   # déjà signalées par la préparation
+            regles = regles_par_ecole(lu.regles_facturation)
+        du_lot = [r for r in regles.values() if r.ecole == code and ecoles_du_lot([r])]
+        if not du_lot:
+            return [chemins.mois_valide(f"{annee}-{mois:02d}")]
+        return [periode_a_facturer(r, annee, mois) for r in du_lot]
+    except (ValueError, NotImplementedError):   # école non préparée : la préparation le dit déjà
+        return None
+
+
+def _controler_periode(lu: master.Master, decision: Decision, jour: date, quoi: str) -> None:
+    """La période de l'école pour le mois de la décision contient la séance ; sinon, classée ici, la
+    séance ne serait facturée nulle part (`preparer` l'écarte, et le journal de son mois l'ignore)."""
+    from facturation.sessions import code_ecole
+
+    code = code_ecole(decision.valeurs.get("ecole"), lu.ecoles)   # déjà contrôlée par `_controler_tarif`
+    debut, _ = chemins.mois_valide(decision.mois)
+    periodes = _periodes(lu, code, debut.year, debut.month)
+    if periodes is None or any(du <= jour <= au for du, au in periodes):
+        return
+    rang = jour.year * 12 + jour.month - 1
+    ou = next((f"{r // 12}-{r % 12 + 1:02d}" for r in range(rang - 1, rang + 2)
+               if any(du <= jour <= au for du, au in _periodes(lu, code, r // 12, r % 12 + 1) or ())), None)
+    suite = (f"classez-la dans la préparation de {ou} (`facturation preparer --mois {ou}`, puis "
+             f"`facturation classer --mois {ou}`)" if ou else "classez-la dans le mois dont la période la contient")
+    texte = " ; ".join(f"du {du:%d/%m/%Y} au {au:%d/%m/%Y}" for du, au in periodes)
+    raise ValueError(
+        f"{quoi} : séance du {jour:%d/%m/%Y}, hors de la période de l'école {code} pour {decision.mois} ({texte}) : "
+        f"classée ici, elle ne serait facturée nulle part ; {suite}."
+    )
+
+
+def _controler_seance(decision: Decision, preparation: "Preparation", actives: list[Decision]) -> None:
+    """`classer` ou `inclure` d'une séance : refus d'une décision sans effet, ou qui perdrait la séance
+    ou la facturerait deux fois (ADR005)."""
+    from facturation.preparation import EXACTE, MEME_JOUR
+
+    cible, mois, nature = decision.cible, decision.mois, decision.nature
+    quoi = f"Décision « {nature} » de la séance « {cible} »"
+    for d in actives:
+        if d.cible == cible and d.nature == EXCLURE:
+            raise ValueError(
+                f"{quoi} : séance exclue par la décision {d.id} ; annulez d'abord cette exclusion "
+                f"(`facturation corriger --mois {mois} --annuler {d.id}`). Rien n'a été écrit."
+            )
+        if d.cible == cible and d.nature == CLASSER and nature == CLASSER:
+            raise ValueError(
+                f"{quoi} : séance déjà classée par la décision {d.id} (vers {d.valeurs.get('ecole', '?')}) ; "
+                f"annulez-la d'abord (`facturation corriger --mois {mois} --annuler {d.id}`), puis classez de "
+                "nouveau : deux décisions actives sur une séance ne se remplacent pas en silence. Rien n'a été écrit."
+            )
+    deja = next((d for d in preparation.deja_facturees if d.cle_seance == cible), None)
+    exacte = f"séance déjà facturée exactement sur {deja.n_facture} (Sessions, mêmes heures)" if deja else ""
+    if nature == CLASSER:
+        if deja is not None and deja.certitude == EXACTE:
+            raise ValueError(f"{quoi} : {exacte} ; la classer ailleurs la ferait facturer deux fois (ADR005). "
+                             "Si la ligne de Sessions est fausse, corrigez-la dans le MASTER. Rien n'a été écrit.")
+        return
+    if deja is not None and deja.certitude == MEME_JOUR:
+        return
+    if deja is not None:
+        raise ValueError(f"{quoi} : {exacte}, jamais réintégrée (ADR005). Rien n'a été écrit.")
+    if cible in {chemins.cle_seance(a.seance) for a in preparation.a_classer}:
+        raise ValueError(f"{quoi} : créneau à classer ; `inclure` ne réintègre qu'une séance « même jour sans "
+                         f"heure ». Classez-le (`facturation classer --mois {mois}`). Rien n'a été écrit.")
+    raise ValueError(f"{quoi} : ce n'est pas une séance « même jour sans heure » de Sessions, la décision serait "
+                     "sans effet. Rien n'a été écrit.")
+
+
+def _controler_classer(profil: "Profil", decision: Decision, jour: date) -> None:
     from facturation.classement import ligne_correspondance
 
     valeurs = decision.valeurs
@@ -284,6 +388,7 @@ def _controler_classer(profil: "Profil", decision: Decision) -> None:
     lu = master.lire_master(profil.master)
     _controler_tarif(lu, ecole=_texte(valeurs.get("ecole")), cle_tarif=_texte(valeurs.get("cle_tarif")).strip(),
                      quoi=quoi)
+    _controler_periode(lu, decision, jour, quoi)
 
 
 def _controler(profil: "Profil", decision: Decision, preparation: "Preparation") -> None:
@@ -303,17 +408,35 @@ def _controler(profil: "Profil", decision: Decision, preparation: "Preparation")
         raise ValueError(
             f"Nature de décision inconnue : « {decision.nature} » (attendu : {', '.join(NATURES)})."
         )
-    seances = cles_seances(preparation)
-    identifiants = {b.identifiant for b in preparation.brouillons}
-    if decision.nature in (CLASSER, EXCLURE) and decision.cible not in seances:
+    masquee = fichiers.masquer_secrets(decision.cible)
+    if masquee != decision.cible:
+        raise ValueError(
+            f"Décision « {decision.nature} » : la cible « {masquee} » contient une adresse, que le journal masque "
+            "toujours (§ 1.6) : la décision ne désignerait plus rien. Pour cette séance, gardez une règle par code "
+            "d'événement dans Correspondances, ou corrigez son UID dans l'agenda. Rien n'a été écrit."
+        )
+    dates = _dates_seances(preparation)
+    brouillons = {b.identifiant: b for b in preparation.brouillons}
+    if decision.nature in (CLASSER, EXCLURE) and decision.cible not in dates:
         raise _absente(decision, "une séance")
-    if decision.nature == BON_COMMANDE and decision.cible not in identifiants:
+    if decision.nature == BON_COMMANDE and decision.cible not in brouillons:
         raise _absente(decision, "une facture")
-    if decision.nature == INCLURE and decision.cible not in seances | identifiants:
+    if decision.nature == INCLURE and decision.cible not in dates.keys() | brouillons.keys():
         raise _absente(decision, "une séance ni une facture")
 
+    if decision.nature in (CLASSER, INCLURE) and decision.cible in dates:
+        _controler_seance(decision, preparation, decisions_actives(profil, decision.mois))
     if decision.nature == CLASSER:
-        _controler_classer(profil, decision)
+        _controler_classer(profil, decision, dates[decision.cible])
+    elif decision.nature == INCLURE and decision.cible in brouillons:
+        b = brouillons[decision.cible]
+        if not any("déjà facturée hors outil" in texte for texte in (*b.blocages, *b.avertissements)):
+            raise ValueError(
+                f"Décision « {INCLURE} » de la facture « {decision.cible} » : elle ne porte ni le blocage « période "
+                "déjà facturée hors outil » ni l'avertissement « période peut-être déjà facturée hors outil » ; "
+                "`inclure` lèverait pour tout le mois la garde contre une facture faite hors de l'outil. Rien n'a été "
+                "écrit."
+            )
     elif decision.nature == EXCLURE and _vide(decision.valeurs.get("raison")):
         raise ValueError(
             f"Décision « {EXCLURE} » de la séance « {decision.cible} » : raison absente. Dites pourquoi la "
@@ -340,9 +463,11 @@ def enregistrer_decision(profil: "Profil", decision: Decision, *, preparation: "
 
     Raises:
         ValueError: préparation d'une autre entité ou d'un autre mois ; nature inconnue ; cible
-            absente de la préparation courante, ou d'une autre sorte que la nature ; `classer` dont
-            la clé tarif est introuvable (aucun taux n'est saisi librement), d'une autre école, ou
-            dont le mode ou la valeur sont invalides ; `exclure` sans raison ; `annuler` d'un id
+            absente de la préparation courante, d'une autre sorte que la nature, ou que le masquage
+            du journal altérerait ; `classer` dont la clé tarif est introuvable (aucun taux n'est
+            saisi librement), d'une autre école, dont le mode ou la valeur sont invalides, hors de
+            la période de l'école, d'une séance déjà facturée exactement, exclue ou déjà classée
+            par décision ; `inclure` sans effet ; `exclure` sans raison ; `annuler` d'un id
             inconnu ; `bon_commande` vide. Le message nomme la cause.
         master.MasterVerrouille: verrou d'entité tenu par un autre poste ou une autre instance.
     """
@@ -361,7 +486,7 @@ def enregistrer_decision(profil: "Profil", decision: Decision, *, preparation: "
 # ──────────────────────────────────────────────────────────────────────
 
 
-def _comparable(valeur: Any) -> str:
+def forme_regle(valeur: Any) -> str:
     """Forme de comparaison d'une clé ou d'un type de clé : NFC, sans espaces autour, sans casse."""
     texte = unicodedata.normalize("NFC", _texte(valeur)).strip().casefold()
     return "préfixe" if texte == "prefixe" else texte   # même tolérance que `classement`
@@ -371,9 +496,9 @@ def _refuser_doublon(ligne: Mapping[str, Any], existantes: Iterable[tuple[Any, A
     """Refuse une règle dont le couple (Clé, Type de clé) existe déjà, casse ignorée."""
     from facturation.classement import COL_CLE, COL_TYPE
 
-    cherche = (_comparable(ligne[COL_CLE]), _comparable(ligne[COL_TYPE]))
+    cherche = (forme_regle(ligne[COL_CLE]), forme_regle(ligne[COL_TYPE]))
     for cle, type_cle in existantes:
-        if (_comparable(cle), _comparable(type_cle)) == cherche:
+        if (forme_regle(cle), forme_regle(type_cle)) == cherche:
             raise ValueError(
                 f"Règle déjà présente dans Correspondances : clé « {_texte(cle).strip()} », type "
                 f"« {_texte(type_cle).strip()} » (la règle « {ligne[COL_CLE]} » / « {ligne[COL_TYPE]} » ferait "
@@ -387,6 +512,12 @@ def _feuille_correspondances(wb) -> Any:
 
     if ONGLET_CORRESPONDANCES in wb.sheetnames:
         return wb[ONGLET_CORRESPONDANCES]
+    voisin = next((nom for nom in wb.sheetnames if nom.casefold() == ONGLET_CORRESPONDANCES.casefold()), None)
+    if voisin is not None:   # openpyxl créerait « Correspondances1 », que l'outil ne lit pas
+        raise ValueError(
+            f"Onglet « {voisin} » : l'outil ne lit que « {ONGLET_CORRESPONDANCES} », casse comprise. Renommez-le "
+            "dans le MASTER, puis relancez ; rien n'a été écrit."
+        )
     ws = wb.create_sheet(ONGLET_CORRESPONDANCES)
     ws.append(list(COLONNES_CORRESPONDANCES))
     return ws
@@ -395,21 +526,16 @@ def _feuille_correspondances(wb) -> Any:
 def _ecrire_ligne(ws, ligne: Mapping[str, Any], index: Mapping[str, int]) -> int:
     """Écrit la ligne sous la dernière ligne remplie, par nom de colonne ; rend son rang Excel.
 
-    Raises:
-        ValueError: une cellule cible porte une formule (jamais écrasée, § 1.4) ; rien n'est
-            enregistré.
+    Une valeur qui commence par « = » s'écrit en texte : l'outil n'écrit jamais de formule (§ 1.4).
     """
     from facturation.classement import COL_GARDEE_LE
 
     rang = max(master.derniere_ligne_remplie(ws), 1) + 1
     for colonne, valeur in ligne.items():
         cellule = ws.cell(row=rang, column=index[colonne])
-        if cellule.data_type == "f":
-            raise ValueError(
-                f"Correspondances, ligne {rang}, colonne « {colonne} » : la cellule porte une formule, que "
-                "l'outil n'écrase jamais. Videz la ligne sous la dernière règle, puis relancez ; rien n'a été écrit."
-            )
         cellule.value = valeur
+        if cellule.data_type == "f":
+            cellule.data_type = "s"
         if colonne == COL_GARDEE_LE:
             cellule.number_format = FORMAT_DATE_GARDEE
     return rang
@@ -419,14 +545,26 @@ def _relire(profil: "Profil", ligne: Mapping[str, Any], sauvegarde: Path) -> Non
     """Relit le MASTER enregistré : la règle doit s'y lire, avec sa clé tarif."""
     from facturation.classement import COL_CLE, COL_CLE_TARIF, COL_TYPE
 
-    cherche = (_comparable(ligne[COL_CLE]), _comparable(ligne[COL_TYPE]), _comparable(ligne[COL_CLE_TARIF]))
+    cherche = (forme_regle(ligne[COL_CLE]), forme_regle(ligne[COL_TYPE]), forme_regle(ligne[COL_CLE_TARIF]))
     relues = master.lire_master(profil.master).correspondances
-    if not any((_comparable(r.get(COL_CLE)), _comparable(r.get(COL_TYPE)), _comparable(r.get(COL_CLE_TARIF)))
+    if not any((forme_regle(r.get(COL_CLE)), forme_regle(r.get(COL_TYPE)), forme_regle(r.get(COL_CLE_TARIF)))
                == cherche for r in relues):
         raise RuntimeError(
             f"Relecture du MASTER {profil.master.name} : la règle « {ligne[COL_CLE]} » ne s'y lit pas après "
             f"l'enregistrement. Le MASTER d'avant est intact dans {sauvegarde}."
         )
+
+
+def _remettre_master(profil: "Profil", sauvegarde: Path, quoi: str, cause: BaseException) -> None:
+    """Remet le MASTER d'avant l'écriture (sa sauvegarde) après un échec ; sinon `RegleNonJournalisee`."""
+    try:
+        fichiers._ecrire_octets_atomique(profil.master, sauvegarde.read_bytes())
+    except OSError as exc:
+        raise RegleNonJournalisee(
+            f"{quoi} écrite dans Correspondances, mais l'étape suivante a échoué ({cause}) et le MASTER n'a pas pu "
+            f"être remis comme avant ({exc}) : la règle s'applique, sans événement au journal des écritures. Le "
+            f"MASTER d'avant est dans {sauvegarde}."
+        ) from cause
 
 
 def garder_regle(profil: "Profil", seance: "Seance", *, ecole: str, module: str, promotion: str, cle_tarif: str,
@@ -446,14 +584,17 @@ def garder_regle(profil: "Profil", seance: "Seance", *, ecole: str, module: str,
     Raises:
         ValueError: « validation explicite requise » sans `confirme=True` (rien n'est touché) ; ligne
             que `ligne_correspondance` refuse ; clé tarif introuvable ou d'une autre école ; règle
-            (Clé, Type de clé) déjà présente, casse ignorée ; cellule cible qui porte une formule.
-            Rien n'est écrit.
+            (Clé, Type de clé) déjà présente, casse ignorée ; caractère de contrôle ; perte à
+            l'enregistrement ; onglet « correspondances » d'une autre casse. Rien n'est écrit.
         master.MasterVerrouille: MASTER ouvert dans Excel ou LibreOffice, ou verrou d'un autre poste ;
             rien n'est écrit.
         master.MasterInvalide: MASTER abîmé, ou onglet `Correspondances` sans ses colonnes.
         fichiers.ClasseurVerrouille: le système refuse le remplacement du MASTER ; il est intact.
+        RegleNonJournalisee: relecture ou journal en échec après le remplacement, et MASTER impossible
+            à remettre comme avant (toute autre erreur à cette étape le remet comme avant).
     """
     from openpyxl import load_workbook
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
     from facturation.classement import COL_CLE, COL_TYPE, COLONNES_CORRESPONDANCES, ligne_correspondance
 
@@ -467,6 +608,13 @@ def garder_regle(profil: "Profil", seance: "Seance", *, ecole: str, module: str,
     ligne = ligne_correspondance(seance, ecole=ecole, module=module, promotion=promotion, cle_tarif=cle_tarif,
                                  mode_heures=mode_heures, valeur=valeur, type_cle=type_cle, garde_le=aujourd_hui)
     quoi = f"Règle « {ligne[COL_CLE]} » ({ligne[COL_TYPE]})"
+    illisible = next((c for c, v in ligne.items() if isinstance(v, str) and ILLEGAL_CHARACTERS_RE.search(v)), None)
+    if illisible is not None:
+        raise ValueError(
+            f"Règle non gardée : caractère de contrôle (invisible) dans la colonne « {illisible} » "
+            f"({ligne[illisible]!r}), que le MASTER ne peut pas enregistrer. Corrigez l'intitulé dans l'agenda, ou "
+            "gardez la règle à la main ; rien n'a été écrit."
+        )
     lu = master.lire_master(profil.master)
     _controler_tarif(lu, ecole=ligne["École"], cle_tarif=ligne["Clé tarif"], quoi=quoi)
     _refuser_doublon(ligne, ((r.get(COL_CLE), r.get(COL_TYPE)) for r in lu.correspondances))
@@ -492,13 +640,17 @@ def garder_regle(profil: "Profil", seance: "Seance", *, ecole: str, module: str,
             fichiers.enregistrer_classeur_atomique(wb, profil.master)
         finally:
             wb.close()
-        _relire(profil, ligne, sauvegarde)
         try:
-            emplacement: Path = sauvegarde.relative_to(profil.dossier_entite)
-        except ValueError:
-            emplacement = sauvegarde
-        journal.ajouter_evenement(
-            chemins.journal_ecritures(profil), "correspondance", poste=poste, entite=profil.entite,
-            ligne=dict(ligne), rang=rang, sauvegarde=emplacement,
-        )
+            _relire(profil, ligne, sauvegarde)
+            try:
+                emplacement: Path = sauvegarde.relative_to(profil.dossier_entite)
+            except ValueError:
+                emplacement = sauvegarde
+            journal.ajouter_evenement(
+                chemins.journal_ecritures(profil), "correspondance", poste=poste, entite=profil.entite,
+                ligne=dict(ligne), rang=rang, sauvegarde=emplacement,
+            )
+        except BaseException as exc:   # jamais un MASTER modifié en silence, sans événement
+            _remettre_master(profil, sauvegarde, quoi, exc)
+            raise
     return sauvegarde

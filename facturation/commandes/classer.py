@@ -41,6 +41,12 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
   l'autre ; la clé complète (cle_seance ou identifiant) est acceptée comme le numéro court ;
   `--raison` ne s'emploie qu'avec `--exclure` ; un id d'`--annuler` se lit sans tenir compte de la
   casse ; la commande rappelle comment annuler la décision enregistrée.
+
+Constats de revue de F-16b (`💡 [proposé — à valider]`) : une règle « existe déjà » se juge comme
+`garder_regle` (`decisions.forme_regle` : accents et espaces internes comptent) ; un créneau déjà
+décidé (`classer` ou `exclure` active) depuis la préparation n'est plus proposé : une ligne cite la
+décision et comment l'annuler ; l'intitulé s'affiche masqué (`masquer_secrets`, § 1.6) ; une règle
+écrite sans être journalisée (`decisions.RegleNonJournalisee`) n'est jamais dite « non gardée ».
 """
 
 from __future__ import annotations
@@ -300,6 +306,7 @@ def propositions_correspondances(seance, lu) -> list[Proposition]:
 
 def _regle_possible(seance, choix: Proposition, existantes: list[tuple[Any, Any]], aujourd_hui: date):
     """(ligne de Correspondances à garder, None) ou (None, raison pour laquelle aucune règle n'est possible)."""
+    from facturation import decisions as D
     from facturation.classement import ligne_correspondance
 
     erreur: ValueError | None = None
@@ -311,8 +318,9 @@ def _regle_possible(seance, choix: Proposition, existantes: list[tuple[Any, Any]
         except ValueError as exc:
             erreur = exc
             continue
-        cherche = (_forme(ligne["Clé"]), _forme(ligne["Type de clé"]))
-        if any((_forme(cle), _forme(type_)) == cherche for cle, type_ in existantes):
+        # même comparaison que `garder_regle` et le classement : accents et espaces internes comptent
+        cherche = (D.forme_regle(ligne["Clé"]), D.forme_regle(ligne["Type de clé"]))
+        if any((D.forme_regle(cle), D.forme_regle(type_)) == cherche for cle, type_ in existantes):
             return None, (f"la règle « {ligne['Clé']} » ({ligne['Type de clé']}) existe déjà dans Correspondances "
                           "(gardée plus tôt, elle s'applique au lancement suivant ; sinon, elle est en double : "
                           "corrigez-la dans le MASTER)")
@@ -361,7 +369,8 @@ class _Bilan:
 def _afficher_creneau(numero: int, total: int, court: str, a_classer, proches, tarifs) -> None:
     seance = a_classer.seance
     print()
-    print(f"Créneau {numero} / {total} — {court} — {_horaire(seance.debut, seance.fin)} — « {seance.intitule} » "
+    print(f"Créneau {numero} / {total} — {court} — {_horaire(seance.debut, seance.fin)} — "
+          f"« {masquer_secrets(seance.intitule)} » "
           f"({a_classer.raison})")
     description = " ".join(masquer_secrets(seance.description or "").split())
     if description:
@@ -393,9 +402,10 @@ def _traiter_creneau(profil, preparation, a_classer, choix: str, propositions: d
 
     seance = a_classer.seance
     cle = chemins.cle_seance(seance)
+    intitule = masquer_secrets(seance.intitule)
     if choix == EXCLURE:
         raison = _demander_raison()
-        print(f"  Décision : exclure « {seance.intitule} » du {seance.debut:%d/%m/%Y} ; raison : {raison}")
+        print(f"  Décision : exclure « {intitule} » du {seance.debut:%d/%m/%Y} ; raison : {raison}")
         _enregistrer(profil, preparation, D.EXCLURE, cle, {"raison": raison}, bilan)
         print("  Exclusion pour ce mois seulement : Correspondances ne garde pas d'exclusion.")
         return
@@ -406,7 +416,7 @@ def _traiter_creneau(profil, preparation, a_classer, choix: str, propositions: d
                "valeur": _valeur_texte(retenue.valeur)}
     heures = "heures de l'agenda" if retenue.valeur is None else (
         f"{retenue.mode_heures} {_valeur_texte(retenue.valeur).replace('.', ',')}")
-    print(f"  Décision : classer « {seance.intitule} » du {seance.debut:%d/%m/%Y} → {retenue.ecole} — "
+    print(f"  Décision : classer « {intitule} » du {seance.debut:%d/%m/%Y} → {retenue.ecole} — "
           f"{retenue.module} / {retenue.promotion} (clé tarif {retenue.cle_tarif}, {heures})")
     ligne, raison = _regle_possible(seance, retenue, existantes, _maintenant(profil).date())
     if ligne is None:
@@ -422,6 +432,8 @@ def _traiter_creneau(profil, preparation, a_classer, choix: str, propositions: d
                                         promotion=retenue.promotion, cle_tarif=retenue.cle_tarif,
                                         mode_heures=retenue.mode_heures, valeur=retenue.valeur,
                                         type_cle=ligne["Type de clé"], confirme=True)
+        except D.RegleNonJournalisee as exc:
+            raise RuntimeError(f"la décision pour {preparation.mois} est enregistrée ; {exc}") from exc
         except (ValueError, OSError, RuntimeError) as exc:
             raise RuntimeError(
                 f"règle non gardée (la décision pour {preparation.mois} est enregistrée) : {exc}"
@@ -442,6 +454,7 @@ def _bilan(bilan: _Bilan, mois: str) -> None:
 
 
 def _classer(args: argparse.Namespace) -> int:
+    from facturation import decisions as D
     from facturation import preparation as prp
 
     profil = charger_profil(args.profil)
@@ -452,7 +465,22 @@ def _classer(args: argparse.Namespace) -> int:
     preparation = _preparation(profil, mois)
     if preparation is None:
         return 1
-    file = list(preparation.a_classer)
+    try:
+        actives = D.decisions_actives(profil, mois)
+    except (ValueError, OSError) as exc:
+        _erreur(f"Journal du mois — {exc}")
+        return 1
+    decidees = {d.cible: d for d in actives if d.nature in (D.CLASSER, D.EXCLURE)}
+    courts = {cle: court for court, cle in prp.numeros_courts(preparation).items()}
+    file = []
+    for a_classer in preparation.a_classer:   # décidé depuis la préparation : ne pas le reproposer en silence
+        cle = chemins.cle_seance(a_classer.seance)
+        d = decidees.get(cle)
+        if d is None:
+            file.append(a_classer)
+            continue
+        print(f"{courts.get(cle, cle)} — « {masquer_secrets(a_classer.seance.intitule)} » : déjà décidé (décision "
+              f"{d.id}, {d.nature}) ; pour la changer : facturation corriger --mois {mois} --annuler {d.id}")
     if not file:
         print("Aucun créneau à classer pour ce mois.")
         return 0
@@ -465,7 +493,6 @@ def _classer(args: argparse.Namespace) -> int:
         print(f"  Tarifs illisible : {lu.suivi_invalide['Tarifs']}")
     tarifs = propositions_tarifs(lu)
     existantes = [(r.get("Clé"), r.get("Type de clé")) for r in lu.correspondances]
-    courts = {cle: court for court, cle in prp.numeros_courts(preparation).items()}
     print(f"{len(file)} créneau(x) à classer. Choisissez une ligne existante du MASTER : aucun taux ni aucune "
           "école ne se saisit librement.")
     bilan = _Bilan()
@@ -505,13 +532,14 @@ def _seances_lisibles(preparation) -> dict[str, str]:
     lisibles: dict[str, str] = {}
     for a in preparation.a_classer:
         s = a.seance
-        lisibles[chemins.cle_seance(s)] = f"{_horaire(s.debut, s.fin)} « {s.intitule} » (à classer)"
+        lisibles[chemins.cle_seance(s)] = f"{_horaire(s.debut, s.fin)} « {masquer_secrets(s.intitule)} » (à classer)"
     for d in preparation.deja_facturees:
         lisibles[d.cle_seance] = f"{_JOURS[d.date.weekday()]} {d.date:%d/%m/%Y} (déjà facturée sur {d.n_facture}, " \
                                  f"{d.certitude})"
     for b in preparation.brouillons:
         for ligne in b.lignes:
-            lisibles[ligne.cle_seance] = f"{_horaire(ligne.debut, ligne.fin)} « {ligne.intitule} » ({b.identifiant})"
+            lisibles[ligne.cle_seance] = (f"{_horaire(ligne.debut, ligne.fin)} « {masquer_secrets(ligne.intitule)} » "
+                                          f"({b.identifiant})")
     return lisibles
 
 
