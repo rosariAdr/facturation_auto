@@ -2,7 +2,9 @@
 `facturation valider`, `facturation emettre`, `facturation etat` (F-17 ; banque de tests : T-EMI-01 à
 T-EMI-19, T-VAL-05, T-VAL-09, la part « émission » de T-VAL-07, le contrôle de fidélité des classeurs
 d'école du § 17 (T-EMI-21 à T-EMI-23), `etat_du_mois` après émission (T-EMI-28) et `facturation etat`
-(T-EMI-29) ; T-EMI-20 est la banque existante de `nouvelle_facture`, inchangée).
+(T-EMI-29) ; T-EMI-20 est la banque existante de `nouvelle_facture`, inchangée). Les constats de la revue
+croisée de F-17 ajoutent T-EMI-30 à T-EMI-33, les variantes T-EMI-15b, 15c, 17b et 18b, la part
+« émission » de T-FMT-28, et complètent T-EMI-05, T-EMI-07, T-EMI-15 et T-VAL-06.
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.emission` (ou
 `facturation.validation`, `facturation.pdf`, `facturation.cli`) lui-même, pour que l'absence du module
@@ -70,7 +72,7 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from facturation import chemins, fichiers, journal, master
+from facturation import chemins, fichiers, journal, master, registre
 from facturation import pcf_format as fmt
 from facturation.numerotation import prochain_numero
 from tests import aide_preparation as aide
@@ -111,6 +113,7 @@ from tests.aide_emission import (
     parties,
     patcher_partout,
     pcf_restaure,  # noqa: F401  (fixture)
+    pdf,
     pdf_final,
     pdf_fictif,
     piece,
@@ -597,21 +600,42 @@ def test_t_emi_07_numero_suivant_trou_jamais_comble(tmp_path, monkeypatch):
     assert factures_du_numero(p, "R_ABC005") == [] and not chemins.piece_emission(p, "R_ABC005").exists()
 
 
-def test_t_emi_07_numero_vu_seulement_dans_un_onglet(tmp_path, monkeypatch):
-    """T-EMI-07 — R_ABC003 n'existe que dans le titre d'un onglet « PAID … » d'un autre classeur du
-    dossier de l'école, R_ABC004 que dans la cellule N° d'un onglet du classeur cible : ils sont sautés,
-    la facture prend R_ABC005."""
+@pytest.mark.parametrize("titre", [
+    "PAID R_ABC003 Nov 2026", "R_ABC003-Déc 2026", "R_ABC003(Déc)", "PAID_R_ABC003 Déc", "PAID-R_ABC003-Nov",
+    "R_ABC003_Nov2026",
+])
+def test_t_emi_07_numero_vu_seulement_dans_le_titre_d_un_autre_classeur(tmp_path, monkeypatch, titre):
+    """T-EMI-07 — R_ABC003 n'existe que dans le titre d'un onglet d'un autre classeur du dossier de
+    l'école (« PAID … », ou collé à un tiret, une parenthèse, un souligné) : il est sauté, la facture prend
+    R_ABC004.
+
+    Constats de revue : l'ancien test mettait aussi R_ABC004 dans la cellule N° du classeur cible, si bien
+    qu'il restait vert sans lire les autres classeurs (scindé ici) ; et seuls les titres découpés par des
+    espaces étaient lus (« R_ABC003-Déc 2026 » laissait prendre R_ABC001)."""
+    from openpyxl import Workbook
+
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, valides=(ABC,))
+    dossier = classeur_abc(p).parent
+    dossier.mkdir(parents=True)
+    autre = Workbook()
+    autre.active.title = titre
+    autre.save(dossier / "Factures anciennes fictives.xlsx")
+
+    assert _prochain(p) == "R_ABC004"
+    rapport = emettre(p)
+    assert cite(rapport.emises, ABC, "R_ABC004"), rapport
+
+
+def test_t_emi_07_numero_vu_seulement_dans_la_cellule_n_du_classeur_cible(tmp_path, monkeypatch):
+    """T-EMI-07 — R_ABC004 n'existe que dans la cellule N° d'un onglet du classeur cible : il est sauté, la
+    facture prend R_ABC005."""
     faux_convertisseur(monkeypatch)
     p, _ = scenario(tmp_path, valides=(ABC,))
     cible = creer_classeur_ecole(p, "ABC")
     wb = load_workbook(cible)
     wb.create_sheet("Facture manuelle")["D17"] = "R_ABC004"
     wb.save(cible)
-    from openpyxl import Workbook
-
-    autre = Workbook()
-    autre.active.title = "PAID R_ABC003 Nov 2026"
-    autre.save(cible.parent / "Factures 2025-2026.xlsx")
 
     rapport = emettre(p)
 
@@ -840,9 +864,13 @@ def test_t_emi_12_sessions_une_ligne_par_seance_et_autres_lignes_intactes(tmp_pa
 
 
 def test_t_emi_13_formule_dans_sessions_bloque_sans_rien_ecrire(tmp_path, monkeypatch):
-    """T-EMI-13 — une formule posée dans `Sessions` (« Total HT » de la première ligne libre) : ABC est
-    bloquée (le motif parle de formule), le MASTER reste identique octet pour octet, aucune ligne pour
-    son numéro, aucun PDF."""
+    """T-EMI-13 — une formule posée dans `Sessions` (« Total HT » de la ligne qui suit la dernière ligne) :
+    ABC est bloquée (le motif parle de formule), le MASTER reste identique octet pour octet, aucune ligne
+    pour son numéro, aucun PDF.
+
+    Constat de revue : une formule compte comme une valeur pour `derniere_ligne_remplie`, donc les lignes
+    écrites partent après elle et la cellule n'est jamais une cible ; le blocage vient du contrôle de
+    fidélité du MASTER (« cellule(s) à formule », § 15), pas du refus d'écraser une cellule cible."""
     faux_convertisseur(monkeypatch)
     novembre = SeanceFictive("eco-n1", "2026-11-10", "14:00", "17:00", "Économie L3")
     p, _ = scenario(tmp_path, valides=(ABC,),
@@ -1424,10 +1452,16 @@ def test_t_val_05_mode_interactif_bloquee_montree_sans_etre_proposee(tmp_path, m
     assert "--tout" not in aide_commande and "tout valider" not in aide_commande.casefold(), aide_commande
 
 
-def test_t_val_06_mode_interactif_apercu_change_pendant_la_relecture(tmp_path, monkeypatch, capsys):
-    """T-VAL-06 (mode interactif) — la préparation est relancée sur un agenda changé pendant que la
-    question est posée : la réponse « oui » ne valide pas l'aperçu affiché, devenu périmé ; rien n'est
-    enregistré pour ABC."""
+@pytest.mark.parametrize("entree", ["oui\nquitter\n", "non\nquitter\n", "corriger\nCommentaire fictif\nquitter\n"],
+                         ids=["oui", "non", "corriger"])
+def test_t_val_06_mode_interactif_apercu_change_pendant_la_relecture(tmp_path, monkeypatch, capsys, entree):
+    """T-VAL-06 (mode interactif, § 8.9) — la préparation est relancée sur un agenda changé pendant que la
+    question est posée : ni « oui », ni « non », ni « corriger » ne s'enregistrent sur le nouvel aperçu,
+    qu'Adrian n'a jamais vu ; rien n'est enregistré pour ABC.
+
+    Constat de revue : seul « oui » contrôlait l'empreinte de l'aperçu affiché ; un « non » enregistré sur
+    un contenu jamais relu laissait ABC « refusée » (sans action), alors qu'elle doit redevenir « à
+    valider » (T-VAL-04)."""
     agenda_fictif(monkeypatch)
     p, _ = scenario(tmp_path, valides=())
 
@@ -1441,8 +1475,321 @@ def test_t_val_06_mode_interactif_apercu_change_pendant_la_relecture(tmp_path, m
                 preparer_mois(p, _agenda_change())
             return super().readline(*args)
 
-    monkeypatch.setattr("sys.stdin", SaisieQuiRelance("oui\nquitter\n"))
+    monkeypatch.setattr("sys.stdin", SaisieQuiRelance(entree))
     _cli(["valider", "--mois", MOIS, "--profil", str(p.chemin)], capsys)
 
     assert SaisieQuiRelance.relancee  # garde : la préparation a bien été relancée pendant la question
     assert ABC not in val().validations(p, MOIS)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Constats de revue de F-17
+# ──────────────────────────────────────────────────────────────────────
+
+RAISON = "Contrôle rouge (fictif)"
+
+
+def _ajouter_lignes(chemin: Path, onglet: str, lignes: list[dict]) -> None:
+    """Ajoute des lignes à un onglet, par nom de colonne : une saisie faite à la main, hors de l'outil."""
+    wb = load_workbook(chemin)
+    ws = wb[onglet]
+    entetes = [c.value for c in ws[1]]
+    for ligne in lignes:
+        ws.append([ligne.get(e) for e in entetes])
+    wb.save(chemin)
+
+
+def _convertisseur_qui_altere(monkeypatch, alteration) -> None:
+    """Convertisseur fictif qui, le PDF produit, altère le disque : l'écart n'apparaît qu'à l'étape
+    `controle`, après les relectures des étapes `classeur` et `master`."""
+    faux = faux_convertisseur(monkeypatch)
+
+    def convertir(classeur, onglet, destination, **options):
+        sha = faux(classeur, onglet, destination, **options)
+        alteration()
+        return sha
+
+    patcher_partout(monkeypatch, pdf(), "exporter_onglet_pdf", convertir)
+
+
+@pytest.mark.parametrize("cible", ["onglet", "sessions"])
+def test_t_emi_05_ecart_apparu_apres_le_pdf_vu_par_le_controle(tmp_path, monkeypatch, cible):
+    """T-EMI-05 (étape `controle`, § 8.6) — la mention de TVA de l'onglet, ou le « Total HT » d'une ligne
+    `Sessions` du N°, altérés après la production du PDF : l'étape `controle` les voit
+    (`ControleNonConforme`, échec journalisé à l'étape `controle`), facture non conforme, code 2, aucun
+    PDF à côté du classeur, registre jamais « émise ».
+
+    Constat de revue : retirer de `_controle` le contrôle de l'onglet, ou celui du MASTER, laissait la
+    banque verte (T-EMI-05 trouvait la mention altérée dès la relecture de l'étape `classeur`)."""
+    p, _ = scenario(tmp_path, valides=(ABC,))
+
+    def alterer():
+        if cible == "onglet":
+            wb = load_workbook(classeur_abc(p))
+            wb[ONGLET_ABC]["C85"] = "TVA : mention altérée (fictive)"
+            wb.save(classeur_abc(p))
+            return
+        wb = load_workbook(p.master)
+        ws = wb["Sessions"]
+        entetes = [c.value for c in ws[1]]
+        col_n, col_total = entetes.index("N°_Facture") + 1, entetes.index("Total HT") + 1
+        rang = next(r for r in range(2, ws.max_row + 1) if ws.cell(row=r, column=col_n).value == N_ABC)
+        ws.cell(row=rang, column=col_total).value = 999
+        wb.save(p.master)
+
+    _convertisseur_qui_altere(monkeypatch, alterer)
+
+    rapport = emettre(p)
+
+    assert cite(rapport.non_conformes, ABC, N_ABC), rapport
+    assert rapport.code_retour == 2
+    assert _pdfs_de_l_ecole(p, "ABC") == []
+    assert [l["Statut"] for l in factures_du_numero(p, N_ABC)] == ["en émission"]
+    evenements = [e for e in evenements_ecritures(p, "emission") if e["n_facture"] == N_ABC]
+    assert any(e["etape"] == "controle" and e["statut"] == "échec" for e in evenements), evenements
+
+
+def test_t_emi_15_abandon_range_le_pdf_en_attente(tmp_path, monkeypatch):
+    """T-EMI-15 — ABC arrêtée au contrôle (PDF produit trop petit) : un PDF en attente existe ; l'abandon le
+    range dans `abandonnees/`, à côté de la pièce.
+
+    Constat de revue : le test d'abandon part d'un arrêt à l'étape `pdf`, sans PDF en attente : son
+    assertion « PDF en attente absent » passait à vide."""
+    faux_convertisseur(monkeypatch, contenu=b"%PDF-1.4\n%%EOF\n")
+    p, _ = scenario(tmp_path, valides=(ABC,))
+    emettre(p)
+    en_attente = chemins.pdf_en_attente(p, N_ABC)
+    assert en_attente.exists()  # garde
+    contenu = en_attente.read_bytes()
+
+    emi().abandonner(p, N_ABC, raison=RAISON, confirme=True)
+
+    assert not en_attente.exists()
+    assert (chemins.dossier_abandonnees(p) / f"{N_ABC}.pdf").read_bytes() == contenu
+
+
+def test_t_emi_15b_abandon_interrompu_puis_relance(tmp_path, monkeypatch):
+    """T-EMI-15b — l'abandon s'arrête après l'enregistrement du MASTER (ligne `Factures` « abandonnée »),
+    avant le rangement de la pièce : relancé avec la même raison, il aboutit (pièce dans `abandonnees/`,
+    une seule ligne « abandonnée », un seul événement `abandon`).
+
+    Constat de revue : la relance levait `RegistreInvalide` (« facture abandonnée »), `emettre` disait le
+    MASTER incohérent et conseillait `--abandonner` : état circulaire, sans issue hors du déplacement de la
+    pièce à la main."""
+    p = _emission_arretee_au_pdf(tmp_path, monkeypatch)
+    source = chemins.piece_emission(p, N_ABC)
+    vrai_replace = os.replace
+
+    def replace_interrompu(origine, destination, *args, **kwargs):
+        if _meme_chemin(origine, source):
+            raise Arret("arrêt simulé avant le rangement de la pièce")
+        return vrai_replace(origine, destination, *args, **kwargs)
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "replace", replace_interrompu)
+        with pytest.raises(Arret):
+            emi().abandonner(p, N_ABC, raison=RAISON, confirme=True)
+    assert [l["Statut"] for l in factures_du_numero(p, N_ABC)] == ["abandonnée"] and source.exists()  # garde
+
+    emi().abandonner(p, N_ABC, raison=RAISON, confirme=True)
+
+    assert not source.exists() and (chemins.dossier_abandonnees(p) / f"{N_ABC}.json").exists()
+    assert [l["Statut"] for l in factures_du_numero(p, N_ABC)] == ["abandonnée"]
+    assert len(evenements_ecritures(p, "abandon")) == 1
+
+
+def test_t_emi_15c_abandon_apres_une_finalisation_interrompue(tmp_path, monkeypatch):
+    """T-EMI-15c — la finalisation s'arrête après le dépôt du PDF dans `<ECOLE>/`, avant le registre
+    « émise » : la facture est encore « en émission ». L'abandon est refusé (relancer `emettre` la
+    finalise), ou il range aussi ce PDF dans `abandonnees/` : jamais un PDF d'apparence valide ne reste à
+    côté du classeur sous un numéro abandonné.
+
+    Constat de revue : seul le PDF en attente était rangé ; revalidé, le brouillon recevait un second PDF
+    (numéro suivant) pour les mêmes séances, avec le risque d'envoyer les deux."""
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, valides=(ABC,))
+    vrai_modifier = registre.modifier_ligne
+
+    def modifier_interrompu(*args, **champs):
+        if champs.get("statut") == registre.EMISE:
+            raise Arret("arrêt simulé avant le registre « émise »")
+        return vrai_modifier(*args, **champs)
+
+    with monkeypatch.context() as m:
+        m.setattr(registre, "modifier_ligne", modifier_interrompu)
+        with pytest.raises(Arret):
+            emettre(p)
+    final = pdf_final(p, "ABC", ONGLET_ABC)
+    assert final.exists() and etat(p, ABC).statut == "en émission"  # garde
+    contenu = final.read_bytes()
+
+    try:
+        emi().abandonner(p, N_ABC, raison=RAISON, confirme=True)
+    except (ValueError, RuntimeError):
+        assert evenements_ecritures(p, "abandon") == []
+        assert final.read_bytes() == contenu
+        assert [l["Statut"] for l in factures_du_numero(p, N_ABC)] == ["en émission"]
+    else:
+        assert not final.exists(), "un PDF d'apparence valide reste à côté du classeur sous un numéro abandonné"
+        assert (chemins.dossier_abandonnees(p) / f"{N_ABC}.pdf").read_bytes() == contenu
+
+
+@pytest.mark.parametrize("doublon", ["sessions", "factures"])
+def test_t_emi_17b_sans_recontrole_seances_deja_facturees(tmp_path, monkeypatch, doublon):
+    """T-EMI-17b — 💡 [proposé — à valider] (le § 8.5 ne cite que `fraicheur_master` sans recontrôle de
+    l'agenda) : après la validation de ABC, ses séances entrent dans `Sessions` sous R_ABC050 (facture
+    faite à la main), ou une ligne `Factures` hors outil couvre décembre 2026 pour ABC. L'anti-doublon et
+    la période déjà facturée ne dépendent que du MASTER et des lignes du brouillon : `emettre` sans
+    recontrôle doit les rejouer et bloquer ABC (motif qui cite R_ABC050), comme le recontrôle complet, sans
+    pièce ni numéro consommé.
+
+    Constat de revue : R_ABC051 était émise, et les mêmes séances facturées deux fois."""
+    faux_convertisseur(monkeypatch)
+    p, prep = scenario(tmp_path, valides=(ABC,), factures=[] if doublon == "factures" else None)
+    if doublon == "sessions":
+        _ajouter_lignes(p.master, "Sessions",
+                        emi().lignes_sessions(brouillon(prep, ABC), "R_ABC050", date_log=date(2026, 12, 21)))
+    else:
+        _ajouter_lignes(p.master, "Factures", [{
+            "N° facture": "R_ABC050", "École": "ABC", "Période": "Déc 2026", "Date d'émission": date(2026, 12, 21),
+            "Total HT": 540, "Statut": "émise",
+        }])
+
+    rapport = emettre(p, recontrole=False)
+
+    assert "R_ABC050" in texte_de(rapport.bloquees, ABC), rapport
+    assert pieces_du_dossier(p) == [] and _prochain(p) == "R_ABC051"
+    assert not classeur_abc(p).exists()
+
+
+def test_t_emi_18b_a_envoyer_signale_une_facture_incoherente(tmp_path, monkeypatch):
+    """T-EMI-18b — ABC émise, puis son PDF final retouché (« incohérente » pour `etat_du_mois`) :
+    `a_envoyer.txt` le signale, ou ne donne plus le chemin du PDF ; il ne la présente jamais comme une
+    facture ordinaire à envoyer (constat de revue)."""
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, valides=(ABC,))
+    emettre(p)
+    final = pdf_final(p, "ABC", ONGLET_ABC)
+    final.write_bytes(final.read_bytes() + b"% retouche a la main\n")
+    assert etat(p, ABC).statut == "incohérente"  # garde
+
+    texte = Path(emi().ecrire_a_envoyer(p, MOIS)).read_text(encoding="utf-8")
+
+    assert re.search(r"(?i)incoh[ée]rente", texte) or f"{ONGLET_ABC}.pdf" not in texte, texte
+
+
+def test_t_fmt_28_total_de_ligne_altere_avant_la_reprise(tmp_path, monkeypatch):
+    """T-FMT-28 (émission) — émission arrêtée à l'étape `pdf`, puis le total de la première ligne de séance
+    (Q20, formule `=O20*M20`) remplacé à la main par une valeur : la reprise n'émet pas ABC (LibreOffice,
+    qui recalcule, imprimerait un total faux) ; aucun PDF à côté du classeur, registre jamais « émise »
+    (constat de revue)."""
+    p = _emission_arretee_au_pdf(tmp_path, monkeypatch)
+    wb = load_workbook(classeur_abc(p))
+    assert wb[ONGLET_ABC]["Q20"].value == "=O20*M20"  # garde
+    wb[ONGLET_ABC]["Q20"] = 9999
+    wb.save(classeur_abc(p))
+    faux_convertisseur(monkeypatch)
+
+    rapport = emettre(p)
+
+    non_aboutie(rapport, ABC, N_ABC)
+    assert _pdfs_de_l_ecole(p, "ABC") == []
+    assert [l["Statut"] for l in factures_du_numero(p, N_ABC)] == ["en émission"]
+
+
+@pytest.mark.parametrize("recontrole", [True, False], ids=["recontrole", "sans-recontrole"])
+def test_t_emi_30_deux_emissions_qui_se_chevauchent(tmp_path, monkeypatch, recontrole):
+    """T-EMI-30 — deux `facturation emettre` qui se chevauchent (deux terminaux, ou deux postes par Drive) :
+    B lit ses candidates et fait son recontrôle, puis A émet ABC en entier avant que B ne prenne le verrou.
+    Sous le verrou, la sonde `numero` relit les pièces sur le disque (§ 8.6) : B ne donne pas un second
+    numéro au même brouillon. Une seule pièce (R_ABC001), aucune ligne `Sessions` pour R_ABC002, un seul
+    onglet.
+
+    Constat de revue : B émettait ABC une seconde fois sous R_ABC002 (3 lignes `Sessions` en double)."""
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, valides=(ABC,))
+    original = master.ecriture_master
+    lancee: list[bool] = []
+    rapports_a: list = []
+
+    def ecriture_apres_l_execution_a(chemin, **options):
+        if not lancee:
+            lancee.append(True)
+            rapports_a.append(emettre(p))  # exécution A, entière, entre la lecture de B et son verrou
+        return original(chemin, **options)
+
+    patcher_partout(monkeypatch, master, "ecriture_master", ecriture_apres_l_execution_a)
+
+    rapport_b = emettre(p, recontrole=recontrole)
+
+    assert rapports_a and cite(rapports_a[0].emises, ABC, N_ABC)  # garde : A a émis ABC pendant B
+    assert "R_ABC002" not in rapport_b.emises, rapport_b
+    assert pieces_du_dossier(p) == ["R_ABC001.json"]
+    assert sessions_du_numero(p, "R_ABC002") == [] and len(sessions_du_numero(p, N_ABC)) == 3
+    assert onglets(classeur_abc(p)) == [ONGLET_ABC]
+
+
+def test_t_emi_31_iban_change_entre_la_piece_et_l_onglet(tmp_path, monkeypatch):
+    """T-EMI-31 — arrêt juste après la réservation du numéro, puis IBAN changé au MASTER avant la reprise.
+    La facture est commencée, donc jamais recontrôlée : la reprise écrit l'onglet avec le nouvel IBAN, que
+    `verifier_onglet` (comparé au MASTER courant) accepte ; seul le contrôle contre le brouillon validé
+    l'arrête. ABC n'est pas émise (écart IBAN journalisé), aucun PDF à côté du classeur.
+
+    Constat de revue : `_ecarts_brouillon` remplacé par `return []` laissait la banque verte, et la facture
+    partait avec un IBAN différent de celui validé."""
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, valides=(ABC,))
+    with monkeypatch.context() as m:
+        _arreter(m, p, "numero", "apres")
+        with pytest.raises(Arret):
+            emettre(p)
+    assert pieces_du_dossier(p) == ["R_ABC001.json"] and not classeur_abc(p).exists()  # garde
+    aide.changer_info(p.master, "ROSARI", "IBAN", "FR76 9999 9999 9999 9999 9999 999")
+
+    rapport = emettre(p)
+
+    non_aboutie(rapport, ABC, N_ABC)
+    assert not cite(rapport.emises, ABC, N_ABC)
+    assert _pdfs_de_l_ecole(p, "ABC") == []
+    evenements = [e for e in evenements_ecritures(p, "emission") if e["n_facture"] == N_ABC]
+    assert re.search(r"(?i)iban", json.dumps([e.get("detail") for e in evenements], ensure_ascii=False)), evenements
+
+
+def test_t_emi_32_pdf_final_different_jamais_remplace(tmp_path, monkeypatch):
+    """T-EMI-32 (§ 8.6, finalisation) — émission arrêtée à l'étape `pdf`, puis un autre PDF posé à la main
+    sous le nom du PDF final (`ABC/R_ABC001 Déc 2026.pdf`) : la reprise bloque ABC (« un PDF final
+    différent existe déjà »), le fichier posé reste intact octet pour octet, pas de pièce finale, registre
+    « en émission ».
+
+    Constat de revue : ce refus, neutralisé, laissait la banque verte ; `os.replace` aurait écrasé le
+    fichier en silence."""
+    p = _emission_arretee_au_pdf(tmp_path, monkeypatch)
+    final = pdf_final(p, "ABC", ONGLET_ABC)
+    final.write_bytes(pdf_fictif("facture faite à la main (fictive)"))
+    contenu = final.read_bytes()
+    faux_convertisseur(monkeypatch)
+
+    rapport = emettre(p)
+
+    assert re.search(r"(?i)PDF final différent", non_aboutie(rapport, ABC, N_ABC)), rapport
+    assert final.read_bytes() == contenu
+    assert not chemins.piece_finale(p, N_ABC).exists()
+    assert [l["Statut"] for l in factures_du_numero(p, N_ABC)] == ["en émission"]
+
+
+def test_t_emi_33_commande_master_abime_message_sans_trace(tmp_path, monkeypatch, capsys):
+    """T-EMI-33 (§ 1.6) — MASTER remplacé par un fichier qui n'est pas un classeur : `facturation emettre
+    --dry-run` rend 1, avec un message en français qui dit le MASTER illisible, sans trace Python.
+
+    Constat de revue : `zipfile.BadZipFile` remontait de `numeros_connus` (via `plan_emission`)."""
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, valides=(ABC,))
+    p.master.write_bytes(b"pas un classeur")
+
+    code, sortie, erreur = _cli(["emettre", "--mois", MOIS, "--fichier", str(_fichier_agenda(tmp_path)), "--dry-run",
+                                 "--oui", "--profil", str(p.chemin)], capsys)
+
+    texte = sortie + erreur
+    assert code == 1, texte
+    assert re.search(r"(?is)MASTER.*illisible|illisible.*MASTER", texte), texte
+    assert "Traceback" not in texte

@@ -1,5 +1,5 @@
 """Fiabilisation du gabarit (F-18 ; banque de tests : T-FMT-09 à T-FMT-23) et contrôles ajoutés par
-F-17 (T-FMT-24 à T-FMT-27, T-PDF-05).
+F-17 (T-FMT-24 à T-FMT-28, T-PDF-05 ; T-FMT-28 vient de la revue croisée de F-17).
 
 Tests d'acceptation écrits avant l'implémentation, avec T-FMT-07a et 07b (`test_format.py`),
 dont les marqueurs xfail sont retirés. T-FMT-19 à 23 viennent de la revue croisée de F-18
@@ -837,6 +837,22 @@ def test_t_fmt_27_valeur_parasite_sous_la_derniere_seance(racine_fictive, n, par
         ws.cell(row=ligne, column=COLS["total"]).value = 450
     ecarts = _verifier(ws, dest, groupes, n)
     assert any(re.search(rf"(?<!\d){ligne}(?!\d)", e) for e in ecarts), (ligne, ecarts)
+
+
+@pytest.mark.parametrize("valeur", [9999, "=O20*M20*2"], ids=["valeur", "formule"])
+def test_t_fmt_28_total_d_une_ligne_de_seance_altere(racine_fictive, valeur):
+    """T-FMT-28 — le total d'une ligne de séance (colonne Q, formule `=O20*M20` écrite par `place_sessions`)
+    remplacé par une valeur ou par une autre formule : signalé par `verifier_facture`, avec la cellule en
+    cause (Q20) ; la facture intacte n'a aucun écart.
+
+    Constat de revue de F-17 : seuls la date, les heures et le taux de chaque séance étaient contrôlés ;
+    LibreOffice, qui recalcule (T-PDF-04), aurait imprimé un total faux sur une facture dite conforme."""
+    _, ws, dest, groupes = _facture(7)
+    assert _verifier(ws, dest, groupes, 7) == []
+    assert ws["Q20"].value == "=O20*M20"  # garde : la formule écrite par le gabarit
+    ws["Q20"] = valeur
+    ecarts = _verifier(ws, dest, groupes, 7)
+    assert any("Q20" in e for e in ecarts), ecarts
 
 
 # ──────────────────────────────────────────────────────────────────────
