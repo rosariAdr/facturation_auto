@@ -77,7 +77,7 @@ from zoneinfo import ZoneInfo
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple
 
-from facturation import agenda, chemins, facture, fichiers, journal, master, registre
+from facturation import agenda, chemins, cours, facture, fichiers, journal, master, registre
 from facturation import pcf_format as fmt
 from facturation import pdf as pdf_
 from facturation import preparation as prp
@@ -1496,7 +1496,7 @@ class _Emission:
                 etape = "master"
                 self._master(c, n)
                 etape = "cours"
-                self._journaliser(c, n, "cours", EV_SANS_OBJET, MESSAGE_COURS)
+                self._journaliser(c, n, "cours", *cours.etape_cours(self.profil, c.brouillon, n, pertes=self._pertes_du_master()))
             etape = "pdf"
             self._pdf(c, n)
             etape = "controle"

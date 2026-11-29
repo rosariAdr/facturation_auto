@@ -294,7 +294,7 @@ def _confirmer(oui: bool, question: str) -> bool:
 
 
 def _abandonner(args, profil, mois) -> int:
-    from facturation import emission, master
+    from facturation import cours, emission, master
 
     if not args.raison or not args.raison.strip():
         _erreur("Abandon — --raison « … » est obligatoire avec --abandonner (la raison est notée au registre)")
@@ -308,12 +308,15 @@ def _abandonner(args, profil, mois) -> int:
         print("Abandon annulé : rien n'a été écrit.")
         return 0
     try:
+        rappel = cours.rappel_abandon(profil, args.abandonner)  # lu avant d'écrire : un échec n'abandonne rien
         emission.abandonner(profil, args.abandonner, raison=args.raison, confirme=True)
     except (ValueError, RuntimeError, OSError) as exc:
         _erreur(f"Abandon — {exc}")
         return 1
     print(f"{args.abandonner} abandonnée : son numéro n'est jamais réutilisé ; revalidez le brouillon pour l'émettre "
           "sous le numéro suivant.")
+    if rappel:
+        print(rappel)
     return 0
 
 
