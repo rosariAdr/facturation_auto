@@ -15,13 +15,19 @@ Lot 1 :
     facturation registre initialiser | envoyee | payee | note | manquant …   # F-25, écritures
     facturation classer [--mois AAAA-MM]                # F-16b, créneau par créneau
     facturation corriger (--exclure S<n> --raison … | --inclure S<n>|F<n> | --bon-commande F<n>=REF | --annuler DEC_ID)   # F-16b
+    facturation valider [--mois AAAA-MM] [--facture ID|F<n> (--oui --empreinte X | --non | --corriger --commentaire …)]   # F-17
+    facturation emettre [--mois AAAA-MM] [--facture ID …] [--sans-recontrole] [--dry-run] [--oui]   # F-17, avec reprise
+    facturation emettre --abandonner N° --raison … | --refaire-onglet N°   # F-17
+    facturation etat [--mois AAAA-MM]   # F-17, lecture seule
 Toutes acceptent `--profil CHEMIN`.
 
 `preparer` écrit les brouillons et les aperçus sous `_sorties/<AAAA-MM>/`, `audit` son rapport
 sous `_sorties/audits/` : ni l'une ni l'autre n'écrit dans le MASTER. Les actions de `registre`
 écrivent l'onglet `Factures` du MASTER, après validation (« oui » ou `--oui`), avec sauvegarde et
 verrou. `classer` et `corriger` écrivent leurs décisions au journal du mois ; seule une règle gardée
-écrit le MASTER (onglet `Correspondances`, sauvegarde et verrou). `emettre` (F-17) arrive plus tard dans le lot 1.
+écrit le MASTER (onglet `Correspondances`, sauvegarde et verrou). `valider` écrit ses décisions au journal
+du mois ; `emettre` écrit le classeur de l'école, les onglets `Sessions` et `Factures` du MASTER et le PDF,
+sous verrou et avec sauvegardes, et n'envoie rien.
 
 Répartition (P-0b) : chaque sous-commande vit dans un module de `facturation.commandes` qui
 expose `ajouter(sous)` ; `_COMMANDES` les liste, un par ligne (ajouter en fin de liste), et
@@ -37,6 +43,7 @@ from facturation import __version__
 from facturation.commandes import agenda, classer, preparer, profil
 from facturation.commandes import audit
 from facturation.commandes import registre
+from facturation.commandes import emettre
 
 _COMMANDES = [
     profil,
@@ -45,6 +52,7 @@ _COMMANDES = [
     audit,
     registre,
     classer,
+    emettre,
 ]
 
 

@@ -625,8 +625,9 @@ def verifier_onglet(ws: Worksheet, spec: dict, dest: dict, *, entite: str) -> li
     Les valeurs attendues se déduisent de la spec comme à l'écriture : titre de l'onglet
     (`spec["onglet"]`, à l'identique : openpyxl suffixe en silence un titre déjà pris), numéro,
     date d'émission, libellé de l'école (`ecole_label`, sinon le code), séances
-    (`construire_groupes`), échéance (`echeance_de_la_spec` : sans échéance, émission + 30 jours)
-    et contrat (sans `ref_contrat`, la ligne de contrat doit être vide). Le destinataire attendu
+    (`construire_groupes`), échéance (`echeance_de_la_spec` : sans échéance, émission + 30 jours),
+    contrat (sans `ref_contrat`, la ligne de contrat doit être vide) et bon de commande (sans
+    `ref_bon_commande`, sa ligne doit être vide, F-17 § 8.1). Le destinataire attendu
     est celui reçu ; l'émetteur, le SIRET, le RIB et le NDA sont lus dans le MASTER de `entite`
     par `fmt.verifier_facture`, d'où le refus d'une autre entité que celle de la spec. Ni la spec
     ni le destinataire ne sont modifiés.
@@ -659,6 +660,7 @@ def verifier_onglet(ws: Worksheet, spec: dict, dest: dict, *, entite: str) -> li
         groups=construire_groupes(spec["lignes"]),
         echeance=echeance_de_la_spec(spec),
         ref_contrat=spec.get("ref_contrat") or None,
+        ref_bon_commande=spec.get("ref_bon_commande") or None,
     )
 
 

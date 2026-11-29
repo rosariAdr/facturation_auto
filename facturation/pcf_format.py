@@ -37,6 +37,7 @@ import re
 from copy import copy as _copy
 from dataclasses import dataclass
 from datetime import date, time, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Optional
 
@@ -395,6 +396,7 @@ MENTION_INDEMNITE = (
     "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €."
 )
 LIBELLE_CONTRAT = "N° de contrat :"
+LIBELLE_BON_COMMANDE = "Bon de commande :"
 
 # Mise en page (F-18).
 # Police du gabarit, nommée sur toute police posée par le module : une police sans nom sort
@@ -1143,6 +1145,17 @@ def _releve(ws: Worksheet, layout: dict, decalage: int) -> dict:
         "contrat_libelle": ws.cell(
             row=layout["contrat_row"], column=layout["bon_commande_label_col"]
         ).value,
+        # F-17 (§ 8.1) : bon de commande, son libellé, et les lignes d'adresse sous le nom du destinataire.
+        "bon_commande": ws.cell(
+            row=layout["bon_commande_row"], column=layout["bon_commande_value_cols"][0]
+        ).value,
+        "bon_commande_libelle": ws.cell(
+            row=layout["bon_commande_row"], column=layout["bon_commande_label_col"]
+        ).value,
+        "destinataire_adresse": [
+            ws.cell(row=r, column=layout["destinataire_col"]).value
+            for r in range(rmin_dest + 1, layout["destinataire_rows"][1] + 1)
+        ],
         "total_libelle": ws.cell(row=total_row, column=cols["taux"]).value,
         "net_a_payer_libelle": mention("net_a_payer_row"),
         "net_a_payer_formule": mention("net_a_payer_row", col_mentions + 2),
@@ -1235,6 +1248,31 @@ def apply_emetteur(ws: Worksheet, *, entite: str):
     _frame_box(ws, rmin, rmax, col, col + 2)
 
 
+def _lignes_destinataire(dest: Optional[dict]) -> list:
+    """Lignes du destinataire, dans l'ordre de l'encadré : nom, adresse L1, ville et pays sur une
+    même ligne (la zone n'offre que 4 lignes), email ; les lignes vides sont omises.
+
+    Partagée par `apply_destinataire` (écriture) et `verifier_facture` (contrôle, F-17 § 8.1) :
+    ce qui est contrôlé est exactement ce qui est écrit. `dest=None` donne une liste vide.
+    """
+    if dest is None:
+        return []
+    ville = dest.get("adresse_l2", "")
+    pays = dest.get("adresse_l3", "")
+    if pays:
+        ville = f"{ville}, {pays}" if ville else pays
+    return [
+        v
+        for v in (
+            dest.get("nom", ""),
+            dest.get("adresse_l1", ""),
+            ville,
+            dest.get("email", ""),
+        )
+        if v
+    ]
+
+
 def apply_destinataire(
     ws: Worksheet, dest: Optional[dict], *, entite: str
 ):
@@ -1276,22 +1314,7 @@ def apply_destinataire(
         # Encadré vide conservé comme placeholder
         return
 
-    # Ville et pays sur la même ligne : la zone n'offre que rmax-rmin+1 slots
-    ville = dest.get("adresse_l2", "")
-    pays = dest.get("adresse_l3", "")
-    if pays:
-        ville = f"{ville}, {pays}" if ville else pays
-
-    lignes = [
-        v
-        for v in (
-            dest.get("nom", ""),
-            dest.get("adresse_l1", ""),
-            ville,
-            dest.get("email", ""),
-        )
-        if v
-    ]
+    lignes = _lignes_destinataire(dest)
     if len(lignes) > rmax - rmin + 1:
         raise RuntimeError(
             f"Destinataire à {len(lignes)} lignes pour une zone de "
@@ -1360,7 +1383,7 @@ def apply_metadata(
     ws[layout["n_facture_cell"]] = n_facture
 
     if ref_bon_commande:
-        _ecrire_reference(ws, layout, layout["bon_commande_row"], "Bon de commande :", ref_bon_commande)
+        _ecrire_reference(ws, layout, layout["bon_commande_row"], LIBELLE_BON_COMMANDE, ref_bon_commande)
     if ref_contrat:
         _ecrire_reference(ws, layout, layout["contrat_row"], LIBELLE_CONTRAT, ref_contrat)
 
@@ -1793,9 +1816,11 @@ def post_mortem(ws: Worksheet, *, entite: str) -> dict:
     Returns:
         dict avec : titre, emetteur_nom, destinataire_nom, n_facture, siret,
                     ecole, premier_libelle, total_formule, iban, bic,
-                    echeance (texte de la ligne), nda, contrat, et les textes fixes :
-                    contrat_libelle, total_libelle, net_a_payer_libelle,
-                    net_a_payer_formule, tva, escompte, penalites, indemnite.
+                    echeance (texte de la ligne), nda, contrat, bon_commande,
+                    destinataire_adresse (lignes sous le nom, liste), et les textes fixes :
+                    contrat_libelle, bon_commande_libelle, total_libelle,
+                    net_a_payer_libelle, net_a_payer_formule, tva, escompte, penalites,
+                    indemnite.
     """
     layout = _layout_for(entite)
     try:
@@ -1816,17 +1841,24 @@ def verifier_facture(
     groups: list,
     echeance: Optional[date] = None,
     ref_contrat: Optional[str] = None,
+    ref_bon_commande: Optional[str] = None,
 ) -> list:
     """Compare les cellules relues d'une facture aux valeurs attendues (PCF étape 7.3, FA-12).
 
-    Contrôle les cellules du post-mortem et, ligne par ligne, la date, les heures et
-    le taux de chaque séance. Les valeurs attendues viennent des mêmes sources que
-    l'écriture : la spec (numéro, date, échéance, contrat, séances) et
-    MASTER.Coordonnées (émetteur, SIRET, IBAN, BIC, NDA). L'échéance, le NDA et la
-    ligne de contrat sont toujours contrôlés : sans `echeance`, l'échéance attendue est
-    la date d'émission plus 30 jours ; sans `ref_contrat`, la ligne de contrat doit être vide.
-    Les textes fixes du bas de facture (Total HT, Net à payer et sa formule, TVA, escompte,
-    pénalités, indemnité) sont contrôlés aussi (F-18).
+    Contrôle les cellules du post-mortem et, ligne par ligne, la date, les heures, le
+    taux et la formule du total (`=O20*M20`, T-FMT-28) de chaque séance. Les valeurs attendues viennent des mêmes sources que
+    l'écriture : la spec (numéro, date, échéance, contrat, bon de commande, séances) et
+    MASTER.Coordonnées (émetteur, SIRET, IBAN, BIC, NDA). L'échéance, le NDA, la ligne de
+    contrat et celle du bon de commande sont toujours contrôlées : sans `echeance`,
+    l'échéance attendue est la date d'émission plus 30 jours ; sans `ref_contrat` (ou sans
+    `ref_bon_commande`), la ligne doit être vide. Les lignes d'adresse du destinataire, sous
+    son nom, sont contrôlées une à une (`_lignes_destinataire`, partagée avec l'écriture,
+    F-17). Les textes fixes du bas de facture (Total HT, Net à payer et sa formule, TVA,
+    escompte, pénalités, indemnité) sont contrôlés aussi (F-18).
+
+    Sous la dernière séance, les lignes de cours jusqu'au total sont dans la plage du `=SUM`
+    du total : une valeur parasite y fausserait le montant sans changer aucune séance. Elle
+    est signalée avec sa ligne (F-17, T-FMT-27).
 
     Le bas de facture est relu là où il doit être d'après le nombre de séances : au-delà de 60,
     il descend d'autant de lignes. Une formule de total altérée est donc signalée comme un écart,
@@ -1837,7 +1869,8 @@ def verifier_facture(
         entite: code de l'entité.
         n_facture, date_emission, dest, ecole_name, groups: ceux passés à
             apply_metadata, apply_destinataire et place_sessions.
-        echeance, ref_contrat: ceux passés à apply_mentions et apply_metadata.
+        echeance, ref_contrat, ref_bon_commande: ceux passés à apply_mentions et
+            apply_metadata.
 
     Returns:
         Une ligne « ERREUR sur cellule … : attendu …, trouvé … » par écart ; liste vide
@@ -1855,6 +1888,9 @@ def verifier_facture(
     pm = _releve(ws, layout, decalage)
     lettre_total = get_column_letter(cols["total"])
     lettre_total_fin = get_column_letter(cols["total"] + 1)
+    rmin_dest, rmax_dest = layout["destinataire_rows"]
+    adresse = _lignes_destinataire(dest)[1:]
+    adresse += [None] * (rmax_dest - rmin_dest - len(adresse))
 
     attendu = {
         "titre": _titre_facture(date_emission),
@@ -1874,6 +1910,9 @@ def verifier_facture(
         "nda": get_nda(entite=entite),
         "contrat": ref_contrat or None,  # apply_metadata n'écrit pas de contrat vide
         "contrat_libelle": LIBELLE_CONTRAT if ref_contrat else None,
+        "bon_commande": ref_bon_commande or None,  # apply_metadata n'écrit pas de bon de commande vide
+        "bon_commande_libelle": LIBELLE_BON_COMMANDE if ref_bon_commande else None,
+        "destinataire_adresse": adresse,
         "total_libelle": MENTION_TOTAL_HT,
         "net_a_payer_libelle": MENTION_NET_A_PAYER,
         "net_a_payer_formule": f"={lettre_total}{layout['total_row'] + decalage}",
@@ -1890,8 +1929,11 @@ def verifier_facture(
 
     for i, (jour, heures, taux) in enumerate(seances):
         ligne = layout["cours_first_row"] + i
+        # Le total de ligne est la formule de `place_sessions` : LibreOffice la recalcule (T-FMT-28).
+        total = f"={get_column_letter(cols['taux'])}{ligne}*{get_column_letter(cols['heures'])}{ligne}"
         for nom, col, valeur in (
             ("date", cols["date"], jour), ("heures", cols["heures"], heures), ("taux", cols["taux"], taux),
+            ("total", cols["total"], total),
         ):
             lu = ws.cell(row=ligne, column=col).value
             if nom == "date" and hasattr(lu, "date") and not hasattr(valeur, "hour"):
@@ -1899,4 +1941,53 @@ def verifier_facture(
             if lu != valeur:
                 coord = f"{get_column_letter(col)}{ligne}"
                 ecarts.append(f"ERREUR sur cellule {nom} ({coord}) : attendu {valeur!r}, trouvé {lu!r}")
+
+    # Lignes de cours sous la dernière séance, dans la plage du `=SUM` du total : vides (T-FMT-27).
+    derniere_ligne_cours = layout["cours_last_row"] + decalage
+    for ligne in range(layout["cours_first_row"] + len(seances), derniere_ligne_cours + 1):
+        for col in range(cols["ecole"], cols["total"] + 2):
+            lu = ws.cell(row=ligne, column=col).value
+            if lu is None or (isinstance(lu, str) and not lu.strip()):
+                continue
+            coord = f"{get_column_letter(col)}{ligne}"
+            ecarts.append(
+                f"ERREUR sur cellule ligne {ligne} ({coord}) : attendu une ligne vide sous la dernière "
+                f"séance (plage du total), trouvé {lu!r}"
+            )
     return ecarts
+
+
+def montant_total_releve(ws: Worksheet, *, entite: str) -> Decimal:
+    """Somme exacte, non arrondie, des heures × taux relus dans les lignes de cours (F-17, § 8.1).
+
+    Chaque ligne de cours, de la première à la dernière avant le total (au-delà de 60 séances,
+    les lignes insérées comprises), qui porte des heures et un taux compte pour
+    `heures.montant(heures, taux)`. Le total imprimé (`=SUM` des produits non arrondis) en est
+    l'arrondi au centime : l'appelant compare `heures.arrondi_centime` de cette somme au total
+    de la facture (§ 1.2).
+
+    Raises:
+        RuntimeError: formule du total introuvable (la facture ne vient pas du gabarit).
+        ValueError: ligne de cours dont les heures ou le taux manquent seuls, ou ne sont pas des
+            nombres ; le message nomme la ligne.
+    """
+    # Import local : `heures` charge la lecture de l'agenda (icalendar), inutile au reste du format.
+    from facturation.heures import montant
+
+    layout = _layout_for(entite)
+    cols = layout["cols_table"]
+    decalage = _decalage(ws, layout)
+    total = Decimal(0)
+    for ligne in range(layout["cours_first_row"], layout["cours_last_row"] + decalage + 1):
+        heures = ws.cell(row=ligne, column=cols["heures"]).value
+        taux = ws.cell(row=ligne, column=cols["taux"]).value
+        if heures is None and taux is None:
+            continue
+        nombres = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (heures, taux))
+        if not nombres:
+            raise ValueError(
+                f"Ligne de cours {ligne} : heures {heures!r} et taux {taux!r} — attendu deux nombres "
+                "pour relire le montant."
+            )
+        total += montant(heures, taux)
+    return total
