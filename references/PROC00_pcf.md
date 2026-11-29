@@ -51,14 +51,17 @@ Format de la spec : [examples/spec_exemple.json](../examples/spec_exemple.json).
 
 ## Partie 2 — Cible du lot 1 (en partie outillée)
 
-### Ce que l'outil fait déjà (27/11/2026)
+### Ce que l'outil fait déjà (29/11/2026)
 
-Les sorties s'écrivent sous `<racine>/<ENTITE>/_sorties/`, hors dépôt. Aucune de ces commandes n'envoie quoi que ce soit, et seules les actions de `registre` écrivent dans le MASTER.
+Les sorties s'écrivent sous `<racine>/<ENTITE>/_sorties/`, hors dépôt. Aucune de ces commandes n'envoie quoi que ce soit. Écrivent dans le MASTER : les actions de `registre`, une règle gardée par `classer`, et `emettre`.
 
 | Étape | Commande | Ce qu'elle produit | Où |
 |---|---|---|---|
 | A. Préparation, lancée à la main | `facturation preparer [--mois AAAA-MM] [--ecoles ABC,ECO] [--fichier AGENDA.ics]` | Un brouillon par école du lot, ou par contrat : séances tenues et à venir, heures, taux, total, numéro probable, blocages, avertissements, différences depuis la préparation précédente ; la section « À FAIRE » ; la file à classer. Code 3 tant qu'il reste une action « À FAIRE ». | `_sorties/<AAAA-MM>/` : `preparation.json` (la précédente rangée dans `historique/`), `apercu.txt`, `apercus/<identifiant>.txt`, `a_classer.txt`, `journal.jsonl` |
 | A. Relecture de l'aperçu | `facturation apercu [--mois AAAA-MM] [--facture <identifiant ou F<n>>] [--ouvrir]` | L'aperçu global, ou celui d'une facture, sans relire l'agenda ni rien écrire ; `--ouvrir` ouvre le dossier du mois. Aperçus en texte seulement 💡 [proposé — à valider]. | Lit `_sorties/<AAAA-MM>/` |
+| B. Validation | `facturation valider [--mois AAAA-MM]`, ou `valider --facture F<n> (--oui --empreinte XXXXXXXX \| --non \| --corriger --commentaire "…")` | Pour chaque facture à valider ou à revalider : aperçu complet, différences, état, puis « oui / non / corriger / passer / quitter » (mot entier, sans défaut). La décision porte l'empreinte de l'aperçu affiché : si la préparation change ensuite, la facture est « à revalider ». Une facture bloquée est montrée avec ses blocages, jamais proposée ; pas de « tout valider ». Code 3 tant qu'il reste une facture à valider. | Journal du mois `_sorties/<AAAA-MM>/journal.jsonl` |
+| C. Émission | `facturation emettre [--mois AAAA-MM] [--facture ID …] [--fichier AGENDA.ics] [--sans-recontrole] [--dry-run] [--oui]` | Où en est le mois, le plan (factures, numéros probables, étapes restantes), « oui » pour lancer ; puis, par facture validée : recontrôle, numéro, onglet, `Sessions` et `Factures`, PDF, contrôle, finalisation. Relancée après un arrêt, elle ne refait que les étapes restantes. `--dry-run` n'écrit rien. Rien n'est envoyé. | Onglet `<N°> <Période>` du classeur de l'école et `<ECOLE>/<N°> <Période>.pdf` ; `Sessions` et `Factures` du MASTER ; sauvegardes ; `_sorties/emissions/` (pièces) ; `_sorties/<AAAA-MM>/a_envoyer.txt` |
+| C. État, abandon | `facturation etat [--mois AAAA-MM]` ; `facturation emettre --abandonner N° --raison "…"` ; `emettre --refaire-onglet N°` | L'état de chaque facture et de chaque étape ; l'abandon d'une facture restée « en émission » (numéro jamais réutilisé) ; la réécriture d'un onglet non conforme. | Lecture ; `Factures` (« abandonnée »), `_sorties/emissions/abandonnees/` |
 | D. Audit | `facturation audit` avec `--mois AAAA-MM`, ou `--du JJ/MM/AAAA --au JJ/MM/AAAA`, et `[--ecoles ABC,ECO] [--fichier AGENDA.ics]` | Écarts entre l'agenda et `Sessions` : séance tenue non facturée, ligne absente de l'agenda, doublon, écart d'heures, créneau tenu non reconnu, écart de volume (école à bon de commande), même jour à d'autres heures 💡 [proposé — à valider]. Période par défaut : du 1er du mois M−3 à hier 💡 [proposé — à valider]. Code 3 s'il y a un écart, ou une ligne de `Sessions` illisible ou sans date 💡 [proposé — à valider]. | `_sorties/audits/audit_<du>_<au>_<AAAAMMJJ-HHMMSS>.txt` et `.csv` (Excel) ; rien dans le MASTER |
 | D. Suivi : registre | `facturation registre [--ecole X] [--mois AAAA-MM] [--echues] [--trous]` | Tableau des factures, échues en tête, avec leurs anomalies ; `--trous` : numéros manquants sans raison notée. Code 3 s'il y a une facture échue ou une anomalie. | Lit l'onglet `Factures` du MASTER |
 | D. Suivi : saisies | `facturation registre initialiser [--reprendre-historique]`, `registre envoyee N° --le DATE`, `registre payee N° --le DATE`, `registre note N° "…"`, `registre manquant N° --raison "…"` | Montre l'avant et l'après, puis écrit sur « oui » (ou `--oui`). `--remplacer` pour changer une date ou une note déjà saisie. | Onglet `Factures` du MASTER ; sauvegarde dans `sauvegardes/` ; événement dans `_sorties/journal.jsonl` |
@@ -68,8 +71,8 @@ La préparation n'écrit que sous `_sorties/<AAAA-MM>/`, sous le verrou de l'ent
 **Reste manuel, ou à venir :**
 
 - **Planification et rappels (F-20)** : `facturation preparer` se lance à la main ; ni tâche planifiée ni notification.
-- **Étape B (F-16b, F-17)** : les décisions d'Adrian s'écrivent avec `facturation classer` (créneau par créneau de la file, puis « Garder comme règle ? » : la règle gardée va dans `Correspondances`) et `facturation corriger` (exclure une séance avec sa raison, réintégrer, saisir un bon de commande, annuler une décision) ; on relance ensuite `facturation preparer`. La validation (`facturation valider`, citée par l'aperçu) et l'émission arrivent avec F-17 : en attendant, la validation reste la relecture de l'aperçu.
-- **Étape C (F-17, F-17b)** : l'émission n'est pas outillée. La facture s'écrit avec `scripts/nouvelle_facture.py` (partie 1) ; le journal `Sessions` et le suivi `Cours` se tiennent à la main ; le PDF se fait à part. Les factures faites à la main pendant la bascule sont reportées dans `Sessions` et dans `Factures` 💡 [proposé — à valider] : `facturation registre initialiser --reprendre-historique` ajoute au registre les N° de `Sessions` qui y manquent, avec l'école, la période et le total ; la date d'émission et l'échéance restent vides, à compléter dans Excel, car l'outil ne les invente jamais.
+- **Étape B (F-16b)** : les décisions d'Adrian s'écrivent avec `facturation classer` (créneau par créneau de la file, puis « Garder comme règle ? » : la règle gardée va dans `Correspondances`) et `facturation corriger` (exclure une séance avec sa raison, réintégrer, saisir un bon de commande, annuler une décision) ; on relance ensuite `facturation preparer`, puis `facturation valider`.
+- **Étape C (F-17b)** : le suivi `Cours` se tient encore à la main après l'émission (étape « sans objet » de `emettre`). Les factures faites à la main pendant la bascule sont reportées dans `Sessions` et dans `Factures` 💡 [proposé — à valider] : `facturation registre initialiser --reprendre-historique` ajoute au registre les N° de `Sessions` qui y manquent, avec l'école, la période et le total ; la date d'émission et l'échéance restent vides, à compléter dans Excel, car l'outil ne les invente jamais.
 - **Séance modifiée après émission (F-23)** : pas encore de signalement automatique ; l'aperçu cite `facturation recontroler`, qui n'existe pas encore. L'audit montre les écarts entre l'agenda et `Sessions`.
 
 ### Le calendrier du mois (ADR027)
@@ -101,14 +104,14 @@ Outillée par `facturation preparer` et `facturation apercu` (F-16a), sauf le la
 
 ### Étape B — Validation (humain)
 
-Classement et corrections outillés par F-16b (`facturation classer`, `facturation corriger`) ; la validation arrive avec F-17.
+Classement et corrections outillés par F-16b (`facturation classer`, `facturation corriger`) ; validation par `facturation valider` (F-17).
 - Une validation par facture : **oui**, **non** ou **corriger**.
 - Pour une séance de la file à classer, Adrian la classe et choisit si la correction devient une règle (ADR028).
 - Une facture à laquelle il manque une donnée obligatoire est bloquée ; les autres continuent.
 
 ### Étape C — Émission (auto, F-15, F-17, F-24)
 
-Pas encore outillée : la facture s'écrit comme en partie 1. Le registre sait déjà recevoir la ligne d'une facture émise (F-25).
+Outillée par `facturation emettre` (F-17), sauf le suivi `Cours` (F-17b), encore à la main.
 
 Pour chaque facture validée, dans l'ordre :
 1. Attribuer le numéro (ADR029).
@@ -123,7 +126,7 @@ L'état de chaque étape est consigné dans un journal d'exécution (JSON Lines,
 ### Étape D — Après l'émission (F-19, F-23, F-25)
 - **Audit** agenda ↔ facturé : séances tenues non facturées, écarts. Outillé : `facturation audit` (F-19).
 - **Séance modifiée après émission** : signalement avec la facture et la séance concernées ; correction ensuite par un avoir, jamais en modifiant la facture émise 💡 [proposé — à valider] (confirmation de l'expert-comptable attendue). Pas encore outillé (F-23).
-- **Suivi** : « envoyée » prouvé par le mail envoyé depuis Gmail ; « payée » : Adrian reporte la date de paiement dans le MASTER (ADR031). Outillé : `facturation registre envoyee` et `registre payee` (F-25), ou la saisie directe dans Excel. Le statut « abandonnée » ne s'écrira que sur une facture restée « en émission », sans date d'envoi ni de paiement (abandon prévu avec F-17), et son numéro n'est jamais réutilisé 💡 [proposé — à valider] ; un numéro manquant est noté avec sa raison par `facturation registre manquant` (ADR029).
+- **Suivi** : « envoyée » prouvé par le mail envoyé depuis Gmail ; « payée » : Adrian reporte la date de paiement dans le MASTER (ADR031). Outillé : `facturation registre envoyee` et `registre payee` (F-25), ou la saisie directe dans Excel. Le statut « abandonnée » ne s'écrit que sur une facture restée « en émission », sans date d'envoi ni de paiement (`facturation emettre --abandonner N° --raison …`, F-17), et son numéro n'est jamais réutilisé 💡 [proposé — à valider] ; un numéro manquant est noté avec sa raison par `facturation registre manquant` (ADR029).
 
 ---
 
@@ -167,7 +170,7 @@ Si une cellule diffère : la facture n'est pas finalisée, l'outil affiche l'éc
 
 - La banque de tests (`python -m pytest`) couvre le format, le profil, les scripts et les garde-fous, sur des données fictives. Le défaut du gabarit suivi par T-FMT-07 (formats perdus, mentions en page 2) est corrigé depuis F-18.
 - Prévu (F-18) : rendus PDF de 1, 7, 17 et 40 séances comparés à des images de référence.
-- Prévu (F-17) : rejouer deux fois la même émission ne duplique rien dans `Sessions`.
+- Déjà couvert (F-17) : rejouer la même émission, ou la reprendre après un arrêt à chacune des sept étapes, ne duplique rien dans `Sessions` ni dans `Factures`, et ne consomme jamais deux numéros pour un même brouillon.
 - Déjà couvert : une école sans destinataire ou sans adresse bloque l'écriture.
 
 ---

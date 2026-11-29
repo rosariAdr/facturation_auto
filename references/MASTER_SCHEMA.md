@@ -63,7 +63,7 @@ Le chemin du MASTER est toujours `<racine>/<ENTITE>/<ENTITE>_MASTER.xlsx`.
 
 Une écriture du registre suit toujours ce chemin : l'avant et l'après sont montrés, puis validés par « oui » (ou `--oui`) ; refus si le classeur est ouvert dans Excel ou LibreOffice ; verrou `<ENTITE>_MASTER.verrou` ; copie intacte dans `sauvegardes/<nom>_AAAAMMJJ-HHMMSS.xlsx` ; refus si l'enregistrement perdrait quelque chose (même contrôle que `profil verifier`), ou si le MASTER a changé depuis l'aperçu ; enregistrement atomique, puis relecture : seules les cellules annoncées ont changé ; événement `registre` dans `_sorties/journal.jsonl`. L'outil écrit des valeurs, jamais de formule, et n'écrase jamais une cellule qui en contient une.
 
-Prévu : la ligne gardée de `Correspondances` (F-16b) ; les lignes de `Sessions` et la ligne `Factures` d'une facture émise (F-17) ; le suivi `Cours` (F-17b).
+Écrits par l'outil : la ligne gardée de `Correspondances` (F-16b) ; les lignes de `Sessions` et la ligne `Factures` d'une facture émise (F-17). Prévu : le suivi `Cours` (F-17b).
 
 ### `Coordonnées` — existant, obligatoire
 
@@ -202,7 +202,7 @@ Le registre : une ligne par facture, et une ligne par numéro manquant. L'outil 
 Une cellule illisible (date qui n'en est pas une, montant, statut inconnu) arrête la lecture du registre avec un message qui nomme la ligne et la colonne, par exemple « onglet « Factures », ligne 7, colonne « Date de paiement » : « fin nov » n'est pas une date (JJ/MM/AAAA) ».
 
 **Statuts** 💡 [proposé — à valider] :
-- **saisis** (écrits dans la colonne) : `en émission` (posé par l'émission, F-17, prévu), `émise`, `envoyée`, `payée`, `abandonnée`. `abandonnée` ne s'écrit que sur une facture restée en émission, sans date d'envoi ni de paiement (abandon prévu avec F-17 ; une facture émise se corrige par un avoir), ou sur la ligne d'un numéro manquant (`facturation registre manquant`) ; son numéro n'est jamais réutilisé ;
+- **saisis** (écrits dans la colonne) : `en émission` (posé par l'émission, F-17, puis `émise` à la finalisation), `émise`, `envoyée`, `payée`, `abandonnée`. `abandonnée` ne s'écrit que sur une facture restée en émission, sans date d'envoi ni de paiement (`facturation emettre --abandonner N° --raison …` ; une facture émise se corrige par un avoir), ou sur la ligne d'un numéro manquant (`facturation registre manquant`) ; son numéro n'est jamais réutilisé ;
 - **affichés** (tableau de `facturation registre`), dans cet ordre : `abandonnée` ; date de paiement → `payée` ; `en émission` (jamais échue) ; échéance dépassée → `échue` ; date d'envoi → `envoyée` ; date d'émission ou statut `émise` → `émise` ; sinon `à compléter`. `échue` et `à compléter` sont calculés, jamais écrits.
 
 **Ce que chaque action écrit** (après l'aperçu et « oui ») :
