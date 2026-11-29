@@ -1,7 +1,7 @@
 """Préparation planifiée et notifications Windows : exécution, installation et commande `facturation tache`
 (F-20 ; banque de tests : T-PLA-01, T-PLA-03, T-PLA-04, T-PLA-06, T-PLA-07, la part « exécution » de
 T-PLA-09, T-PLA-10 et T-PLA-11, plus `etat_tache` et les points d'ATTENTION de `profil verifier` sur la
-tâche).
+tâche ; T-PLA-12 à T-PLA-18 : constats de revue).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.planification` (ou
 `facturation.cli`) lui-même, pour que l'absence du module fasse échouer les tests sans bloquer la
@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import codecs
 import importlib
+import json
 import platform
 import re
 import socket
@@ -62,7 +63,7 @@ import subprocess
 import sys
 import types
 import xml.etree.ElementTree as ET
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -821,23 +822,28 @@ def test_t_pla_06_installer_repli_sans_ouverture_de_session(tmp_path, windows, c
 
 
 @pytest.mark.parametrize(
-    "lancer, attendu",
+    "lancer, attendu, verbes",
     [
-        (_Schtasks(creer=("erreur",)), "argument fictif incorrect"),
-        (_Schtasks(creer=("refus", "refus")), "refus"),
-        (_Schtasks(requete=1), "trouver le fichier"),
+        (_Schtasks(creer=("erreur",)), "argument fictif incorrect", ["/Create"]),
+        (_Schtasks(creer=("refus", "refus")), "Accès refusé", ["/Create", "/Create"]),
+        (_Schtasks(requete=1), "trouver le fichier", ["/Create", "/Query"]),
     ],
     ids=["refus de schtasks", "accès refusé deux fois", "vérification en échec"],
 )
-def test_t_pla_06_installer_echec(tmp_path, windows, lancer, attendu):
+def test_t_pla_06_installer_echec(tmp_path, windows, lancer, attendu, verbes):
     """T-PLA-06 — `schtasks` refuse la tâche (autre erreur, ou accès refusé même sans le déclencheur
     d'ouverture de session), ou la vérification ne la trouve pas : `PlanificationImpossible` qui cite
-    l'erreur, sans événement `installation`."""
+    l'erreur de Windows, sans événement `installation` ; aucune vérification après un refus.
+
+    Constat de revue : le cas « accès refusé deux fois » attendait « refus », que contient toujours le
+    préfixe « schtasks a refusé la tâche » ; il attend désormais le texte de Windows (« Accès refusé »).
+    Garde cassée une fois (message sans la sortie de `schtasks` : rouge)."""
     p = _installer(tmp_path)
     executable = _interpreteur(tmp_path, "pythonw.exe") / "pythonw.exe"
     with pytest.raises(pla().PlanificationImpossible) as exc:
         pla().installer(p, confirme=True, executable=executable, lancer=lancer)
     assert attendu.casefold() in str(exc.value).casefold()
+    assert [v[0] for v in lancer.verbes] == verbes
     assert "installation" not in _types(_evenements(p.chemin))
 
 
@@ -1017,3 +1023,239 @@ def test_commande_tache_installer_desinstaller_etat(tmp_path, monkeypatch, capsy
     assert cli().main(["tache", "installer", "--profil", str(p.chemin), "--oui"]) == 1
     capture = capsys.readouterr()
     assert "réservée à Windows" in capture.out + capture.err
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Constats de revue (T-PLA-12 à T-PLA-18)
+# ──────────────────────────────────────────────────────────────────────
+
+
+def _profil_voisin(p: config.Profil, entite: str, nom_fichier: str) -> config.Profil:
+    """Profil d'une autre entité rangé dans le même dossier que `p` (même racine, son propre MASTER) :
+    les deux partagent le journal de la tâche, qui porte un nom fixe à côté du profil."""
+    aide.master_standard(p.racine, entite)
+    chemin = p.chemin.parent / nom_fichier
+    chemin.write_text(
+        f'[utilisateur]\nnom = "Personne Fictive"\nentite = "{entite}"\n\n'
+        f'[donnees]\nracine = "{p.racine.as_posix()}"\n\n'
+        f'[lancement]\njour = 20\nheure = "16:00"\n',
+        encoding="utf-8",
+    )
+    return config.charger(chemin)
+
+
+def test_t_pla_12_journal_partage_une_preparation_ne_vaut_que_pour_son_entite(tmp_path, monkeypatch):
+    """T-PLA-12 — Deux profils dans le même dossier (ROSARI et KAPPA, fictifs) partagent le journal de la
+    tâche. La préparation de décembre de ROSARI ne vaut pas pour KAPPA (ADR001, § 1.1) : le 20, KAPPA est
+    préparée elle aussi.
+
+    Constat de revue : `actions_prevues` passait tout le journal à `actions_du_jour` sans filtrer `entite`."""
+    p_r = _installer(tmp_path)
+    p_k = _profil_voisin(p_r, "KAPPA", "profil_kappa.toml")
+    assert chemins.journal_tache(p_r.chemin) == chemins.journal_tache(p_k.chemin)
+
+    r = _executer(monkeypatch, p_r, date(2026, 12, 20))
+    assert r.code != 1, r.erreur
+    assert pla().actions_prevues(p_k, aujourd_hui=date(2026, 12, 20)) == [
+        pla().Action("préparer", M, "jour de préparation", None)]
+    r_k = _executer(monkeypatch, p_k, date(2026, 12, 20), heure=17)
+    assert _actions(r_k) == [("préparer", M, "jour de préparation", None)]
+    assert (chemins.dossier_mois(p_k, M) / "preparation.json").is_file()
+
+
+def test_t_pla_12_journal_partage_rattrapage_de_l_autre_entite(tmp_path, monkeypatch):
+    """T-PLA-12 — KAPPA préparée le 20, ROSARI pas encore : le 21, ROSARI rattrape sa préparation."""
+    p_r = _installer(tmp_path)
+    p_k = _profil_voisin(p_r, "KAPPA", "profil_kappa.toml")
+    r_k = _executer(monkeypatch, p_k, date(2026, 12, 20))
+    assert r_k.code != 1, r_k.erreur
+    r = _executer(monkeypatch, p_r, date(2026, 12, 21))
+    assert _actions(r) == [("préparer", M, "rattrapage", None)]
+    assert (chemins.dossier_mois(p_r, M) / "preparation.json").is_file()
+
+
+def test_t_pla_12_journal_partage_la_notification_de_l_autre_entite_ne_vaut_pas_rappel(tmp_path, monkeypatch):
+    """T-PLA-12 — ROSARI préparée le 20 (2 factures en attente) ; le 25 au matin, une notification de KAPPA
+    part. Le « rappel du 25 » de ROSARI part quand même à 16 h : « au plus une notification par jour »
+    s'entend par entité."""
+    p_r = _installer(tmp_path)
+    p_k = _profil_voisin(p_r, "KAPPA", "profil_kappa.toml")
+    _executer(monkeypatch, p_r, date(2026, 12, 20))
+    _horloge(monkeypatch, _a(date(2026, 12, 25), 9))
+    journal.ajouter_evenement(chemins.journal_tache(p_k.chemin), "notification", poste="POSTE-FICTIF",
+                              entite="KAPPA", execution="exec-kappa", nature="rappel", envoyee=True)
+    notes = _Notifications()
+    r = _executer(monkeypatch, p_r, date(2026, 12, 25), notifications=notes)
+    assert _actions(r) == [("rappel", M, "rappel du 25", None)]
+    assert len(notes.appels) == 1 and "2 à valider" in notes.appels[0][1]
+
+
+def _regles_cycle(date_limite: str) -> list[dict]:
+    return [
+        aide.regle("ABC", **{"Rythme": "cycle", "Début de cycle": 15, "Date limite d'envoi": date_limite,
+                             "Délai de paiement": "45 jours fin de mois"}),
+        aide.regle("ECO"),
+        aide.regle("FUT", "Plus tard"),
+    ]
+
+
+def test_t_pla_13_date_limite_illisible_notifiee_sans_code(tmp_path, monkeypatch):
+    """T-PLA-13 — École à cycle du lot 1 dont la `Date limite d'envoi` vaut « 15 à 12 h » (la forme que
+    `regles.py` donne en exemple, illisible pour F-20) : le 10, une notification signale la date limite
+    illisible (§ 11), au lieu du silence ; elle ne nomme pas l'école (Q-H4, écran de verrouillage) et ne
+    prépare rien.
+
+    Constat de revue : `_jour_limite` rendait None sans aucun signal ; l'école était préparée le 20,
+    après sa date limite, sans qu'Adrian le sache (le défaut que corrige l'ADR027).
+    `💡 [proposé — à valider]` : notification sans code d'école, qui renvoie à `facturation profil verifier`
+    (le § 11 dit « date limite illisible pour <code> », Q-H4 exclut le code : contradiction à trancher par
+    Adrian)."""
+    p = _installer(tmp_path, regles=_regles_cycle("15 à 12 h"))
+    appels = _espionner_preparation(monkeypatch)
+    notes = _Notifications()
+    r = _executer(monkeypatch, p, date(2026, 12, 10), notifications=notes)
+    assert r.code != 1, r.erreur
+    assert appels == []
+    assert len(notes.appels) == 1, notes.appels
+    assert "date limite illisible" in notes.textes[0].casefold(), notes.textes[0]
+    _sans_montant_ni_code(notes.textes[0])
+
+
+def test_t_pla_13_date_limite_illisible_attention_dans_profil_verifier(tmp_path, monkeypatch, windows):
+    """T-PLA-13 — La même règle donne, dans `profil verifier`, une ATTENTION qui dit où corriger (§ 1.6) :
+    l'onglet `Règles_facturation`, la colonne « Date limite d'envoi » et l'école ABC.
+
+    `💡 [proposé — à valider]` : quatrième cas d'ATTENTION, en plus des trois du § 11, pour que la
+    notification sans code d'école mène à l'école concernée."""
+    p = _installer(tmp_path, regles=_regles_cycle("15 à 12 h"))
+    _brancher_lancer(monkeypatch, "etat_tache", _Schtasks(requete=1))
+    constats = _constats_tache(p)
+    assert any("Règles_facturation" in c and "Date limite d'envoi" in c and "ABC" in c for c in constats), constats
+
+
+FACTURE_ABIMEE = {**FACTURE_ECHUE, "Date de paiement": "fin nov"}
+
+
+def test_t_pla_14_registre_illisible_n_empeche_ni_preparation_ni_rappel(tmp_path, monkeypatch):
+    """T-PLA-14 — Une cellule saisie à la main dans `Factures` (« fin nov » en `Date de paiement`) rend le
+    registre illisible (F-25, facultatif). Le 20, la préparation est faite et « brouillons préparés »
+    part ; le 25, le « rappel » part avec « 2 à valider » : les factures échues sont omises, sans
+    notification d'échec ni code 1.
+
+    Constat de revue : `registre.lire_registre` était appelé sans repli après la préparation."""
+    p = _installer(tmp_path, factures=[FACTURE_ABIMEE])
+    for jour, titre in ((20, "Facturation — brouillons préparés"), (25, "Facturation — rappel")):
+        notes = _Notifications()
+        r = _executer(monkeypatch, p, date(2026, 12, jour), notifications=notes)
+        assert r.code != 1, (jour, r.erreur)
+        assert len(notes.appels) == 1, (jour, notes.appels)
+        assert notes.appels[0][0] == titre and "2 à valider" in notes.appels[0][1], (jour, notes.appels)
+    assert (chemins.dossier_mois(p, M) / "preparation.json").is_file()
+    assert "echec" not in _types(_evenements(p.chemin))
+
+
+def test_t_pla_14_signalements_f23_en_panne_n_empechent_pas_la_notification(tmp_path, monkeypatch):
+    """T-PLA-14 — `signalements_ouverts` (F-23, facultatif) en panne : la notification « brouillons
+    préparés » part quand même, sans compter les signalements, et le code n'est pas 1."""
+    p = _installer(tmp_path)
+    module, _ = _f23()
+
+    def en_panne(profil):
+        raise OSError("signalements.jsonl illisible (fictif)")
+
+    module.signalements_ouverts = en_panne
+    _brancher_f23(monkeypatch, module)
+    notes = _Notifications()
+    r = _executer(monkeypatch, p, date(2026, 12, 20), notifications=notes)
+    assert r.code != 1, r.erreur
+    assert [t for t, _ in notes.appels] == ["Facturation — brouillons préparés"]
+    assert "2 à valider" in notes.appels[0][1]
+
+
+def test_t_pla_15_racine_absente_un_jour_sans_action(tmp_path, monkeypatch):
+    """T-PLA-15 — Décembre préparé le 20 ; le 22, la racine n'est pas montée (lecteur Google Drive en retard,
+    Q-H5). Aucune règle ne peut compter ce jour-là (mois préparé, avant le 25) : code 0, aucune
+    notification, aucun événement `echec`.
+
+    Constat de revue : `actions_prevues` lisait le MASTER à chaque déclenchement, même sans usage."""
+    p = _installer(tmp_path)
+    r = _executer(monkeypatch, p, date(2026, 12, 20))
+    assert r.code != 1, r.erreur
+    p.racine.rename(tmp_path / "lecteur_debranche")
+    notes = _Notifications()
+    r2 = _executer(monkeypatch, p, date(2026, 12, 22), notifications=notes)
+    assert r2.code == 0 and r2.erreur is None, r2.erreur
+    assert notes.appels == []
+    assert [e for e in _evenements(p.chemin) if e["execution"] == r2.execution and e["type"] == "echec"] == []
+    assert not p.racine.exists()
+
+
+@pytest.mark.parametrize("action, nom", [("etat", "etat_tache"), ("installer", "installer"),
+                                         ("desinstaller", "desinstaller")])
+def test_t_pla_16_delai_de_schtasks_depasse_message_sans_trace(tmp_path, monkeypatch, capsys, windows, action, nom):
+    """T-PLA-16 — `schtasks` ne répond pas dans le délai (`subprocess.TimeoutExpired`, qui n'hérite pas
+    d'`OSError`) : `facturation tache <action>` rend 1 avec le message « Tâche planifiée — … » sur la sortie
+    d'erreur, sans trace Python (§ 1.6).
+
+    Constat de revue : seules `PlanificationImpossible`, `ValueError` et `OSError` étaient attrapées."""
+    p = _installer(tmp_path)
+
+    def bloque(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0] if args else kwargs.get("args"), 60)
+
+    _brancher_lancer(monkeypatch, nom, bloque)
+    options = ["--oui"] if action != "etat" else []
+    assert cli().main(["tache", action, "--profil", str(p.chemin), *options]) == 1
+    capture = capsys.readouterr()
+    assert "Tâche planifiée" in capture.err, capture
+    assert "Traceback" not in capture.out + capture.err
+
+
+def test_t_pla_17_fin_d_execution_apres_le_debut(tmp_path, monkeypatch):
+    """T-PLA-17 — Sans horloge injectée, `ResultatTache.fin` est l'instant de la fin : une préparation qui
+    dure 5 minutes (horloge simulée) donne `fin - debut >= 5 min`, avec `debut` et `fin` au même décalage.
+
+    Constat de revue : `fin` reprenait l'instant du chargement du profil, donc le début."""
+    p = _installer(tmp_path)
+    instant = [datetime(2026, 12, 20, 16, 0, tzinfo=PARIS)]
+
+    class Horloge(datetime):
+        @classmethod
+        def now(cls, tz=None):  # comme datetime.now : naïve, à l'heure locale, sans `tz`
+            return instant[0].astimezone(tz) if tz is not None else instant[0].astimezone().replace(tzinfo=None)
+
+    monkeypatch.setattr(pla(), "datetime", Horloge)
+    monkeypatch.setattr(journal, "datetime", Horloge)
+
+    def cinq_minutes(n, vraie, profil, mois, **kwargs):
+        resultat = vraie(profil, mois, **kwargs)
+        instant[0] += timedelta(minutes=5)
+        return resultat
+
+    _espionner_preparation(monkeypatch, effet=cinq_minutes)
+    r = pla().executer_tache(p.chemin, notifier=_Notifications(), attendre=[].append, contenu_ics=aide.ics())
+    assert r.code != 1, r.erreur
+    assert r.fin - r.debut >= timedelta(minutes=5), (r.debut, r.fin)
+    assert r.debut.utcoffset() == r.fin.utcoffset()
+
+
+def test_t_pla_18_journal_de_la_tache_abime(tmp_path, monkeypatch):
+    """T-PLA-18 — Une ligne abîmée au milieu de `journal_tache.jsonl` : l'état est inconnu, la tâche ne
+    devine pas. Comportement figé (lecture stricte des journaux, § 3.4) : code 1, événement `echec` dont le
+    message cite le fichier et la ligne 2, notification d'échec ; la ligne abîmée reste en place, à réparer
+    à la main.
+
+    Constat de revue : aucun test ne figeait ce comportement."""
+    p = _installer(tmp_path)
+    chemin = chemins.journal_tache(p.chemin)
+    chemin.write_bytes(b'{"v":1}\n{abime\n{"v":1}\n')
+    notes = _Notifications()
+    r = _executer(monkeypatch, p, date(2026, 12, 10), notifications=notes)
+    assert r.code == 1
+    lignes = chemin.read_bytes().split(b"\n")
+    assert lignes[1] == b"{abime"
+    ajoutes = [json.loads(ligne) for ligne in lignes[3:] if ligne.strip()]
+    (echec,) = [e for e in ajoutes if e["type"] == "echec"]
+    assert chemins.NOM_JOURNAL_TACHE in echec["message"] and "ligne 2" in echec["message"], echec["message"]
+    assert ajoutes[-1]["type"] == "fin" and ajoutes[-1]["code"] == 1
+    assert len(notes.appels) == 1 and "échec" in notes.textes[0]
