@@ -26,21 +26,38 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
 - une séance ne donne qu'un signalement ; une séance retrouvée par sa clé mais devenue « à
   classer » est « reclassée » (école « à classer ») ; une séance « non facturée » n'est ni dans une
   pièce engagée (émise ou en émission) ni dans `Sessions` ;
+- séance d'une série (même `uid`) : la séance non facturée va d'abord à la ligne dont elle est
+  dans la période, puis aux autres lignes ;
+- les décisions du mois des factures examinées (F-16b) s'appliquent comme à la préparation : une
+  séance exclue est retirée de l'agenda, une séance classée par décision l'est ainsi
+  (`detecter(…, decisions=…)`, paramètre ajouté au contrat) ;
+- séance ajoutée : rattachée à la facture de son école dont la période la contient ; s'il y en a
+  plusieurs (une facture par contrat), à celle de son contrat (« Réf. contrat » de Tarifs) ;
+- une ligne de pièce sans `date`, `debut`, `fin`, `heures` ou `taux` lisibles est une `ValueError`
+  qui nomme la pièce, la ligne et le champ ;
 - une facture est examinée si sa pièce est finale et son statut affiché (`registre.statut_affiche`
   au jour de `maintenant`) est émise, envoyée, payée ou échue ; une pièce sans ligne `Factures`
   vaut « émise » ; une facture historique est une ligne `Factures` sans pièce : un N° de `Sessions`
   absent du registre n'est pas examiné ;
 - facture historique : une ligne rapprochée autrement qu'à l'identique, dont les heures diffèrent
-  des heures recalculées, est « durée modifiée » (taux de la ligne) ; une ligne seule est
-  « supprimée », de clé « Sessions ligne <rang> » ; une ligne sans date est ignorée ;
-- fenêtre : M est le mois de `maintenant` ; `du` et `au` vont ensemble ; une facture n'est
-  examinée que si toutes ses séances facturées tombent dans la fenêtre (une séance hors de l'agenda
-  lu passerait sinon pour supprimée) ;
-- un constat est écrit pour un id jamais vu, ou revu après « disparu » ; « disparu » ne vise que
-  les signalements d'une facture examinée par ce recontrôle ; un signalement traité ne rouvre pas ;
+  des heures recalculées de plus que la tolérance de l'audit (`audit.TOLERANCE_HEURES`), est
+  « durée modifiée » (taux de la ligne) ; une ligne seule est « supprimée », sauf une ligne sans
+  heure couverte par une séance restée seule le même jour ; sa clé décrit la ligne (date, heures,
+  intitulé, rang parmi les lignes identiques du N°), jamais son rang Excel ; une ligne sans date est
+  ignorée ;
+- fenêtre : M est le mois de `maintenant` ; `du` et `au` vont ensemble ; une facture est examinée
+  dès qu'une de ses séances facturées tombe dans la fenêtre, et l'agenda est alors lu sur toutes ses
+  séances, avec la marge (une facture à cheval sur la période n'est jamais écartée en silence) ;
+- un constat est écrit pour un id jamais vu, ou revu après « disparu » ou « remplacé » ; il
+  remplace le constat encore ouvert de la même ligne facturée (N°, clé de séance), qui devient
+  « remplacé » à la lecture (le journal n'a pas d'événement pour cela) ; « disparu » : plus aucun
+  écart sur la ligne, pour une facture examinée par ce recontrôle ; un signalement traité ne rouvre
+  pas, ni sous une autre nature quand la ligne et les écarts sont les mêmes ;
 - `traiter` reconnaît la suite sans tenir compte de la casse ni des espaces, refuse un id inconnu,
   et réécrit `signalements.txt` ;
-- « ne pas envoyer en l'état » : pour une facture au statut « émise » lors du constat.
+- « ne pas envoyer en l'état » : dans `recontroler`, pour une facture sans date d'envoi ni date de
+  paiement au MASTER relu (`a_ne_pas_envoyer`) ; `signalements.txt` et l'aperçu, qui ne relisent pas
+  le MASTER, ne le disent pas.
 """
 
 from __future__ import annotations
@@ -48,6 +65,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import unicodedata
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -56,9 +74,11 @@ from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from facturation import agenda, audit, chemins, fichiers, journal, master, registre, sessions
+from facturation import preparation as prp
 from facturation.agenda import Seance
 from facturation.classement import SeanceClassee, classer
-from facturation.heures import arrondi_centime, heures_facturables, montant, taux_horaire
+from facturation.decisions import Decision, decisions_actives
+from facturation.heures import arrondi_centime, heures_facturables, ligne_tarif, montant, taux_horaire
 from facturation.journal import PieceEmission
 from facturation.master import Master
 from facturation.registre import LigneRegistre, cle_numero
@@ -74,7 +94,7 @@ SUITES = ("avoir à faire", "refaite avant envoi", "sans suite")
 SOURCE_PIECE = "pièce d'émission"
 SOURCE_SESSIONS = "Sessions (rapprochement approché)"
 NE_PAS_ENVOYER = "ne pas envoyer en l'état"
-OUVERT, TRAITE, DISPARU = "ouvert", "traité", "disparu"
+OUVERT, TRAITE, DISPARU, REMPLACE = "ouvert", "traité", "disparu", "remplacé"
 STATUTS_EXAMINES = (registre.EMISE, registre.ENVOYEE, registre.PAYEE, registre.ECHUE)
 MARGE_AGENDA = timedelta(days=2)
 NOM_TEXTE = "signalements.txt"
@@ -101,8 +121,9 @@ class Signalement:
 
 @dataclass(frozen=True)
 class Suivi:
-    """💡 Un signalement enregistré et ce qu'il est devenu : ouvert, traité (suite, commentaire) ou
-    disparu (pour `facturation signalements --tous`)."""
+    """💡 Un signalement enregistré et ce qu'il est devenu : ouvert, traité (suite, commentaire),
+    disparu, ou remplacé par un constat plus récent de la même ligne facturée (pour
+    `facturation signalements --tous`)."""
 
     signalement: Signalement
     etat: str
@@ -151,24 +172,37 @@ def _forme(texte: Any) -> str:
     return " ".join(unicodedata.normalize("NFC", str(texte)).casefold().split())
 
 
+_CHAMPS_LIGNE = (("cle_seance", str), ("uid", str), ("date", date.fromisoformat), ("debut", datetime.fromisoformat),
+                 ("fin", datetime.fromisoformat), ("heures", float), ("taux", float))
+
+
 def _brouillon(piece: PieceEmission) -> tuple[str, tuple[date, date], list[Mapping[str, Any]]]:
     """(école, période, lignes) du brouillon figé dans la pièce.
 
     Raises:
-        ValueError: brouillon illisible ; le message nomme la pièce.
+        ValueError: brouillon illisible, ou ligne dont un champ manque ou ne se lit pas ; le message
+            nomme la pièce (et la ligne et le champ).
     """
+    def illisible(quoi: str, exc: Exception) -> ValueError:
+        return ValueError(
+            f"pièce d'émission {piece.n_facture} : {quoi} ({type(exc).__name__} : {exc}) ; gardez-la à sa place et "
+            "restaurez-la depuis une copie du dossier"
+        )
+
     try:
         b = piece.brouillon
         lignes = list(b["lignes"])
-        for ligne in lignes:
-            for champ in ("cle_seance", "uid", "date", "debut", "fin"):
-                ligne[champ]  # noqa: B018 — présence vérifiée ici, plutôt qu'une KeyError plus loin
-        return str(b["ecole"]), (date.fromisoformat(b["periode"][0]), date.fromisoformat(b["periode"][1])), lignes
+        periode = (date.fromisoformat(b["periode"][0]), date.fromisoformat(b["periode"][1]))
+        ecole = str(b["ecole"])
     except (KeyError, TypeError, IndexError, ValueError) as exc:
-        raise ValueError(
-            f"pièce d'émission {piece.n_facture} : brouillon illisible ({type(exc).__name__} : {exc}) ; gardez-la à "
-            "sa place et restaurez-la depuis une copie du dossier"
-        ) from None
+        raise illisible("brouillon illisible", exc) from None
+    for rang, ligne in enumerate(lignes, start=1):
+        for champ, lire in _CHAMPS_LIGNE:
+            try:
+                lire(ligne[champ])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise illisible(f"ligne {rang}, champ « {champ} » absent ou illisible", exc) from None
+    return ecole, periode, lignes
 
 
 def _examinees(pieces: Sequence[PieceEmission], lignes_registre: Sequence[LigneRegistre], aujourd_hui: date
@@ -190,14 +224,45 @@ def _examinees(pieces: Sequence[PieceEmission], lignes_registre: Sequence[LigneR
     return a_piece, historiques
 
 
-def _classees(seances: Sequence[Seance], lu: Master) -> dict[str, SeanceClassee]:
-    """Séances classées, par clé de séance, l'école ramenée à son code (§ 15)."""
+def _classees(seances: Sequence[Seance], lu: Master, par_decision: Mapping[str, Decision]) -> dict[str, SeanceClassee]:
+    """Séances classées, par clé de séance, l'école ramenée à son code (§ 15) ; une décision
+    `classer` du mois l'emporte sur `Correspondances`, comme à la préparation (F-16b)."""
     classees, _ = classer(seances, lu.correspondances)
+    reconnues = {id(c.seance): c for c in classees}
     index: dict[str, SeanceClassee] = {}
-    for c in classees:
-        code = sessions.code_ecole(c.ecole, lu.ecoles) or c.ecole
-        index.setdefault(chemins.cle_seance(c.seance), dataclasses.replace(c, ecole=code))
+    for s in seances:
+        cle = chemins.cle_seance(s)
+        if cle in par_decision:
+            try:
+                index.setdefault(cle, prp._classee_par_decision(s, par_decision[cle], lu.ecoles))
+            except ValueError:
+                pass  # décision inapplicable : la préparation renvoie la séance à classer
+        elif id(s) in reconnues:
+            c = reconnues[id(s)]
+            index.setdefault(cle, dataclasses.replace(c, ecole=sessions.code_ecole(c.ecole, lu.ecoles) or c.ecole))
     return index
+
+
+def _contrat(c: SeanceClassee, lu: Master) -> str:
+    """« Réf. contrat » de Tarifs de la séance, en forme comparable ; "" sans référence."""
+    try:
+        return _forme(ligne_tarif(c.cle_tarif, lu.tarifs, ecoles=lu.ecoles).get("Réf. contrat") or "")
+    except ValueError:
+        return ""
+
+
+def _cles_sessions(lignes: Sequence[LigneSessions]) -> dict[int, str]:
+    """Clé de chaque ligne `Sessions` (par `id`) : date, heures et intitulé, numérotée parmi les
+    lignes identiques du même N° ; jamais le rang Excel, qui change quand on insère une ligne."""
+    vues: Counter[tuple[str, str]] = Counter()
+    cles: dict[int, str] = {}
+    for l in sorted(lignes, key=lambda l: l.rang):
+        heures = f" {_hm(l.debut)}–{_hm(l.fin)}" if l.debut is not None and l.fin is not None else ""
+        base = f"Sessions {l.date_seance:%d/%m/%Y}{heures} « {l.summary} »"
+        vues[(cle_numero(l.n_facture), base)] += 1
+        n = vues[(cle_numero(l.n_facture), base)]
+        cles[id(l)] = base if n == 1 else f"{base} ({n}e)"
+    return cles
 
 
 def _heures(c: SeanceClassee | None) -> float | None:
@@ -238,7 +303,7 @@ def _signalement(n_facture: str, ecole: str, cle: str, nature: str, avant: dict[
 
 def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence[LigneSessions],
              seances: Sequence[Seance], master: Master, registre: Sequence[LigneRegistre],
-             maintenant: datetime) -> list[Signalement]:
+             maintenant: datetime, decisions: Sequence[Decision] = ()) -> list[Signalement]:
     """Signalements des séances facturées qui ont changé dans l'agenda. Fonction pure.
 
     Args:
@@ -248,10 +313,14 @@ def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence
         master: MASTER lu ; `Correspondances`, `Écoles` et `Tarifs` servent.
         registre: lignes de `Factures` (`registre.lire_registre`).
         maintenant: date du statut affiché, et `premier_constat` des signalements rendus.
+        decisions: décisions du mois des factures examinées (F-16b), appliquées comme à la
+            préparation : une séance exclue est retirée de l'agenda, une séance classée par
+            décision l'est ainsi (paramètre ajouté au contrat).
 
     Raises:
-        ValueError: pièce d'une autre entité (le message la nomme), brouillon illisible, ligne mal
-            formée de `Correspondances`, école inconnue de `Écoles`.
+        ValueError: pièce d'une autre entité (le message la nomme), brouillon ou ligne de pièce
+            illisible (le message nomme la pièce et le champ), ligne mal formée de
+            `Correspondances`, école inconnue de `Écoles`.
     """
     lignes_sessions = sessions
     for piece in pieces:
@@ -260,8 +329,10 @@ def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence
                 f"pièce d'émission {piece.n_facture} de l'entité « {piece.entite} », alors que le profil est celui "
                 f"de « {entite} » : les entités ne se mélangent jamais (ADR001)"
             )
+    choix = prp._Decisions.depuis(decisions)
+    seances = [s for s in seances if chemins.cle_seance(s) not in choix.exclure]
     a_piece, historiques = _examinees(pieces, registre, maintenant.date())
-    classees = _classees(seances, master)
+    classees = _classees(seances, master, choix.classer)
     par_cle: dict[str, Seance] = {}
     for s in seances:
         par_cle.setdefault(chemins.cle_seance(s), s)
@@ -271,75 +342,93 @@ def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence
     }
     vues: set[str] = set()   # séances déjà rattachées à une ligne facturée
     resultat: list[Signalement] = []
+    manquantes = []          # lignes dont la séance n'est plus à sa place
 
     for piece, statut in a_piece:
-        ecole, (debut_p, fin_p), lignes = _brouillon(piece)
-
-        def signaler(cle: str, nature: str, avant: dict[str, str], apres: dict[str, str] | None,
-                     ecarts: tuple[Decimal, Decimal]) -> None:
-            resultat.append(_signalement(piece.n_facture, ecole, cle, nature, avant, apres, ecarts, statut,
-                                         SOURCE_PIECE, maintenant))
-
+        ecole, periode, lignes = _brouillon(piece)
         for ligne in lignes:
             cle = str(ligne["cle_seance"])
-            h0, t0 = ligne.get("heures"), ligne.get("taux")
+            h0, t0 = float(ligne["heures"]), float(ligne["taux"])
             m0 = _montant(h0, t0)
             ecole_l, cle_tarif = str(ligne.get("ecole") or ecole), str(ligne.get("cle_tarif", ""))
             avant = _etat(date.fromisoformat(ligne["date"]), f"{datetime.fromisoformat(ligne['debut']):%H:%M}",
                           f"{datetime.fromisoformat(ligne['fin']):%H:%M}", h0, t0, str(ligne.get("intitule", "")),
                           ecole_l, cle_tarif)
+
+            def signaler(nature: str, apres: dict[str, str] | None, ecarts: tuple[Decimal, Decimal], *,
+                         piece=piece, statut=statut, ecole=ecole, cle=cle, avant=avant) -> None:
+                resultat.append(_signalement(piece.n_facture, ecole, cle, nature, avant, apres, ecarts, statut,
+                                             SOURCE_PIECE, maintenant))
+
             seance = par_cle.get(cle)
-            if seance is not None:
-                vues.add(cle)
-                c = classees.get(cle)
-                if c is None or c.ecole != ecole_l or c.cle_tarif != cle_tarif:
-                    apres = _apres(seance, _heures(c), _taux(c, master) if c else None,
-                                   c.ecole if c else A_CLASSER, c.cle_tarif if c else "")
-                    signaler(cle, RECLASSEE, avant, apres, (-_d(h0), -m0))
-                    continue
-                h = _heures(c)
-                if h is None or _d(h) != _d(h0):
-                    signaler(cle, DUREE_MODIFIEE, avant, _apres(seance, h, t0, c.ecole, c.cle_tarif),
-                             (_d(h) - _d(h0), _montant(h, t0) - m0))
+            if seance is None:
+                manquantes.append((ligne, periode, h0, t0, m0, signaler))
                 continue
-            candidates = [
-                s for s in seances
-                if s.uid == ligne["uid"] and chemins.cle_seance(s) not in engagees | vues
-                and not (chemins.cle_seance(s) in classees and _dans_sessions(classees[chemins.cle_seance(s)],
-                                                                               lignes_sessions))
-            ]
-            if len(candidates) != 1:
-                signaler(cle, SUPPRIMEE, avant, None, (-_d(h0), -m0))
+            vues.add(cle)
+            c = classees.get(cle)
+            if c is None or c.ecole != ecole_l or c.cle_tarif != cle_tarif:
+                apres = _apres(seance, _heures(c), _taux(c, master) if c else None,
+                               c.ecole if c else A_CLASSER, c.cle_tarif if c else "")
+                signaler(RECLASSEE, apres, (-_d(h0), -m0))
                 continue
-            (deplacee,) = candidates
+            h = _heures(c)
+            if h is None or _d(h) != _d(h0):
+                signaler(DUREE_MODIFIEE, _apres(seance, h, t0, c.ecole, c.cle_tarif),
+                         (_d(h) - _d(h0), _montant(h, t0) - m0))
+
+    def candidates(uid: str) -> list[Seance]:
+        """Séances non facturées de même UID : ni dans une pièce engagée, ni rattachées, ni dans `Sessions`."""
+        return [s for s in seances if s.uid == uid and (k := chemins.cle_seance(s)) not in engagees and k not in vues
+                and not (k in classees and _dans_sessions(classees[k], lignes_sessions))]
+
+    # Une séance de même UID (série) va d'abord à la ligne dont elle est dans la période.
+    restantes = []
+    for passe in (1, 2):
+        for ligne, (debut_p, fin_p), h0, t0, m0, signaler in (manquantes if passe == 1 else restantes):
+            trouvees = candidates(ligne["uid"])
+            dans = len(trouvees) == 1 and debut_p <= trouvees[0].date <= fin_p
+            if passe == 1 and not dans:
+                restantes.append((ligne, (debut_p, fin_p), h0, t0, m0, signaler))
+                continue
+            if len(trouvees) != 1:
+                signaler(SUPPRIMEE, None, (-_d(h0), -m0))
+                continue
+            (deplacee,) = trouvees
             vues.add(chemins.cle_seance(deplacee))
             c = classees.get(chemins.cle_seance(deplacee))
             h = _heures(c)
             apres = _apres(deplacee, h, t0, c.ecole if c else A_CLASSER, c.cle_tarif if c else "")
-            if debut_p <= deplacee.date <= fin_p:
-                signaler(cle, DEPLACEE_DANS, avant, apres, (_d(h) - _d(h0), _montant(h, t0) - m0))
+            if dans:
+                signaler(DEPLACEE_DANS, apres, (_d(h) - _d(h0), _montant(h, t0) - m0))
             else:
-                signaler(cle, DEPLACEE_HORS, avant, apres, (-_d(h0), -m0))
+                signaler(DEPLACEE_HORS, apres, (-_d(h0), -m0))
 
-    # Séances nouvelles dans la période d'une facture émise de leur école.
+    # Séances nouvelles dans la période d'une facture émise de leur école ; une facture par contrat :
+    # celle du contrat de la séance (« Réf. contrat » de Tarifs).
     for cle, c in classees.items():
         if cle in vues or cle in engagees or _dans_sessions(c, lignes_sessions):
             continue
-        for piece, statut in a_piece:
-            ecole, (debut_p, fin_p), _ = _brouillon(piece)
-            if ecole == c.ecole and debut_p <= c.seance.date <= fin_p:
-                h, taux = _heures(c), _taux(c, master)
-                resultat.append(_signalement(
-                    piece.n_facture, ecole, cle, AJOUTEE, {}, _apres(c.seance, h, taux, c.ecole, c.cle_tarif),
-                    (_d(h), _montant(h, taux)), statut, SOURCE_PIECE, maintenant,
-                ))
-                break
+        periode_ok = [(p, st) for p, st in a_piece
+                      if (b := _brouillon(p))[0] == c.ecole and b[1][0] <= c.seance.date <= b[1][1]]
+        if not periode_ok:
+            continue
+        contrat = _contrat(c, master)
+        piece, statut = next(((p, st) for p, st in periode_ok if _forme(p.brouillon.get("contrat") or "") == contrat),
+                             periode_ok[0])
+        h, taux = _heures(c), _taux(c, master)
+        resultat.append(_signalement(
+            piece.n_facture, c.ecole, cle, AJOUTEE, {}, _apres(c.seance, h, taux, c.ecole, c.cle_tarif),
+            (_d(h), _montant(h, taux)), statut, SOURCE_PIECE, maintenant,
+        ))
 
     # Factures historiques : rapprochement approché par `Sessions`.
-    lignes_hist = [l for l in lignes_sessions
-                   if not l.abandonnee and l.date_seance is not None and cle_numero(l.n_facture) in historiques]
+    lignes_hist = [l for l in lignes_sessions if l.date_seance is not None and cle_numero(l.n_facture) in historiques]
     if lignes_hist:
         rapprochement = audit.apparier([c for cle, c in classees.items() if cle not in engagees], lignes_hist)
+        cles_sessions = _cles_sessions(lignes_hist)
+        # Plus de lignes sans heure que de séances un jour : chaque séance restée seule ce jour-là en
+        # couvre une ; seules les lignes en trop sont supprimées.
+        seules_du_jour = Counter((c.ecole, c.seance.date) for c in rapprochement.agenda_seul)
 
         def avant_sessions(l: LigneSessions) -> dict[str, str]:
             return _etat(l.date_seance, _hm(l.debut), _hm(l.fin), l.duree_h, l.taux, l.summary, l.ecole, "")
@@ -348,9 +437,12 @@ def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence
             return _montant(l.duree_h, l.taux) if l.taux is not None and l.duree_h is not None else (l.total_ht or Decimal(0))
 
         for l in rapprochement.sessions_seules:
+            if (l.debut is None or l.fin is None) and seules_du_jour[(l.ecole, l.date_seance)] > 0:
+                seules_du_jour[(l.ecole, l.date_seance)] -= 1
+                continue
             ligne_reg, statut = historiques[cle_numero(l.n_facture)]
             resultat.append(_signalement(
-                ligne_reg.n_facture, l.ecole, f"Sessions ligne {l.rang}", SUPPRIMEE, avant_sessions(l), None,
+                ligne_reg.n_facture, l.ecole, cles_sessions[id(l)], SUPPRIMEE, avant_sessions(l), None,
                 (-_d(l.duree_h), -montant_ligne(l)), statut, SOURCE_SESSIONS, maintenant,
             ))
         for a in rapprochement.appariements:
@@ -358,7 +450,8 @@ def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence
                 continue  # mêmes heures qu'à la facturation : rien n'a bougé
             (l,) = a.lignes
             h = _heures(a.seance)
-            if l.duree_h is None or (h is not None and _d(h) == _d(l.duree_h)):
+            # Durée_h d'Excel (140/60) contre heures à 2 décimales : la tolérance de l'audit.
+            if l.duree_h is None or (h is not None and abs(_d(h) - _d(l.duree_h)) <= audit.TOLERANCE_HEURES):
                 continue
             ligne_reg, statut = historiques[cle_numero(l.n_facture)]
             apres = _apres(a.seance.seance, h, l.taux, a.seance.ecole, a.seance.cle_tarif)
@@ -380,7 +473,7 @@ def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence
 
 
 def _de_dict(d: Mapping[str, Any]) -> Signalement:
-    return Signalement(
+    s = Signalement(
         id=str(d["id"]), n_facture=str(d["n_facture"]), ecole=str(d["ecole"]), cle_seance=str(d["cle_seance"]),
         nature=str(d["nature"]), avant={str(k): str(v) for k, v in dict(d["avant"]).items()},
         apres=None if d["apres"] is None else {str(k): str(v) for k, v in dict(d["apres"]).items()},
@@ -388,6 +481,15 @@ def _de_dict(d: Mapping[str, Any]) -> Signalement:
         statut_facture=str(d["statut_facture"]), source=str(d["source"]),
         premier_constat=datetime.fromisoformat(str(d["premier_constat"])),
     )
+    for etat in (s.avant, s.apres or {}):
+        if etat.get("date"):
+            date.fromisoformat(etat["date"])  # une date retouchée à la main se signale ici, pas dans `decrire`
+    return s
+
+
+def _ligne(s: Signalement) -> tuple[str, str]:
+    """La ligne facturée d'un signalement : (N°, clé de la séance)."""
+    return cle_numero(s.n_facture), s.cle_seance
 
 
 def suivis(profil: Profil) -> list[Suivi]:
@@ -409,9 +511,13 @@ def suivis(profil: Profil) -> list[Suivi]:
         ident, type_ = str(e.get("id")), e.get("type")
         if type_ == "constat":
             try:
-                etats[ident] = Suivi(_de_dict(e["signalement"]), OUVERT)
+                signalement = _de_dict(e["signalement"])
             except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
                 raise ValueError(f"{chemin} : constat {ident} illisible ({type(exc).__name__} : {exc})") from None
+            for autre, suivi in etats.items():  # la même ligne a encore changé : le nouveau constat la décrit
+                if suivi.etat == OUVERT and _ligne(suivi.signalement) == _ligne(signalement):
+                    etats[autre] = dataclasses.replace(suivi, etat=REMPLACE)
+            etats[ident] = Suivi(signalement, OUVERT)
         elif type_ == "disparu" and ident in etats:
             etats[ident] = dataclasses.replace(etats[ident], etat=DISPARU)
         elif type_ == "traitement" and ident in etats:
@@ -445,8 +551,9 @@ def _seance(etat: Mapping[str, str]) -> str:
     return f"séance du {_jj(etat.get('date', ''))}{heures} « {etat.get('intitulé', '')} »"
 
 
-def decrire(s: Signalement) -> str:
-    """💡 Une ligne lisible : N°, école, nature, séance (avant → après), écarts, statut, source, id."""
+def decrire(s: Signalement, *, ne_pas_envoyer: bool = False) -> str:
+    """💡 Une ligne lisible : N°, école, nature, séance (avant → après), écarts, statut, source, id ;
+    avec `ne_pas_envoyer`, l'avertissement « ne pas envoyer en l'état » (`a_ne_pas_envoyer`)."""
     if s.nature == AJOUTEE and s.apres:
         seance = _seance(s.apres)
     else:
@@ -458,7 +565,7 @@ def decrire(s: Signalement) -> str:
             seance += f" → {s.apres.get('début')}–{s.apres.get('fin')} ({heures} h)"
         elif s.apres:
             seance += f" → {_jj(s.apres.get('date', ''))} {s.apres.get('début')}–{s.apres.get('fin')}"
-    avertissement = f" : {NE_PAS_ENVOYER}" if s.statut_facture == registre.EMISE else ""
+    avertissement = f" : {NE_PAS_ENVOYER}" if ne_pas_envoyer else ""
     return fichiers.masquer_secrets(
         f"{s.n_facture} ({s.ecole}) — {s.nature} — {seance} — écart {_nombre_signe(s.delta_heures)} h, "
         f"{_euros_signe(s.delta_ht)} HT — facture {s.statut_facture}{avertissement} — source : {s.source} — id {s.id}"
@@ -517,35 +624,59 @@ def lancer_recontrole(profil: Profil, *, du: date | None = None, au: date | None
     lignes, _ = sessions.lire_sessions(lu)  # une ligne illisible ne se rapproche de rien : l'audit la signale
     lignes_registre = registre.lire_registre(lu)
     pieces = journal.pieces_emission(profil)
-    contenu = contenu_ics if contenu_ics is not None else agenda.telecharger_ics(profil)
-    seances = agenda.lire_ics(contenu, debut=du - MARGE_AGENDA, fin=au + MARGE_AGENDA, fuseau=profil.fuseau)
-    detectes = detecter(entite=profil.entite, pieces=pieces, sessions=lignes, seances=seances, master=lu,
-                        registre=lignes_registre, maintenant=maintenant)
 
-    # Factures de la fenêtre : toutes leurs séances facturées y tombent.
+    # Factures de la fenêtre : une séance facturée au moins y tombe ; l'agenda est lu sur toutes
+    # leurs séances, pour qu'une séance hors de la fenêtre ne passe pas pour supprimée.
     a_piece, historiques = _examinees(pieces, lignes_registre, maintenant.date())
-    dates: dict[str, list[date | None]] = {
+    dates: dict[str, list[date]] = {
         cle_numero(p.n_facture): [date.fromisoformat(l["date"]) for l in _brouillon(p)[2]] for p, _ in a_piece
     }
     for l in lignes:
-        if cle_numero(l.n_facture) in historiques and not l.abandonnee:
+        if cle_numero(l.n_facture) in historiques and l.date_seance is not None:
             dates.setdefault(cle_numero(l.n_facture), []).append(l.date_seance)
-    examinees = {n for n, jours in dates.items() if jours and all(j is not None and du <= j <= au for j in jours)}
+    examinees = {n: jours for n, jours in dates.items() if any(du <= j <= au for j in jours)}
+    jours = [du, au, *(j for js in examinees.values() for j in js)]
+    mois = sorted({p.mois for p, _ in a_piece if cle_numero(p.n_facture) in examinees})
+    decisions = [d for m in mois for d in decisions_actives(profil, m)]
+    contenu = contenu_ics if contenu_ics is not None else agenda.telecharger_ics(profil)
+    seances = agenda.lire_ics(contenu, debut=min(jours) - MARGE_AGENDA, fin=max(jours) + MARGE_AGENDA,
+                              fuseau=profil.fuseau)
+    detectes = detecter(entite=profil.entite, pieces=pieces, sessions=lignes, seances=seances, master=lu,
+                        registre=lignes_registre, maintenant=maintenant, decisions=decisions)
     detectes = [s for s in detectes if cle_numero(s.n_facture) in examinees]
 
     chemin = chemins.fichier_signalements(profil)
     poste = master.poste_courant()
     with master.verrou_ecriture(profil.master, poste=poste):
         connus = {s.signalement.id: s for s in suivis(profil)}
-        nouveaux = [s for s in detectes if s.id not in connus or connus[s.id].etat == DISPARU]
-        vus = {s.id for s in detectes}
+        # Même ligne, mêmes écarts, déjà traitée : le même fait, vu sous une autre nature (autre
+        # fenêtre, séance facturée depuis) ; il ne rouvre pas.
+        traites = {(_ligne(s.signalement), s.signalement.delta_heures, s.signalement.delta_ht)
+                   for s in connus.values() if s.etat == TRAITE}
+        nouveaux = [s for s in detectes if (s.id not in connus or connus[s.id].etat in (DISPARU, REMPLACE))
+                    and (_ligne(s), s.delta_heures, s.delta_ht) not in traites]
+        lignes_vues = {_ligne(s) for s in detectes}
         for s in nouveaux:
             journal.ajouter_evenement(chemin, "constat", poste=poste, entite=profil.entite, id=s.id, signalement=s)
         for ident, suivi in connus.items():
-            if suivi.etat == OUVERT and ident not in vus and cle_numero(suivi.signalement.n_facture) in examinees:
+            # `disparu` : l'agenda est revenu à l'état facturé, plus aucun écart sur cette ligne.
+            ligne = _ligne(suivi.signalement)
+            if suivi.etat == OUVERT and ligne not in lignes_vues and ligne[0] in examinees:
                 journal.ajouter_evenement(chemin, "disparu", poste=poste, entite=profil.entite, id=ident)
         _ecrire_texte(profil)
     return nouveaux
+
+
+def a_ne_pas_envoyer(profil: Profil, signalements: Sequence[Signalement]) -> set[str]:
+    """Ids des signalements dont la facture n'est pas encore envoyée d'après le MASTER relu : ni
+    date d'envoi ni date de paiement dans `Factures` (une pièce sans ligne ne l'est pas).
+
+    Raises:
+        ValueError: MASTER ou onglet `Factures` illisible.
+    """
+    envoyees = {cle_numero(l.n_facture) for l in registre.lire_registre(master.lire_master(profil.master))
+                if l.date_envoi is not None or l.date_paiement is not None}
+    return {s.id for s in signalements if cle_numero(s.n_facture) not in envoyees}
 
 
 def traiter(profil: Profil, id_signalement: str, *, suite: str, commentaire: str = "") -> None:

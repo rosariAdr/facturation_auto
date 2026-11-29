@@ -6,8 +6,9 @@
     facturation signalements traiter ID --suite "avoir à faire" [--commentaire "…"] [--profil CHEMIN]
 
 `recontroler` relit l'agenda, signale les séances facturées qui ont changé depuis l'émission et liste
-les signalements ouverts (les nouveaux sont marqués) ; pour une facture pas encore envoyée, il dit
-« ne pas envoyer en l'état ». Rien n'est écrit dans le MASTER ni dans les classeurs : seulement
+les signalements ouverts (les nouveaux sont marqués) ; pour une facture pas encore envoyée (ni date
+d'envoi ni date de paiement au MASTER, relu à chaque fois), il dit « ne pas envoyer en l'état ».
+Rien n'est écrit dans le MASTER ni dans les classeurs : seulement
 `_sorties/signalements.jsonl` et `_sorties/signalements.txt`.
 
 Codes (contrats des vagues 3 à 5, § 1.6) : `recontroler` et `signalements` rendent 3 s'il reste un
@@ -17,7 +18,7 @@ signalement ouvert, 0 sinon ; `traiter` rend 0 quand la suite est enregistrée ;
 Lectures retenues (`💡 [proposé — à valider]`) : `--mois` désigne la période examinée (du 1er au
 dernier jour du mois), comme pour `audit`, et ne se combine pas avec `--du` / `--au`, qui vont
 ensemble ; sans période, la fenêtre va du 1er du mois M−2 à la fin du mois M+1 (date du poste) ;
-`--tous` montre aussi les signalements traités (avec leur suite) et disparus.
+`--tous` montre aussi les signalements traités (avec leur suite), disparus et remplacés.
 """
 
 from __future__ import annotations
@@ -105,6 +106,7 @@ def _recontroler(args: argparse.Namespace) -> int:
     try:
         nouveaux = apres_emission.lancer_recontrole(profil, du=du, au=au, contenu_ics=contenu)
         ouverts = apres_emission.signalements_ouverts(profil)
+        non_envoyees = apres_emission.a_ne_pas_envoyer(profil, ouverts)  # statut d'aujourd'hui, pas du constat
     except agenda.AgendaIndisponible as exc:
         return _erreur("Agenda", exc)
     except (ValueError, OSError, master.MasterVerrouille) as exc:
@@ -114,7 +116,8 @@ def _recontroler(args: argparse.Namespace) -> int:
     print(f"Recontrôle du {du:%d/%m/%Y} au {au:%d/%m/%Y} — entité {profil.entite}")
     print(f"Signalements nouveaux : {len(nouveaux)} ; ouverts : {len(ouverts)}")
     for s in ouverts:
-        print(f"  - {'[nouveau] ' if s.id in ids_nouveaux else ''}{apres_emission.decrire(s)}")
+        description = apres_emission.decrire(s, ne_pas_envoyer=s.id in non_envoyees)
+        print(f"  - {'[nouveau] ' if s.id in ids_nouveaux else ''}{description}")
     if ouverts:
         print("Aucune facture n'a été modifiée. Pour donner une suite : "
               'facturation signalements traiter ID --suite "avoir à faire" | "refaite avant envoi" | "sans suite"')
