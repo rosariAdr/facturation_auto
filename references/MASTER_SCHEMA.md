@@ -4,7 +4,7 @@
 
 > Le module ne contient aucune donnée : tout vient du MASTER de l'entité, lu au moment de l'exécution. Ce document décrit ce que le classeur doit contenir. Le MASTER est la source de vérité (ADR005) et le seul endroit où vivent les règles réelles des écoles (ADR026).
 >
-> Chaque onglet est marqué **obligatoire**, **de suivi** ou **lu s'il existe** (onglets ajoutés pour le lot 1). Les colonnes des onglets ajoutés pour le lot 1 (`Règles_facturation`, `Correspondances`, `Factures`) sont celles que l'outil lit ; elles restent `💡 [proposé — à valider]` tant qu'Adrian ne les a pas validées. Les exemples sont fictifs.
+> Chaque onglet est marqué **obligatoire**, **de suivi** ou **lu s'il existe** (onglets ajoutés pour le lot 1). Les colonnes des onglets ajoutés pour le lot 1 (`Règles_facturation`, `Correspondances`, `Factures`) sont celles que l'outil lit ; Adrian les a validées le 28/11/2026. Les exemples sont fictifs.
 
 ---
 
@@ -92,13 +92,13 @@ Journal d'audit : il justifie le contenu d'une facture après coup. Ajout seul, 
 **Lecture par l'outil** (`facturation/sessions.py`, lecture seule) : la préparation y écarte les séances déjà facturées, l'audit y rapproche l'agenda, le registre y contrôle les totaux. Les formes historiques sont tolérées :
 - `École` : le code, ou le libellé de la colonne `École` de l'onglet `Écoles` ;
 - `Date_séance` : une date, ou un texte JJ/MM/AAAA ou AAAA-MM-JJ ;
-- `Début` et `Fin` : une heure, ou un texte « 09:00 », « 9h », « 9h30 », « 09h30 » ; vides, la ligne est « sans heure ». Une ligne à une seule heure (début ou fin vide) compte comme « même jour sans heure » dans la recherche des doublons, jamais comme une correspondance exacte 💡 [proposé — à valider] ;
+- `Début` et `Fin` : une heure, ou un texte « 09:00 », « 9h », « 9h30 », « 09h30 » ; vides, la ligne est « sans heure ». Une ligne à une seule heure (début ou fin vide) compte comme « même jour sans heure » dans la recherche des doublons, jamais comme une correspondance exacte ;
 - `Durée_h`, `Taux`, `Total HT` : un nombre, ou un texte « 3,5 » ;
 - `Période_facture` : texte libre lu tel quel (intervalles, « Mois-Mois AAAA », parenthèses) ; l'outil ne s'y fie pas pour repérer une période déjà facturée, ce que font les dates de séance et le `N°_Facture`.
 
-Une cellule illisible ne fait jamais planter : la ligne est signalée avec son rang Excel, la colonne et la valeur. La préparation en fait un avertissement « ligne de Sessions à corriger », l'audit la rapporte (code 3) 💡 [proposé — à valider], et la reprise de l'historique du registre refuse de continuer.
+Une cellule illisible ne fait jamais planter : la ligne est signalée avec son rang Excel, la colonne et la valeur. La préparation en fait un avertissement « ligne de Sessions à corriger », l'audit la rapporte (code 3), et la reprise de l'historique du registre refuse de continuer.
 
-Les lignes d'un N° au statut « abandonnée » dans `Factures` restent dans `Sessions` (piste d'audit), mais l'anti-doublon et l'audit les ignorent. Le statut se reconnaît sans tenir compte de la casse ni de l'accent (« abandonnee ») 💡 [proposé — à valider].
+Les lignes d'un N° au statut « abandonnée » dans `Factures` restent dans `Sessions` (piste d'audit), mais l'anti-doublon et l'audit les ignorent. Le statut se reconnaît sans tenir compte de la casse ni de l'accent (« abandonnee »).
 
 ### `Cours` — existant (suivi)
 
@@ -139,7 +139,7 @@ L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en
 |---|---|---|---|---|---|---|---|
 | École | Module | N° Devis | Date émission | Montant HT | Statut | PO reçu | N° Facture générée |
 
-### `Règles_facturation` — lu s'il existe (F-14, F-16a, F-19) · `💡 [proposé — à valider]`
+### `Règles_facturation` — lu s'il existe (F-14, F-16a, F-19)
 
 **Une ligne par contrat.** La clé d'une ligne est le couple (`École`, `N° de contrat`) : une école peut avoir plusieurs lignes, à condition que chacune porte un `N° de contrat` distinct, comparé sans tenir compte de la casse. Deux lignes de la même école sans n°, une ligne sans n° à côté d'une ligne avec n°, ou le même n° deux fois sont refusés. Le n° de contrat imprimé sur la facture vient de cette ligne ; `Tarifs.Réf. contrat` y relie chaque ligne de tarif.
 
@@ -147,24 +147,24 @@ L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en
 |---|---|
 | École | Code de l'école |
 | Statut lot | `Lot 1`, `Plus tard` ou `Hors facturation`, porté par chaque ligne (chaque contrat) : le périmètre d'un lot est lu ici ; vide, la ligne n'est dans aucun lot |
-| Rythme | `mensuel` (défaut), `fin de module`, ou `cycle`. Une école en `fin de module` n'est pas préparée par l'outil : elle est listée « à préparer à la main » 💡 [proposé — à valider] |
+| Rythme | `mensuel` (défaut), `fin de module`, ou `cycle`. Une école en `fin de module` n'est pas préparée par l'outil : elle est listée « à préparer à la main » |
 | Début de cycle | Jour du mois où commence le cycle de l'école, de 2 à 28, exigé si `cycle` |
 | Date limite d'envoi | Jour du mois et heure limites fixés par l'école, s'il y en a (texte libre, ex. « 15 à 12 h ») |
-| Délai de paiement | Délai du contrat ou de l'école : vide = date d'émission + 30 jours (ADR030) ; `N jours` ; `fin de mois` ; `N jours fin de mois` = date d'émission + N jours, puis fin de ce mois-là 💡 [proposé — à valider] ; N au plus 365 |
+| Délai de paiement | Délai du contrat ou de l'école : vide = date d'émission + 30 jours (ADR030) ; `N jours` ; `fin de mois` ; `N jours fin de mois` = date d'émission + N jours, puis fin de ce mois-là ; N au plus 365 |
 | N° de contrat | Référence affichée sur la facture ; distincte pour chaque ligne d'une même école |
 | Une facture par contrat | `oui` / `non` (vide = non) |
-| Bon de commande requis | `oui` / `non` (vide = non). Avec `oui`, la facture préparée est bloquée tant que la référence du bon de commande n'est pas saisie (décision `bon_commande`, F-16b) ; une facture par ligne de bon de commande se fait par un script dédié, sur le modèle de `examples/factures_par_bon_de_commande.py` 💡 [proposé — à valider] |
+| Bon de commande requis | `oui` / `non` (vide = non). Avec `oui`, la facture préparée est bloquée tant que la référence du bon de commande n'est pas saisie (décision `bon_commande`, F-16b) ; une facture par ligne de bon de commande se fait par un script dédié, sur le modèle de `examples/factures_par_bon_de_commande.py` |
 | Colonne Jour | `affichée` (défaut) / `masquée` |
 | Regroupement | `séance` (défaut) ou `jour` (une ligne par jour et par cours) |
 | Canal d'envoi | Mail, portail fournisseur, plateforme de l'école, courrier |
 | Pièces jointes | Ex. `PDF`, `PDF + récapitulatif` |
 | Notes | Mentions particulières demandées par l'école |
 
-**Lecture par l'outil** (`facturation/regles.py`) : textes lus sans les espaces autour, `Statut lot`, `Rythme`, `Colonne Jour` et `Regroupement` sans tenir compte de la casse ; `oui` / `non` ou un booléen Excel. Une valeur illisible donne une erreur qui nomme l'école, la colonne et la valeur, et toutes les erreurs de l'onglet sont rapportées ensemble : une règle n'est jamais devinée. Seule exception : la ligne illisible d'une école `Plus tard` ou `Hors facturation` est écartée avec un avertissement, sans retenir les autres ; l'audit garde alors cette école hors facturation, en lisant son `Statut lot` sur la ligne telle quelle 💡 [proposé — à valider].
+**Lecture par l'outil** (`facturation/regles.py`) : textes lus sans les espaces autour, `Statut lot`, `Rythme`, `Colonne Jour` et `Regroupement` sans tenir compte de la casse ; `oui` / `non` ou un booléen Excel. Une valeur illisible donne une erreur qui nomme l'école, la colonne et la valeur, et toutes les erreurs de l'onglet sont rapportées ensemble : une règle n'est jamais devinée. Seule exception : la ligne illisible d'une école `Plus tard` ou `Hors facturation` est écartée avec un avertissement, sans retenir les autres ; l'audit garde alors cette école hors facturation, en lisant son `Statut lot` sur la ligne telle quelle.
 
 **Préparation** (`facturation preparer`) : une école à plusieurs lignes est facturée par contrat, et bloquée si l'une de ses lignes ne dit pas `Une facture par contrat = oui` ; une `Réf. contrat` de `Tarifs` sans ligne de règles est un blocage ; sans `Une facture par contrat`, une `Réf. contrat` différente du `N° de contrat` de la règle aussi. La date d'émission est le 1er du mois suivant pour toutes les écoles, y compris celles à cycle, qui reçoivent un avertissement (ADR027).
 
-### `Correspondances` — lu s'il existe (F-12, F-13) · `💡 [proposé — à valider]`
+### `Correspondances` — lu s'il existe (F-12, F-13)
 
 | Colonne | Contenu |
 |---|---|
@@ -181,7 +181,7 @@ L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en
 
 La colonne `École` porte le code, ou le libellé de l'onglet `Écoles`. En attendant F-16b, une règle se garde en ajoutant la ligne à la main, puis en relançant `facturation preparer`.
 
-### `Factures` — lu par l'outil, écrit par `facturation registre` (F-25) · `💡 [proposé — à valider]`
+### `Factures` — lu par l'outil, écrit par `facturation registre` (F-25)
 
 Le registre : une ligne par facture, et une ligne par numéro manquant. L'outil crée l'onglet s'il manque (`facturation registre initialiser`), en fin de classeur, avec ces 11 en-têtes en ligne 1 et les volets figés en A2. Les colonnes se lisent par leur nom (`facturation/registre.py`).
 
@@ -193,7 +193,7 @@ Le registre : une ligne par facture, et une ligne par numéro manquant. L'outil 
 | Période | Ex. `Déc 2026` ou `Décembre 2026` | Texte. La préparation y repère une période déjà facturée hors outil (même école, même période, même contrat), écrite en abrégé, en toutes lettres, ou saisie en date (Excel convertit « Déc 2026 » en 01/12/2026) |
 | Date d'émission | Le 1er du mois suivant (ADR027) | Date Excel, ou texte JJ/MM/AAAA ou AAAA-MM-JJ ; écrite en date, au format JJ/MM/AAAA |
 | Échéance | Calculée selon `Règles_facturation` (ADR030) | Comme la date d'émission. Le jour de l'échéance n'est pas échu : la facture l'est le lendemain |
-| Total HT | Montant de la facture | Un nombre, ou un texte « 1 234,56 » ; « 1 234,56 € », avec le signe, est refusé 💡 [proposé — à valider]. Écrit en nombre, arrondi au centime |
+| Total HT | Montant de la facture | Un nombre, ou un texte « 1 234,56 » ; « 1 234,56 € », avec le signe, est refusé. Écrit en nombre, arrondi au centime |
 | Date d'envoi | Saisie par Adrian (le mail envoyé fait foi) | Date ; `facturation registre envoyee N° --le DATE` |
 | Date de paiement | Saisie par Adrian (ADR031) | Date ; `facturation registre payee N° --le DATE` |
 | Statut | `en émission`, `émise`, `envoyée`, `payée`, `abandonnée` | Lu avec ou sans accents ; « échue », toléré, se lit comme un statut vide ; tout autre texte est refusé |
@@ -201,7 +201,7 @@ Le registre : une ligne par facture, et une ligne par numéro manquant. L'outil 
 
 Une cellule illisible (date qui n'en est pas une, montant, statut inconnu) arrête la lecture du registre avec un message qui nomme la ligne et la colonne, par exemple « onglet « Factures », ligne 7, colonne « Date de paiement » : « fin nov » n'est pas une date (JJ/MM/AAAA) ».
 
-**Statuts** 💡 [proposé — à valider] :
+**Statuts** :
 - **saisis** (écrits dans la colonne) : `en émission` (posé par l'émission, F-17, puis `émise` à la finalisation), `émise`, `envoyée`, `payée`, `abandonnée`. `abandonnée` ne s'écrit que sur une facture restée en émission, sans date d'envoi ni de paiement (`facturation emettre --abandonner N° --raison …` ; une facture émise se corrige par un avoir), ou sur la ligne d'un numéro manquant (`facturation registre manquant`) ; son numéro n'est jamais réutilisé ;
 - **affichés** (tableau de `facturation registre`), dans cet ordre : `abandonnée` ; date de paiement → `payée` ; `en émission` (jamais échue) ; échéance dépassée → `échue` ; date d'envoi → `envoyée` ; date d'émission ou statut `émise` → `émise` ; sinon `à compléter`. `échue` et `à compléter` sont calculés, jamais écrits.
 
@@ -211,7 +211,7 @@ Une cellule illisible (date qui n'en est pas une, montant, statut inconnu) arrê
 - `note` : la note (seule colonne qui change encore sur une facture abandonnée) ; une note déjà saisie ne se remplace qu'avec `--remplacer` ;
 - `manquant` : une ligne avec le N°, l'école déduite du N°, le statut `abandonnée` et la raison en note, sans date ni montant (ADR029). Seulement pour un numéro qui manque à la série (un trou, ou le numéro qui suit le plus grand), jamais pour un N° présent dans `Sessions`.
 
-**Anomalies** signalées par `facturation registre` : N° de `Sessions` absent du registre ; date d'envoi, de paiement ou échéance antérieure à l'émission ; paiement sans envoi ; `Total HT` différent de la somme des `Total HT` de `Sessions` pour ce N° (au centime) ; facture non abandonnée sans ligne dans `Sessions` ; statut incohérent avec les dates, dont une facture `en émission` ou `abandonnée` qui porte une date d'envoi ou de paiement 💡 [proposé — à valider].
+**Anomalies** signalées par `facturation registre` : N° de `Sessions` absent du registre ; date d'envoi, de paiement ou échéance antérieure à l'émission ; paiement sans envoi ; `Total HT` différent de la somme des `Total HT` de `Sessions` pour ce N° (au centime) ; facture non abandonnée sans ligne dans `Sessions` ; statut incohérent avec les dates, dont une facture `en émission` ou `abandonnée` qui porte une date d'envoi ou de paiement.
 
 ---
 

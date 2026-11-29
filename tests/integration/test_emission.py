@@ -40,7 +40,7 @@ numéro, et aucune facture émise n'est modifiée) :
 - jamais d'email : `ecrire_a_envoyer` écrit `_sorties/<mois>/a_envoyer.txt`, qui finit par « Rien n'a
   été envoyé : programmez l'envoi vous-même ».
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - les listes du rapport désignent une facture par son identifiant ou par son N° (seul, ou en tête d'un
   tuple) : les tests acceptent les deux ;
 - une facture refusée par un classeur ouvert, un contrôle de fidélité ou une formule est « bloquée » ou
@@ -1636,7 +1636,7 @@ def test_t_emi_15c_abandon_apres_une_finalisation_interrompue(tmp_path, monkeypa
 
 @pytest.mark.parametrize("doublon", ["sessions", "factures"])
 def test_t_emi_17b_sans_recontrole_seances_deja_facturees(tmp_path, monkeypatch, doublon):
-    """T-EMI-17b — 💡 [proposé — à valider] (le § 8.5 ne cite que `fraicheur_master` sans recontrôle de
+    """T-EMI-17b — Lecture retenue (le § 8.5 ne cite que `fraicheur_master` sans recontrôle de
     l'agenda) : après la validation de ABC, ses séances entrent dans `Sessions` sous R_ABC050 (facture
     faite à la main), ou une ligne `Factures` hors outil couvre décembre 2026 pour ABC. L'anti-doublon et
     la période déjà facturée ne dépendent que du MASTER et des lignes du brouillon : `emettre` sans

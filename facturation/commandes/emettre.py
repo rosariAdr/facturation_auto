@@ -21,7 +21,7 @@ reste des factures à valider ou à revalider, 0 sinon, 1 en cas d'erreur ou de 
 journaux compris. À la fin : rapport, `a_envoyer.txt` et « Rien n'a été envoyé ». Codes : ceux du
 rapport (`code_retour`), ou 1 sur une erreur globale.
 
-Lectures retenues (`💡 [proposé — à valider]`) : en mode interactif, l'agenda est lu une seule fois,
+Lectures retenues (validées par Adrian le 28/11/2026) : en mode interactif, l'agenda est lu une seule fois,
 à la première décision, pour toutes les validations ; une facture dont des créneaux sont à classer
 dans la période demande une seconde confirmation avant `oui` ; « non » à la question de lancement, ou
 la fin de la saisie, n'écrivent rien et rendent 3 s'il restait des factures à émettre (0 sinon) ;

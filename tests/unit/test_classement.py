@@ -13,7 +13,7 @@ long préfixe ; sinon file à classer (« non reconnue »). Code absent de Corre
 inconnu ». Deux lignes qui conviennent au même niveau : « ambiguë ». Un créneau à classer n'est
 jamais facturé par défaut (ADR028).
 
-Lectures retenues là où le contrat se tait (`💡 [proposé — à valider]`) :
+Lectures retenues là où le contrat se tait (validées par Adrian le 28/11/2026) :
 - un niveau qui a des candidats tranche : une ambiguïté (code, exact) ne retombe pas sur le
   niveau suivant, pas plus qu'un code inconnu ne retombe sur l'intitulé ;
 - clés et types de clé comparés sans tenir compte de la casse ni des espaces en début et en
@@ -27,8 +27,7 @@ Lectures retenues là où le contrat se tait (`💡 [proposé — à valider]`) 
   description (type `code`) ; type de clé, mode d'heures, école, clé tarif, clé introuvable et
   valeur absente en mode `coefficient` ou `forfait` contrôlés par `ValueError`.
 
-T-CLA-41 à T-CLA-52 viennent de la revue croisée de F-12. Leurs lectures `💡 [proposé — à
-valider]` sont dites dans chaque test.
+T-CLA-41 à T-CLA-52 viennent de la revue croisée de F-12. Leurs lectures sont dites dans chaque test.
 """
 
 from __future__ import annotations
@@ -291,7 +290,7 @@ def test_T_CLA_09_seules_les_lignes_de_type_code_portent_les_codes():
 def test_T_CLA_10_cle_de_code_sans_casse_ni_espaces():
     """T-CLA-10 — La clé d'une ligne `code` se compare sans tenir compte de la casse ni des
     espaces en début et en fin (saisie à la main dans le MASTER).
-    💡 [proposé — à valider] : le contrat ne le précise que pour l'intitulé exact."""
+    Le contrat ne le précise que pour l'intitulé exact."""
     classee = _classee(_seance(description="#ABC-M1-STATS"), [_ligne("  #abc-m1-stats ", "code", "ABC")])
     assert (classee.par, classee.ecole) == ("code", "ABC")
 
@@ -443,7 +442,7 @@ def test_T_CLA_21_prefixe_est_un_debut(intitule):
 def test_T_CLA_22_prefixe_sans_casse_ni_espaces_autour():
     """T-CLA-22 — Le préfixe se compare sans tenir compte de la casse ni des espaces en début et
     en fin (de la clé comme de l'intitulé).
-    💡 [proposé — à valider] : le contrat ne le précise que pour l'intitulé exact."""
+    Le contrat ne le précise que pour l'intitulé exact."""
     classee = _classee(_seance("  Cours fictif — TD 2"), [_ligne(" cours FICTIF ", "préfixe", "ABC")])
     assert (classee.par, classee.ecole) == ("préfixe", "ABC")
 
@@ -490,8 +489,7 @@ def test_T_CLA_24_non_reconnue(intitule):
 
 def test_T_CLA_25_type_de_cle_sans_casse_ni_espaces():
     """T-CLA-25 — Le type de clé se lit sans tenir compte de la casse ni des espaces autour ; `par`
-    rend toujours la forme du contrat (« code », « exact », « préfixe »).
-    💡 [proposé — à valider]."""
+    rend toujours la forme du contrat (« code », « exact », « préfixe »)."""
     lignes = [
         _ligne("#ABC-M1-STATS", "CODE", "ABC"),
         _ligne("Cours fictif d'économie", " Exact ", "DEF"),
@@ -504,7 +502,7 @@ def test_T_CLA_25_type_de_cle_sans_casse_ni_espaces():
 
 def test_T_CLA_26_type_de_cle_inconnu():
     """T-CLA-26 — Une ligne d'un type de clé inconnu lève `ValueError`, dont le message cite le
-    type fautif et la clé de la ligne. 💡 [proposé — à valider]."""
+    type fautif et la clé de la ligne."""
     lignes = [_ligne("Cours fictif", "exact", "ABC"), _ligne("Atelier fictif", "regex", "DEF")]
     with pytest.raises(ValueError) as exc:
         _module().classer([_seance("Séance quelconque")], lignes)
@@ -515,7 +513,7 @@ def test_T_CLA_26_type_de_cle_inconnu():
 @pytest.mark.parametrize("type_cle", [None, "", "   "], ids=["none", "vide", "espaces"])
 def test_T_CLA_27_type_de_cle_vide(type_cle):
     """T-CLA-27 — Une ligne sans type de clé lève `ValueError`, dont le message nomme le type
-    manquant et la clé de la ligne. 💡 [proposé — à valider]."""
+    manquant et la clé de la ligne."""
     lignes = [_ligne("Cours fictif", "exact", "ABC"), _ligne("Atelier fictif", type_cle, "DEF")]
     with pytest.raises(ValueError) as exc:
         _module().classer([_seance("Séance quelconque")], lignes)
@@ -530,7 +528,7 @@ def test_T_CLA_27_type_de_cle_vide(type_cle):
 )
 def test_T_CLA_28_cle_vide(type_cle, cle):
     """T-CLA-28 — Une ligne sans clé lève `ValueError`, dont le message nomme la clé manquante :
-    une clé vide de type `préfixe` reconnaîtrait toutes les séances. 💡 [proposé — à valider]."""
+    une clé vide de type `préfixe` reconnaîtrait toutes les séances."""
     lignes = [_ligne(cle, type_cle, "DEF")]
     with pytest.raises(ValueError) as exc:
         _module().classer([_seance("Cours fictif", description="#ABC-M1-STATS")], lignes)
@@ -540,8 +538,7 @@ def test_T_CLA_28_cle_vide(type_cle, cle):
 
 def test_T_CLA_29_valeurs_de_la_ligne_retenue():
     """T-CLA-29 — École, module, promotion et clé tarif sont rendus sans espaces autour ; une
-    cellule vide donne une chaîne vide ; `correspondance` reste la ligne telle que lue.
-    💡 [proposé — à valider]."""
+    cellule vide donne une chaîne vide ; `correspondance` reste la ligne telle que lue."""
     ligne = _ligne(
         "Cours fictif", "exact", " ABC ", module="Module fictif ", promotion=None,
         cle_tarif=" ABC|Module fictif|M1",
@@ -661,7 +658,7 @@ def test_T_CLA_34_ligne_de_type_code():
 
 def test_T_CLA_35_ligne_de_type_prefixe():
     """T-CLA-35 — De type `préfixe`, la clé est l'intitulé sans espaces autour.
-    💡 [proposé — à valider] : la signature ne prend pas de clé, l'intitulé est la seule source."""
+    La signature ne prend pas de clé, l'intitulé est la seule source."""
     ligne = _ligne_proposee(_seance(" Atelier fictif "), type_cle="préfixe", mode_heures="coefficient", valeur=0.875)
     assert (ligne["Clé"], ligne["Type de clé"]) == ("Atelier fictif", "préfixe")
     assert (ligne["Mode heures"], ligne["Valeur"]) == ("coefficient", 0.875)
@@ -703,7 +700,7 @@ def test_T_CLA_36_regle_gardee_reconnue_au_lancement_suivant(type_cle, octobre, 
 )
 def test_T_CLA_37_type_ou_mode_inconnu(options, cite):
     """T-CLA-37 — Un type de clé ou un mode d'heures hors du contrat lève `ValueError`, dont le
-    message cite la valeur fautive. 💡 [proposé — à valider]."""
+    message cite la valeur fautive."""
     with pytest.raises(ValueError) as exc:
         _ligne_proposee(_seance("Atelier fictif", description="#XYZ-L3-ATELIER"), **options)
     assert cite in _message(exc)
@@ -723,7 +720,7 @@ def test_T_CLA_37_type_ou_mode_inconnu(options, cite):
 def test_T_CLA_38_cle_introuvable_dans_la_seance(type_cle, intitule, description, cause):
     """T-CLA-38 — Pas de ligne sans clé : un type `code` sans code dans la description, ou un
     type `exact` ou `préfixe` sur un intitulé vide, lève `ValueError`, dont le message nomme ce
-    qui manque. 💡 [proposé — à valider] : `classer` refuserait cette ligne (T-CLA-28)."""
+    qui manque. `classer` refuserait cette ligne (T-CLA-28)."""
     with pytest.raises(ValueError) as exc:
         _ligne_proposee(_seance(intitule, description=description), type_cle=type_cle)
     assert cause in _message(exc)
@@ -732,8 +729,7 @@ def test_T_CLA_38_cle_introuvable_dans_la_seance(type_cle, intitule, description
 @pytest.mark.parametrize("mode", ["coefficient", "forfait"])
 def test_T_CLA_39_valeur_obligatoire_en_coefficient_ou_forfait(mode):
     """T-CLA-39 — En mode `coefficient` ou `forfait`, une valeur absente lève `ValueError`, dont le
-    message cite le mode (ne jamais inventer un volume horaire ; F-13 la refuserait).
-    💡 [proposé — à valider]."""
+    message cite le mode (ne jamais inventer un volume horaire ; F-13 la refuserait)."""
     with pytest.raises(ValueError) as exc:
         _ligne_proposee(_seance("Atelier fictif"), mode_heures=mode)
     assert mode in _message(exc)
@@ -747,7 +743,7 @@ def test_T_CLA_39_valeur_obligatoire_en_coefficient_ou_forfait(mode):
 )
 def test_T_CLA_40_ecole_et_cle_tarif_obligatoires(options, cause):
     """T-CLA-40 — Une règle sans école ou sans clé tarif lève `ValueError`, dont le message nomme
-    le champ manquant (ne jamais inventer un taux). 💡 [proposé — à valider]."""
+    le champ manquant (ne jamais inventer un taux)."""
     with pytest.raises(ValueError) as exc:
         _ligne_proposee(_seance("Atelier fictif"), **options)
     assert cause in _message(exc)
@@ -777,7 +773,7 @@ def test_T_CLA_41_regle_sans_code_sur_une_seance_qui_porte_un_code(intitule, des
     code, sans repli sur l'intitulé (T-CLA-05, T-CLA-06) : une règle `exact` ou `préfixe`
     gardée sur elle ne s'appliquerait jamais. Aujourd'hui, la règle est acceptée sans un mot et
     la séance reste classée par le code (mauvaise école facturée) ou « code inconnu ».
-    Deux issues admises, 💡 [proposé — à valider] : `ligne_correspondance` refuse la règle par
+    Deux issues admises : `ligne_correspondance` refuse la règle par
     une `ValueError` qui cite le code (choisir le type `code`, ou corriger la ligne du code), ou
     la règle classe bien la séance au lancement suivant."""
     seance_octobre = _seance(intitule, description=description, jour=date(2026, 10, 6))
@@ -808,7 +804,7 @@ def test_T_CLA_42_code_prolonge_jamais_ignore(description, ecole_du_code_tronque
     prolongé par d'autres caractères n'est jamais ignoré : la séance n'est classée ni par un code
     écrit plus loin (l'ancien code), ni par son intitulé. Aujourd'hui, le jeton entier est écarté
     sans bruit et la séance part vers DEF par l'ancien code, ou vers XYZ par l'intitulé.
-    Deux lectures admises, à trancher 💡 [proposé — à valider] : le code se lit jusqu'au premier
+    Deux lectures admises : le code se lit jusqu'au premier
     caractère hors majuscules, chiffres et tirets (docstring de T-CLA-04 : la séance est classée
     par ce code tronqué, s'il est connu) ; ou le jeton n'est pas un code valide et la séance est
     mise à classer (docstring du module : un code « se lit en entier, jamais tronqué »)."""
@@ -844,7 +840,7 @@ def test_T_CLA_43_ligne_sans_ecole_ou_sans_cle_tarif(ecole, cle_tarif, cause):
     `ligne_correspondance` le fait pour une règle gardée (T-CLA-40) : ne jamais inventer un
     taux. Aujourd'hui, la séance est classée avec une école ou une clé tarif vide, et l'erreur
     n'apparaît qu'en aval (F-13, F-16), loin de la ligne en cause.
-    💡 [proposé — à valider] : une ligne invalide lève `ValueError`, comme en T-CLA-26 à T-CLA-28."""
+    Une ligne invalide lève `ValueError`, comme en T-CLA-26 à T-CLA-28."""
     lignes = [_ligne("Cours fictif", "exact", ecole, cle_tarif=cle_tarif)]
     with pytest.raises(ValueError) as exc:
         _module().classer([_seance("Cours fictif")], lignes)
@@ -878,7 +874,7 @@ def test_T_CLA_44_regle_gardee_au_meme_niveau_qu_une_ligne_existante(
     une ligne qu'Adrian corrige vers XYZ, reçoit une règle gardée de même type et de même clé :
     au lancement suivant, la règle gardée la classe. Aujourd'hui, la ligne ajoutée rend la
     séance « ambiguë » à chaque lancement (rien n'est facturé à tort, mais la règle ne sert pas).
-    💡 [proposé — à valider] : trou du contrat, à trancher par Adrian. `ligne_correspondance`
+    Trou du contrat. `ligne_correspondance`
     rend « la ligne à ajouter » sans voir les lignes existantes, et deux lignes au même niveau
     font une ambiguïté. Le test ajoute la ligne, seule opération du contrat actuel ; à adapter si
     la décision est de remplacer la ligne existante ou de demander de la modifier."""
@@ -907,7 +903,7 @@ def test_T_CLA_45_cle_de_type_code_sans_forme_de_code(cle):
     lève `ValueError`, dont le message cite la clé et la forme attendue (ou le dièse).
     Aujourd'hui, elle est acceptée sans un mot et la séance qui porte le code part en « code
     inconnu », alors qu'Adrian voit la ligne dans le MASTER.
-    💡 [proposé — à valider] : une clé de code en minuscules reste admise (T-CLA-10), la forme
+    Une clé de code en minuscules reste admise (T-CLA-10), la forme
     se contrôle donc sans tenir compte de la casse."""
     with pytest.raises(ValueError) as exc:
         _module().classer([_seance(description="#ABC-M1-STATS")], [_ligne(cle, "code", "ABC")])
@@ -930,7 +926,7 @@ def test_T_CLA_46_prefixe_suivi_d_une_frontiere_de_mot(cle, intitule):
     fin du texte ou d'un caractère qui n'est ni une lettre ni un chiffre : « Statistiques M1 » ne
     classe pas « Statistiques M12 » au tarif M1, « Stat » ne classe pas une réunion. Aujourd'hui,
     le préfixe se compare caractère par caractère et ces séances sont classées.
-    💡 [proposé — à valider] : le contrat dit « préfixe » sans préciser la frontière de mot."""
+    Le contrat dit « préfixe » sans préciser la frontière de mot."""
     lignes = [_ligne(cle, "préfixe", "ABC")]
     assert _raison(_seance(intitule), lignes) == "non reconnue"
     assert _classee(_seance(f"{cle} — TD 1"), lignes).par == "préfixe"
@@ -950,7 +946,7 @@ def test_T_CLA_47_ligne_sans_cle_reperable(ligne, repere):
     ligne de commentaire, par exemple) lève `ValueError`, dont le message donne de quoi la
     retrouver : ses notes ou sa clé tarif. Aujourd'hui, le message ne cite rien et la ligne
     fautive bloque tout le classement sans qu'on puisse la retrouver.
-    💡 [proposé — à valider] : `master.py` ne transmet pas de numéro de ligne."""
+    `master.py` ne transmet pas de numéro de ligne."""
     lignes = [_ligne("Cours fictif", "exact", "ABC"), ligne]
     with pytest.raises(ValueError) as exc:
         _module().classer([_seance("Cours fictif")], lignes)
@@ -962,7 +958,7 @@ def test_T_CLA_47_ligne_sans_cle_reperable(ligne, repere):
 def test_T_CLA_48_date_gardee_le_controlee(garde_le):
     """T-CLA-48 — Constat de revue. `garde_le` doit être une date : la colonne « Gardée le » du
     MASTER ne reçoit ni texte ni cellule vide. Aujourd'hui, n'importe quelle valeur est
-    recopiée telle quelle. 💡 [proposé — à valider] : `TypeError` ou `ValueError`, dont le
+    recopiée telle quelle. `TypeError` ou `ValueError`, dont le
     message nomme le champ."""
     with pytest.raises((TypeError, ValueError)) as exc:
         _ligne_proposee(_seance("Atelier fictif"), garde_le=garde_le)

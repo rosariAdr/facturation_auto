@@ -482,7 +482,7 @@ def _tarifs_renommes(ancien: str, nouveau: str | None) -> list[dict]:
     ids=["nulle-mode-vide", "nulle-agenda", "nulle-coefficient", "negative-agenda", "negative-coefficient"],
 )
 def test_t_hrs_25_duree_nulle_ou_negative_refusee(debut, fin, mode, valeur):
-    """T-HRS-25 — 💡 [proposé — à valider] une durée d'agenda nulle (événement sans fin ni durée,
+    """T-HRS-25 — Une durée d'agenda nulle (événement sans fin ni durée,
     que F-10 lit comme durant zéro) ou négative n'est pas facturée en silence en `agenda` ni en
     `coefficient` : ValueError qui nomme la séance et la durée (« ne jamais inventer un volume
     horaire »). Le `forfait`, qui ne lit pas la durée, n'est pas visé ici."""
@@ -740,7 +740,7 @@ def test_t_hrs_40_cle_mal_formee_jamais_un_taux_voisin(cle):
 # - § 15 : la colonne `École` de `Tarifs` porte parfois le libellé de l'école (onglet `Écoles`) ;
 #   un libellé inconnu donne une erreur qui nomme l'onglet, la ligne et la valeur.
 #
-# Lectures retenues (`💡 [proposé — à valider]`) :
+# Lectures retenues (validées par Adrian le 28/11/2026) :
 # - « espaces tolérés » vaut aussi autour de « € » et de « / » (« 60 € / h ») ;
 # - un taux en texte nul (« 0 €/h ») reste refusé comme un taux nul ;
 # - la correspondance libellé → code de `Tarifs` passe par un argument nommé facultatif
@@ -904,8 +904,8 @@ def test_t_hrs_49_libelle_inconnu_refuse():
 #   « introuvable » alors qu'une ligne la porte mot pour mot, et elle se trouve sans `ecoles=`. Le
 #   § 15 (« la correspondance d'une école accepte le code ou le libellé ») vaut pour les deux côtés ;
 # - T-HRS-51 : `arrondi_centime` arrondissait un `float` sur sa valeur binaire (2.675 → 2,67 au lieu
-#   de 2,68), sans erreur. Le § 1.2 veut des montants en `Decimal`. Lecture retenue (`💡 [proposé —
-#   à valider]`) : un `float` lève `TypeError`, comme `montant` refuse un type inattendu ; un entier
+#   de 2,68), sans erreur. Le § 1.2 veut des montants en `Decimal`. Lecture retenue (validée par Adrian le
+#   28/11/2026) : un `float` lève `TypeError`, comme `montant` refuse un type inattendu ; un entier
 #   (la somme d'une liste vide vaut 0) reste accepté.
 
 
@@ -924,7 +924,7 @@ def test_t_hrs_50_cle_qui_nomme_l_ecole_par_son_libelle():
 
 @pytest.mark.parametrize("valeur", [2.675, 59.325, 0.1, 157.5])
 def test_t_hrs_51_arrondi_centime_refuse_un_float(valeur):
-    """T-HRS-51 — `arrondi_centime` lève `TypeError` pour un `float` (💡) : un montant arrondi sur la
+    """T-HRS-51 — `arrondi_centime` lève `TypeError` pour un `float` : un montant arrondi sur la
     valeur binaire d'un float peut être faux d'un centime sans alerte ; le même nombre en `Decimal`
     (écrit comme il s'affiche) est arrondi, et un entier reste accepté."""
     hrs = _hrs()

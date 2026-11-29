@@ -36,7 +36,7 @@ Contrat (contrats des vagues 3 à 5, § 7, avec les § 15 et 16 qui priment ; §
   `registre manquant N° --raison "…"` : chacune affiche l'avant et l'après, puis demande « oui »
   (ou `--oui`).
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - T-RGF-03 « une seule cellule modifiée » : la saisie d'un paiement change la date de paiement et,
   par la règle de `modifier_ligne`, le statut qui passe à « payée » ; aucune autre cellule d'aucun
   onglet ne change (la formule du pied de `Devis`, § 15, est gardée). Une note seule change
@@ -1076,8 +1076,8 @@ def test_t_rgf_39b_relecture_impossible_ne_dit_pas_que_rien_n_est_ecrit(tmp_path
 
 def test_t_rgf_39c_journal_en_echec_apres_l_ecriture(tmp_path, monkeypatch, commande):
     """T-RGF-39c — le journal des écritures ne s'écrit pas (disque plein, `_sorties` en lecture seule)
-    alors que le MASTER vient d'être écrit : la commande échoue (code non nul, à trancher
-    `💡 [proposé — à valider]`) avec un message qui dit que le MASTER est écrit, que le journal ne l'est
+    alors que le MASTER vient d'être écrit : la commande échoue (code non nul) avec un
+    message qui dit que le MASTER est écrit, que le journal ne l'est
     pas, et qui cite la sauvegarde (aujourd'hui : code 1 et « [Errno 28] » seul). Si le correctif
     choisit de ne rien écrire du tout, le message n'a pas à le dire."""
     from facturation import journal

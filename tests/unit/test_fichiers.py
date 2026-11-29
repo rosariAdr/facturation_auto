@@ -17,7 +17,7 @@ Contrat (contrats des vagues 3 à 5, § 1.3, 1.4, 1.6 et 3.1) :
   `ensure_ascii=False`), après `en_json` ; aucun `float` n'y entre ;
 - `masquer_secrets` remplace toute sous-chaîne `\\w+://\\S+` par `<adresse masquée>`.
 
-Lectures retenues là où le contrat se tait (`💡 [proposé — à valider]`) : l'avertissement
+Lectures retenues là où le contrat se tait (validées par Adrian le 28/11/2026) : l'avertissement
 d'une ligne tronquée est un `UserWarning` (catégorie par défaut de `warnings.warn`) ; le JSON
 canonique est encodé en UTF-8 avant le hachage ; un `set` (non figé) est refusé par `en_json`
 comme tout type non listé.
@@ -403,17 +403,17 @@ def test_t_fic_19_lire_json_abime_nomme_le_fichier(tmp_path):
 # été vérifié en cassant la garde (AGENTS.md §5).
 # - T-FIC-35 : `ajouter_jsonl` collait l'enregistrement à une dernière ligne sans « \n » ; après
 #   une écriture interrompue (§ 3.1), le journal devenait illisible (`FichierAbime`) et l'événement
-#   neuf perdu. Lecture retenue (`💡 [proposé — à valider]`) : une fin illisible sans « \n » est
+#   neuf perdu. Lecture retenue (validée par Adrian le 28/11/2026) : une fin illisible sans « \n » est
 #   coupée avant l'ajout, avec un avertissement (un seul, entre l'ajout et la lecture qui suit) ;
 #   une fin lisible sans « \n » est terminée par « \n », sans rien perdre ;
 # - T-FIC-37 : un enregistrement de classeur abîmé ou interrompu ne remplace jamais l'original et ne
 #   laisse aucun temporaire (relecture avant `os.replace`) ;
 # - T-FIC-39 : `lire_jsonl` refusait un journal enregistré « UTF-8 avec BOM » (Bloc-notes), alors que
 #   `lire_json` l'accepte ;
-# - T-FIC-40 (`💡`) : une sauvegarde n'apparaît sous son nom définitif qu'une fois sa copie complète
+# - T-FIC-40 : une sauvegarde n'apparaît sous son nom définitif qu'une fois sa copie complète
 #   et mise sur disque (temporaire, `fsync`, puis renommage) : un arrêt brutal ne laisse jamais une
 #   copie tronquée qui a l'air valide ;
-# - T-FIC-41 (`💡`) : `enregistrer_classeur_atomique` met le temporaire sur disque (`fsync`) avant
+# - T-FIC-41 : `enregistrer_classeur_atomique` met le temporaire sur disque (`fsync`) avant
 #   `os.replace`, comme `ecrire_*_atomique` : une coupure de courant ne laisse pas un MASTER vide.
 
 
@@ -488,7 +488,7 @@ def test_t_fic_39_journal_avec_bom(tmp_path):
 
 def test_t_fic_40_sauvegarde_jamais_visible_incomplete(tmp_path, monkeypatch):
     """T-FIC-40 — tant que la copie n'est pas mise sur disque (`fsync`), aucun fichier ne porte le nom
-    d'une sauvegarde (💡 temporaire puis renommage) ; à la fin, la sauvegarde est complète."""
+    d'une sauvegarde (temporaire puis renommage) ; à la fin, la sauvegarde est complète."""
     fic = _fic()
     classeur = tmp_path / "ROSARI_MASTER.xlsx"
     contenu = b"contenu fictif du MASTER " * 4096
@@ -515,7 +515,7 @@ def test_t_fic_40_sauvegarde_jamais_visible_incomplete(tmp_path, monkeypatch):
 
 def test_t_fic_41_classeur_mis_sur_disque_avant_substitution(tmp_path, monkeypatch):
     """T-FIC-41 — `enregistrer_classeur_atomique` met le temporaire sur disque (`fsync` sur ce même
-    fichier) avant `os.replace` (💡, comme `ecrire_*_atomique`)."""
+    fichier) avant `os.replace` (comme `ecrire_*_atomique`)."""
     fic = _fic()
     cible = tmp_path / "ROSARI_ABC.xlsx"
     wb = Workbook()

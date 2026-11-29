@@ -27,7 +27,7 @@ Les étapes `numero` à `cours` se font sous `master.ecriture_master` (bloc A), 
 180 s possibles de LibreOffice. `MasterVerrouille` à l'entrée d'un bloc, ou une `OSError` (disque
 plein), arrêtent toute l'exécution ; `ClasseurVerrouille` ne bloque que sa facture.
 
-Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
+Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se tait :
 - les listes `emises`, `deja_emises` et `non_conformes` du rapport portent les N° ; `sautees`,
   `bloquees` et `en_echec` portent l'identifiant en tête (une facture sautée n'a pas de N°), et le
   motif cite le N° quand il existe ; un `PdfImpossible`, ou toute erreur imprévue, est « en échec » ;

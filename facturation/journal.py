@@ -18,7 +18,7 @@ Toute évolution du schéma passe par un ticket `chore`.
 Ce module lit aussi les pièces d'émission (`<N°>.json`, `<N°>.final.json`, écrites par F-17)
 et calcule l'état de validation d'une facture.
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - un champ obligatoire présent mais nul (`erreur=None` d'une préparation réussie) est accepté ;
   seul un champ absent est refusé ; rien n'est écrit quand l'événement est refusé ;
 - le champ `decision` d'une validation vaut `oui` (validée), `non` (refusée) ou `corriger`

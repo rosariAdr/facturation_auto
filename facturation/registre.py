@@ -21,7 +21,7 @@ période, date d'émission, échéance, total HT, date d'envoi, date de paiement
   `apercu_initialisation` montrent, sans rien écrire, ce que ferait l'écriture (la commande
   affiche l'avant et l'après avant de demander « oui »).
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - `retard_jours` rend None pour une facture qui n'est pas échue (payée, abandonnée, en émission,
   sans échéance, ou le jour même de l'échéance) ;
 - les dates lues sont des `date` ; les montants des `Decimal` du nombre tel qu'il s'écrit ; une
@@ -118,7 +118,7 @@ if TYPE_CHECKING:
 
 ONGLET = "Factures"
 COLONNES = ONGLETS_PREVUS["Factures"]
-STATUTS_SAISIS = ("en émission", "émise", "envoyée", "payée", "abandonnée")   # 💡 « en émission », « abandonnée » (Q-B6)
+STATUTS_SAISIS = ("en émission", "émise", "envoyée", "payée", "abandonnée")   # « en émission », « abandonnée » (Q-B6)
 STATUTS_AFFICHES = STATUTS_SAISIS + ("échue", "à compléter")                  # calculés, jamais écrits
 
 EN_EMISSION, EMISE, ENVOYEE, PAYEE, ABANDONNEE = STATUTS_SAISIS

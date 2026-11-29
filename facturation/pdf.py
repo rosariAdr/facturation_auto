@@ -16,7 +16,7 @@ classeur d'origine :
    `os.replace` (le dossier temporaire du système peut être sur un autre volume). Le dossier
    temporaire est nettoyé dans tous les cas.
 
-Lectures retenues (`💡 [proposé — à valider]`) : la copie s'appelle `facture.xlsx` dans un
+Lectures retenues (validées par Adrian le 28/11/2026) : la copie s'appelle `facture.xlsx` dans un
 sous-dossier `conversion/` du dossier temporaire, qui reçoit aussi le PDF (`--outdir`) ; le profil
 est le sous-dossier `profil/` ; un code de sortie non nul de LibreOffice, ou l'absence de PDF,
 lèvent `PdfImpossible` ; une sortie refusée laisse intacte une destination déjà présente ; le

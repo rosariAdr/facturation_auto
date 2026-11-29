@@ -26,13 +26,13 @@ Lecture (F-16a) : `decisions_actives(profil, mois)`.
   (refus d'un MASTER ouvert, verrou, sauvegarde), puis l'événement `correspondance` au journal des
   écritures ; c'est la seule écriture de F-16b dans le MASTER. Elle rend la sauvegarde.
 
-Lectures retenues (`💡 [proposé — à valider]`) : une décision `annuler` n'est pas rendue parmi les
+Lectures retenues (validées par Adrian le 28/11/2026) : une décision `annuler` n'est pas rendue parmi les
 décisions actives (elle a produit son effet) ; une décision rendue deux fois sous le même `id`
 compte une fois, avec son dernier contenu ; une nature inconnue est rendue telle quelle (la
 préparation l'ignore) ; un événement d'une autre entité que le profil est refusé (`ValueError`,
 § 1.1) ; `Decision` porte aussi le `commentaire` de l'événement (champ facultatif, en dernier).
 
-Lectures retenues pour l'écriture (`💡 [proposé — à valider]`, F-16b) :
+Lectures retenues pour l'écriture (F-16b, validées par Adrian le 28/11/2026) :
 - la cible se contrôle selon la nature : une séance de la préparation (facturée, déjà facturée, à
   classer, hors lot, d'une période émise ou exclue) pour `classer` et `exclure` ; un identifiant de
   brouillon pour `bon_commande` ; l'un ou l'autre pour `inclure` ; l'id d'une décision active du
@@ -54,7 +54,7 @@ Lectures retenues pour l'écriture (`💡 [proposé — à valider]`, F-16b) :
   écrite (`ligne`, colonne → valeur), son rang Excel (`rang`, champ en plus du schéma) et la
   sauvegarde, relative au dossier de l'entité.
 
-Constats de revue de F-16b (`💡 [proposé — à valider]`) : une décision sans effet, ou qui perdrait
+Constats de revue de F-16b (validés par Adrian le 28/11/2026) : une décision sans effet, ou qui perdrait
 une séance ou la facturerait deux fois, est refusée (`ValueError`, rien d'écrit) :
 - `classer` vers une école dont la période du mois (lignes du lot, comme `preparer` ; le mois civil
   pour une école hors lot ou sans règle) ne contient pas la séance : le message cite la période et

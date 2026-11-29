@@ -22,7 +22,7 @@ Rien n'est corrigé : le rapport dit quoi vérifier, et où.
   concernés, puis écrit le rapport sous `_sorties/audits/`. Aucun verrou, aucune écriture dans
   le MASTER.
 
-Lectures retenues (`💡 [proposé — à valider]`, là où le contrat se tait) :
+Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se tait :
 - `heures_agenda` porte les heures facturables recalculées depuis l'agenda (7 h pour une journée
   de 8 h au coefficient 7/8), `heures_facturees` la `Durée_h` de `Sessions` ; pour un écart de
   volume, les deux sommes ;
@@ -116,7 +116,7 @@ from facturation.sessions import LigneSessions, code_ecole, lire_sessions
 if TYPE_CHECKING:
     from facturation.config import Profil
 
-# Natures d'écart : les sept du contrat, puis 💡 « même jour, autres heures ».
+# Natures d'écart : les sept du contrat, puis « même jour, autres heures ».
 TENUE_NON_FACTUREE = "tenue non facturée"
 FACTUREE_ABSENTE = "facturée absente de l'agenda"
 ECART_HEURES = "écart d'heures"
@@ -205,7 +205,7 @@ class Ecart:
 class RapportAudit:
     """Rapport d'un audit agenda ↔ facturé.
 
-    `notes` (💡, hors contrat, en dernier) : ce que l'audit a ignoré en le notant (préparation
+    `notes` (hors contrat, en dernier) : ce que l'audit a ignoré en le notant (préparation
     illisible, école demandée mais hors facturation…).
     """
 
@@ -227,7 +227,7 @@ class RapportAudit:
         """Vrai si aucun écart ne porte sur cette école (code, sans tenir compte de la casse).
 
         Raises:
-            ValueError: 💡 valeur qui n'est pas un code d'école (un libellé de l'onglet `Écoles`,
+            ValueError: valeur qui n'est pas un code d'école (un libellé de l'onglet `Écoles`,
                 par exemple), ou école que ce rapport n'a pas auditée : la réponse « sans écart »
                 serait fausse.
         """
@@ -250,7 +250,7 @@ class RapportAudit:
     def code_retour(self) -> int:
         """0 sans écart, 3 avec écarts (une action d'Adrian est requise, § 1.6).
 
-        💡 [proposé — à valider] : une ligne de `Sessions` illisible ou sans date de séance ne peut pas
+        Une ligne de `Sessions` illisible ou sans date de séance ne peut pas
         être rapprochée de l'agenda ; elle demande aussi une action et donne donc 3 (T-AUD-61).
         """
         return 3 if (self.ecarts or self.lignes_illisibles or self.lignes_non_datees) else 0

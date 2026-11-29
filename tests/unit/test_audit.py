@@ -32,7 +32,7 @@ Contrat (contrats des vagues 3 à 5, § 6, avec les § 15 et 16 qui priment) :
 - `ecrire_rapport` : `audit_<du>_<au>_<AAAAMMJJ-HHMMSS>.txt` et `.csv` (UTF-8 avec BOM, `;`),
   écrits de façon atomique, avec des noms uniques.
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - `heures_agenda` d'un écart d'heures porte les heures facturables recalculées depuis l'agenda
   (7.0 pour une journée de 8 h au coefficient 7/8), `heures_facturees` la `Durée_h` de `Sessions` ;
   pour un écart de volume, les deux sommes ;
@@ -727,7 +727,7 @@ def test_t_aud_12_lignes_d_un_numero_abandonne_ignorees():
     ids=["meme-debut", "autre-debut", "memes-heures-facturees"],
 )
 def test_t_aud_13_meme_jour_autres_heures_a_verifier(seance, ligne):
-    """T-AUD-13 — 💡 [proposé — à valider], constat écarté de la revue de P-0b : une séance tenue et une
+    """T-AUD-13 — Constat écarté de la revue de P-0b : une séance tenue et une
     ligne `Sessions` de la même école, le même jour, à d'autres heures (09:00–12:00 contre 09:00–12:30)
     sortent en écart « à vérifier : même jour, autres heures » qui nomme la ligne de `Sessions` ; jamais
     une « tenue non facturée » qui ne le dit pas. Cela vaut que la paire soit rapprochée (même début,
@@ -874,7 +874,7 @@ def test_t_aud_27_code_retour_et_sans_ecart_par_ecole():
 
 
 def test_t_aud_31_ecole_sans_regle_auditee():
-    """T-AUD-31 — 💡 [proposé — à valider] Une école classée mais absente de `Règles_facturation` n'est pas
+    """T-AUD-31 — Une école classée mais absente de `Règles_facturation` n'est pas
     `Hors facturation` : elle est auditée."""
     seance = _seance(date(2026, 9, 15), "09:00", "12:30", I_ZZZ)
     rapport = _auditer([seance], _master([]))
@@ -1273,7 +1273,7 @@ def test_t_aud_59_volume_non_compare_quand_une_seance_est_incalculable():
 
 @pytest.mark.parametrize("ligne", ["illisible", "sans-date"])
 def test_t_aud_61_lignes_sessions_inexploitables_code_3(tmp_path, ligne):
-    """T-AUD-61 — 💡 [proposé — à valider] (décision de l'orchestrateur sur le constat 5 de la revue de F-19) :
+    """T-AUD-61 — Lecture retenue (décision de l'orchestrateur sur le constat 5 de la revue de F-19) :
     une ligne de `Sessions` illisible ou sans date de séance ne peut pas être rapprochée de l'agenda ; l'audit
     n'est donc pas « sans écart » et `code_retour` vaut 3 (une action d'Adrian est requise, § 1.6), même sans
     autre écart. Garde : sans cette ligne, le même audit rend 0."""

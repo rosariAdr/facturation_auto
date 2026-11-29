@@ -7,9 +7,9 @@ Lecture seule du MASTER et de l'agenda ; le rapport (.txt et .csv) est écrit so
 `<racine>/<ENTITE>/_sorties/audits/`.
 
 Codes de sortie (contrats des vagues 3 à 5, § 1.6) : 0 sans écart, 3 avec écarts ou avec des lignes de
-`Sessions` illisibles ou sans date de séance (💡, T-AUD-61), 1 en cas d'erreur (profil, MASTER, agenda, racine, écriture), 2 pour une erreur d'usage.
+`Sessions` illisibles ou sans date de séance (T-AUD-61), 1 en cas d'erreur (profil, MASTER, agenda, racine, écriture), 2 pour une erreur d'usage.
 
-Lectures retenues (`💡 [proposé — à valider]`) : période par défaut du 1er du mois M−3 à hier
+Lectures retenues (validées par Adrian le 28/11/2026) : période par défaut du 1er du mois M−3 à hier
 (Q-I2), « aujourd'hui » étant la date du poste ; `--mois` ne se combine pas avec `--du` / `--au`,
 qui vont ensemble ; une période inversée est une erreur d'usage (code 2) ; les avertissements
 levés pendant l'audit (règle écartée…) s'affichent en « [ATTENTION] ».
@@ -59,7 +59,7 @@ def ajouter(sous) -> None:
 
 
 def _periode_par_defaut(aujourd_hui: date) -> tuple[date, date]:
-    """Du 1er du mois M−3 à hier 💡 (Q-I2)."""
+    """Du 1er du mois M−3 à hier (Q-I2)."""
     annee, mois = aujourd_hui.year, aujourd_hui.month - 3
     if mois < 1:
         annee, mois = annee - 1, mois + 12

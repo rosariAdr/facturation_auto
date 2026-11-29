@@ -16,7 +16,7 @@ ce qui a été relu. `valider` fait tout sous le verrou d'entité (`master.verro
    écrit dans le MASTER. Si l'empreinte change ensuite, la validation est périmée : le brouillon
    passe « à revalider » (`journal.etat_validation`).
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - le refus d'un brouillon bloqué, en émission ou émis vaut pour toute décision (le premier point
   des refus du § 8.2 ne porte pas « pour oui ») ;
 - `valider` reçoit en plus `contenu_ics` (argument nommé, facultatif) : la commande interactive lit

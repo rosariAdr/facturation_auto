@@ -14,7 +14,7 @@ Deux calculs, à partir d'une séance de l'agenda (`agenda.Seance`) et des ligne
 
 Montants (P-0b, contrats des vagues 3 à 5, § 1.2) : `montant(h, t)` donne la valeur exacte
 `Decimal(repr(h)) * Decimal(repr(t))` ; un total est la somme exacte, arrondie une seule fois au
-centime par `arrondi_centime` (la moitié vers le haut). `💡 [proposé — à valider]`
+centime par `arrondi_centime` (la moitié vers le haut).
 `arrondi_centime` refuse un `float` (`TypeError`) : arrondi sur sa valeur binaire, il peut être
 faux d'un centime sans alerte (2,675 → 2,67).
 
@@ -30,7 +30,7 @@ nulle ou négative, une colonne de `Tarifs` absente, une clé tarif introuvable 
 vide ou illisible lèvent une `ValueError` qui nomme la cause et dit quoi corriger dans le
 MASTER ou l'agenda (« ne jamais inventer un taux ni un volume horaire », AGENTS.md §7).
 
-💡 [proposé — à valider] Une durée d'agenda nulle (événement sans fin ni durée, que F-10 lit
+Une durée d'agenda nulle (événement sans fin ni durée, que F-10 lit
 comme durant zéro) ou négative est refusée en `agenda` et en `coefficient` ; le `forfait`, qui
 ne lit pas la durée, n'est pas concerné.
 
@@ -252,7 +252,7 @@ def heures_facturables(seance: Seance, correspondance: Mapping[str, Any]) -> flo
     Raises:
         TypeError: aucune correspondance (`None`) : la séance n'est pas classée.
         ValueError: mode inconnu ; durée de la séance nulle, négative ou illisible en
-            `agenda` ou `coefficient` (💡 [proposé — à valider]) ; `Valeur` vide, non
+            `agenda` ou `coefficient` ; `Valeur` vide, non
             numérique ou négative en `coefficient` ou `forfait`. Le message nomme la
             séance (intitulé et date) et le mode.
     """
@@ -570,7 +570,7 @@ def arrondi_centime(valeur: Decimal) -> Decimal:
     Un entier est accepté (la somme d'une liste vide vaut 0).
 
     Raises:
-        TypeError: `float` (💡 [proposé — à valider] : arrondi sur sa valeur binaire, 2,675
+        TypeError: `float` (arrondi sur sa valeur binaire, 2,675
             donnerait 2,67 sans alerte ; passez par `montant`, ou par `Decimal(repr(x))`),
             booléen, ou tout autre type.
     """

@@ -15,7 +15,7 @@ Primitives partagées par la préparation, l'émission, le registre et les signa
   séparateurs `(",", ":")`, `ensure_ascii=False`, encodé en UTF-8) ; aucun `float` n'y entre ;
 - **secrets** (`masquer_secrets`) : toute adresse `schéma://…` devient « <adresse masquée> ».
 
-Lectures retenues (`💡 [proposé — à valider]`) : `en_json` refuse un `set` (non figé, donc sans
+Lectures retenues (validées par Adrian le 28/11/2026) : `en_json` refuse un `set` (non figé, donc sans
 ordre stable) et un nombre non fini (`float` ou `Decimal`) ; un `datetime` sans fuseau s'écrit
 en ISO sans décalage ; les clés d'un dictionnaire doivent être des textes. Revue de P-0b :
 `ajouter_jsonl` coupe une dernière ligne illisible sans « \\n » (un seul avertissement) et

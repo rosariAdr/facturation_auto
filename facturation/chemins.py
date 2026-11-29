@@ -16,7 +16,7 @@ Les fonctions de chemin ne créent aucun dossier. Les noms d'onglet créés par 
 les abréviations Janv, Févr, Mars, Avr, Mai, Juin, Juil, Août, Sept, Oct, Nov, Déc (constat du
 MASTER réel, contrats des vagues 3 à 5, § 15).
 
-Lectures retenues (`💡 [proposé — à valider]`) : `.git` peut être un dossier (clone) ou un
+Lectures retenues (validées par Adrian le 28/11/2026) : `.git` peut être un dossier (clone) ou un
 fichier (copie de travail `git worktree`) ; un n° de facture ou un code école qui contient un
 séparateur de chemin est refusé ; un mois écrit avec des chiffres non ASCII (« ２０２６-12 ») est
 refusé ; la racine est comparée après résolution (« .. », liens et jonctions suivis).

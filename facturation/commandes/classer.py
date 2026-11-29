@@ -21,7 +21,7 @@ préparation courante, affiche la décision, puis l'enregistre avec la clé comp
 Codes (§ 1.6 et 5) : 0, ou 1 en cas d'erreur ; 2 pour une erreur d'usage d'argparse (deux actions,
 ou aucune, pour `corriger`). La première ligne est toujours « Mois : … — entité … ».
 
-Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
+Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se tait :
 - chaque proposition s'affiche sur une ligne qui commence par le mot à taper : `c1`, `c2`… pour les
   lignes de `Correspondances` (au plus 5, les plus proches de l'intitulé ou du code du créneau,
   proximité d'au moins 0,6 sans tenir compte de la casse ni des accents, ou l'un qui commence par
@@ -42,7 +42,7 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
   `--raison` ne s'emploie qu'avec `--exclure` ; un id d'`--annuler` se lit sans tenir compte de la
   casse ; la commande rappelle comment annuler la décision enregistrée.
 
-Constats de revue de F-16b (`💡 [proposé — à valider]`) : une règle « existe déjà » se juge comme
+Constats de revue de F-16b (validés par Adrian le 28/11/2026) : une règle « existe déjà » se juge comme
 `garder_regle` (`decisions.forme_regle` : accents et espaces internes comptent) ; un créneau déjà
 décidé (`classer` ou `exclure` active) depuis la préparation n'est plus proposé : une ligne cite la
 décision et comment l'annuler ; l'intitulé s'affiche masqué (`masquer_secrets`, § 1.6) ; une règle

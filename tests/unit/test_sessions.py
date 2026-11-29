@@ -15,7 +15,7 @@ Contrat (contrats des vagues 3 à 5, § 3.3), et décisions du § 15 qui priment
 - `chercher` rend les lignes exactes (même école, même date, même début et même fin à la minute),
   puis les lignes du même jour sans heure, hors lignes d'un N° abandonné.
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - le § 15 (« un libellé inconnu donne une erreur qui nomme l'onglet, la ligne et la valeur »)
   prime sur le « sinon → la valeur nettoyée, en majuscules » du § 3.3 pour un texte qui n'a pas
   la forme d'un code école (majuscules et chiffres, ADR029) : `code_ecole` lève alors une
@@ -360,14 +360,14 @@ def test_t_ses_16_chercher_exactes_puis_meme_jour_sans_heure():
 # - T-SES-17 : une ligne du même jour et de la même école qui n'a qu'une seule heure (Début « 9h »
 #   et Fin vide, ou l'inverse ; le § 15 constate des heures vides dans le MASTER réel) ne sortait
 #   dans aucune liste de `chercher`, ni exacte ni « sans heure » : la séance déjà facturée serait
-#   reprise dans un nouveau brouillon (double facturation). Lecture retenue (`💡 [proposé — à
-#   valider]`) : toute ligne du même jour, non exacte, dont une heure manque va dans la seconde
+#   reprise dans un nouveau brouillon (double facturation). Lecture retenue (validée par Adrian le
+#   28/11/2026) : toute ligne du même jour, non exacte, dont une heure manque va dans la seconde
 #   liste, avec les lignes sans heure, pour être montrée comme un doublon possible ; elle n'est
 #   jamais « exacte ». Elle remplace la lecture d'origine (« sans heure » = début et fin vides).
 # - T-SES-18 : `numeros_abandonnes` tenait compte de la casse du n° (« r_abc001 » saisi à la main
 #   dans `Factures` ne désignait pas « R_ABC001 » de `Sessions`) et ne reconnaissait pas
 #   « abandonnee » sans accent : les lignes du n° abandonné comptaient comme facturées, et la
-#   séance n'aurait jamais été refacturée. Lecture retenue (`💡 [proposé — à valider]`) : le n° se
+#   séance n'aurait jamais été refacturée. Lecture retenue (validée par Adrian le 28/11/2026) : le n° se
 #   compare sans tenir compte de la casse ni des espaces ; le statut est reconnu sans accent.
 
 
@@ -378,7 +378,7 @@ def test_t_ses_16_chercher_exactes_puis_meme_jour_sans_heure():
 )
 def test_t_ses_17a_ligne_a_une_seule_heure_dans_la_seconde_liste(debut, fin):
     """T-SES-17 — une ligne du même jour et de la même école dont une seule heure est connue n'est
-    jamais exacte, mais sort dans la seconde liste (doublon possible, 💡), qu'elle ait l'heure de la
+    jamais exacte, mais sort dans la seconde liste (doublon possible), qu'elle ait l'heure de la
     séance ou une autre : une séance déjà facturée ne disparaît pas de la recherche. Une autre
     école ou un autre jour ne sortent toujours pas."""
     ses = _ses()
@@ -417,7 +417,7 @@ def test_t_ses_17b_heure_vide_dans_le_master(tmp_path):
 )
 def test_t_ses_18_numero_abandonne_saisi_a_la_main(tmp_path, n_sessions, n_factures, statut):
     """T-SES-18 — un n° abandonné saisi à la main dans `Factures`, à la casse près, ou au statut écrit
-    sans accent (💡), marque abandonnée la ligne de `Sessions` qui porte ce n° : `chercher` l'ignore,
+    sans accent, marque abandonnée la ligne de `Sessions` qui porte ce n° : `chercher` l'ignore,
     et la séance pourra être refacturée."""
     ses = _ses()
     lignes, erreurs = _lire(tmp_path, [_session(n_facture=n_sessions)], factures=[_facture(n_factures, statut)])

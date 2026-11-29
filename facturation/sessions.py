@@ -16,7 +16,7 @@ Formes lues (constat du MASTER réel, contrats des vagues 3 à 5, § 15) :
 Une cellule illisible place la ligne dans la seconde liste de `lire_sessions` (rang Excel et
 message qui nomme la colonne et la valeur), sans plantage.
 
-Lectures retenues (`💡 [proposé — à valider]`) : un libellé d'école inconnu de `Écoles` est
+Lectures retenues (validées par Adrian le 28/11/2026) : un libellé d'école inconnu de `Écoles` est
 refusé (§ 15), sauf s'il a la forme d'un code école (majuscules et chiffres, ADR029), rendu
 alors nettoyé, en majuscules (§ 3.3) ; un libellé qui désigne deux codes différents est refusé ;
 `Total HT` devient le `Decimal` du nombre tel qu'il s'écrit ; le statut « abandonnée » de

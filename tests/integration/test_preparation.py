@@ -24,7 +24,7 @@ Contrat (contrats des vagues 3 à 5, § 1.4 à 1.7 et 4) :
 - `facturation apercu [--mois] [--facture ID|F<n>] [--ouvrir] [--profil]` : lecture seule, sans relire
   l'agenda ; 1 sans préparation (« lancez `facturation preparer --mois …` »), 0 sinon.
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - aperçu en texte seulement (Q-D7, valeur « Recommandé ») : aucun PDF ni XLSX sous `_sorties/` ;
 - une racine dans un dépôt est refusée avant toute écriture, que le refus soit une `ValueError` ou
   une `PreparationImpossible` (le contrat ne range pas ce refus parmi les échecs journalisés) ;
@@ -665,7 +665,7 @@ def test_t_prp_69_code_3_pour_une_facture_seulement_bloquee(tmp_path, capsys):
 
 @pytest.mark.parametrize("cas", ["école sans règle", "école en fin de module"])
 def test_t_prp_70_code_3_tant_que_a_faire_demande_une_action(tmp_path, capsys, cas):
-    """T-PRP-70 (constat de revue, moyen ; `💡 [proposé — à valider]`) — Toutes les factures
+    """T-PRP-70 (constat de revue, moyen) — Toutes les factures
     validées, rien à classer, mais « À FAIRE » demande encore une action d'Adrian (école sans règle
     dont la séance n'est pas facturée ; école en fin de module à préparer à la main) : code 3, pas 0.
     § 1.6 : 0 = « terminé, rien à faire », 3 = « une action d'Adrian est requise » ; une tâche

@@ -25,7 +25,7 @@ Contrat (contrats des vagues 3 à 5, § 1 et 8.4 à 8.7, avec les § 15 à 17, q
 - `etat_du_mois` est en lecture seule ; `plan_emission` n'écrit rien ; `emettre` sans préparation
   lève `PreparationIllisible`.
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - § 15 prime sur le tableau du § 8.4 : `Date_log` en texte « AAAA-MM-JJ », `Début` et `Fin` en texte
   « HH:MM », `Période_facture` = le mois en entier suivi de l'année (« Décembre 2026 ») ;
   `Date_séance` est une date (format JJ/MM/AAAA à l'écriture) ; `Durée_h` = heures facturées (Q-B4) ;

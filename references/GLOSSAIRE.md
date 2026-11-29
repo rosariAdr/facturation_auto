@@ -8,7 +8,7 @@
 |---|---|---|
 | **À FAIRE** | Section en tête de l'aperçu global d'une préparation : ce qui attend une action d'Adrian (valider, débloquer, classer, revalider, préparer à la main). | F-16a, `PROC00_pcf.md` |
 | **Agenda des cours** | L'agenda Google où figurent tous les cours de la personne qui facture ; l'outil le lit par son adresse iCal secrète. | ADR019 |
-| **Aperçu** | Ce que l'outil montre avant toute écriture : séances, heures, taux, totaux, mentions, informations manquantes. Rien n'est écrit sans validation. Depuis F-16a, la préparation écrit un aperçu global (`apercu.txt`) et un aperçu par facture (`apercus/<identifiant>.txt`), en texte 💡 [proposé — à valider]. | `PROC00_pcf.md` |
+| **Aperçu** | Ce que l'outil montre avant toute écriture : séances, heures, taux, totaux, mentions, informations manquantes. Rien n'est écrit sans validation. Depuis F-16a, la préparation écrit un aperçu global (`apercu.txt`) et un aperçu par facture (`apercus/<identifiant>.txt`), en texte. | `PROC00_pcf.md` |
 | **Audit** | Comparaison entre l'agenda et le journal `Sessions` (`facturation audit`) : séances tenues non facturées, lignes sans séance, doublons, écarts d'heures. Les séances modifiées après émission relèvent de F-23. | F-19, F-23 |
 | **Avoir** | Document qui corrige une facture émise (par exemple une séance annulée après coup). Une facture émise n'est jamais modifiée. | ADR024, F-23 |
 | **Blocage** | Donnée obligatoire manquante ou incohérente qui empêche d'émettre une facture préparée (destinataire incomplet, taux introuvable, NDA absent, bon de commande non saisi…) ; la facture reste visible et les autres continuent. | ADR030, ADR031 |
