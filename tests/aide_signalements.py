@@ -28,6 +28,7 @@ servent, sans bloquer la collecte des autres.
 
 from __future__ import annotations
 
+import copy
 import importlib
 import re
 import unicodedata
@@ -40,7 +41,16 @@ from typing import Any
 from facturation import chemins, config, journal
 from tests import aide_preparation as aide
 from tests.aide_emission import ABC, ECO, N_ABC, N_ECO, SEANCES_EMISSION
-from tests.aide_preparation import PARIS, SeanceFictive, correspondance, correspondances_standard, standard, tarif, tarifs_standard
+from tests.aide_preparation import (
+    PARIS,
+    SeanceFictive,
+    correspondance,
+    correspondances_standard,
+    regle,
+    standard,
+    tarif,
+    tarifs_standard,
+)
 
 MAINTENANT_RECONTROLE = datetime(2027, 1, 15, 10, 0, tzinfo=PARIS)
 DATE_LOG = date(2026, 12, 31)
@@ -113,6 +123,7 @@ def emettre_fictif(tmp_path: Path, *, seances: Iterable[SeanceFictive] = SEANCES
                    pieces: Mapping[str, Mapping[str, Any]] | None = None,
                    sessions_en_plus: Sequence[Mapping[str, Any]] = (),
                    factures_en_plus: Sequence[Mapping[str, Any]] = (),
+                   decisions: Sequence[tuple[str, str, Mapping[str, str]]] = (),
                    entite: str = "ROSARI", **surcharges: Any) -> config.Profil:
     """Racine fictive sous `tmp_path` dans l'état « émis » (voir l'en-tête du module) ; rend le profil.
 
@@ -121,11 +132,14 @@ def emettre_fictif(tmp_path: Path, *, seances: Iterable[SeanceFictive] = SEANCES
         factures: N° → colonnes de `Factures` qui remplacent celles par défaut (statut « émise »).
         pieces: N° → options de `aide_preparation.ecrire_piece` (`finale`, `abandonnee`).
         sessions_en_plus, factures_en_plus: lignes ajoutées après celles des factures émises.
+        decisions: (nature, cible, valeurs) écrites au journal de 2026-12 avant la préparation (F-16b).
         surcharges: onglets du MASTER remplacés (`correspondances=`, `tarifs=`…), avant et après.
     """
     from facturation import emission  # F-17 : les lignes `Sessions` telles que l'émission les écrit
 
     p = aide.installer(tmp_path, entite, **surcharges)
+    for nature, cible, valeurs in decisions:
+        aide.ecrire_decision(p, nature, cible, valeurs)
     preparation = aide.preparer(p, aide.ics(seances))
     lignes: list[dict[str, Any]] = []
     registre: list[dict[str, Any]] = []
@@ -142,6 +156,37 @@ def emettre_fictif(tmp_path: Path, *, seances: Iterable[SeanceFictive] = SEANCES
     aide.master_standard(p.racine, entite, sessions=[*lignes, *sessions_en_plus],
                          factures=[*registre, *factures_en_plus], **surcharges)
     return p
+
+
+def ecrire_piece_copiee(p: config.Profil, n_facture: str, seances_: Iterable[SeanceFictive], *,
+                        periode: tuple[date, date], modele: str = N_ABC) -> None:
+    """Pièce finale fictive `<N°>`, copie de celle de `modele` : une ligne par séance (champs de la
+    première ligne du modèle : école, clé tarif, heures, taux), période et mois remplacés."""
+    b = copy.deepcopy(next(pc for pc in journal.pieces_emission(p) if pc.n_facture == modele).brouillon)
+    gabarit = b["lignes"][0]
+    b["lignes"] = [
+        {**gabarit, "cle_seance": aide.cle(s), "uid": s.uid, "date": s.jour, "intitule": s.intitule,
+         "debut": aide.seance_agenda(s).debut.isoformat(), "fin": aide.seance_agenda(s).fin.isoformat()}
+        for s in seances_
+    ]
+    mois = f"{periode[0]:%Y-%m}"
+    b.update(periode=[periode[0].isoformat(), periode[1].isoformat()], mois=mois, identifiant=f"{b['ecole']}-{mois}")
+    aide.ecrire_piece(p, n_facture, identifiant=b["identifiant"], mois=mois, brouillon_=b, finale=True)
+
+
+def contrats_abc() -> dict[str, Any]:
+    """Surcharges du MASTER de T-PRP-02 : deux contrats pour ABC (« Une facture par contrat »),
+    CT-0001 (Statistiques M1, 60 €/h) et CT-0002 (Économétrie M2, 70 €/h), et ECO sans contrat."""
+    return {
+        "regles": [regle("ABC", **{"N° de contrat": "CT-0001", "Une facture par contrat": "oui"}),
+                   regle("ABC", **{"N° de contrat": "CT-0002", "Une facture par contrat": "oui"}),
+                   regle("ECO")],
+        "tarifs": [tarif("ABC", "Statistiques", "M1", 60, "CT-0001"), tarif("ABC", "Économétrie", "M2", 70, "CT-0002"),
+                   tarif("ECO", "Économie", "L3", 45)],
+        "correspondances": [correspondance("#ABC-M1-STATS", "code", "ABC", "Statistiques", "M1"),
+                            correspondance(SEANCE_ECONO, "code", "ABC", "Économétrie", "M2"),
+                            correspondance("Économie L3", "exact", "ECO", "Économie", "L3")],
+    }
 
 
 def entrees_detecter(p: config.Profil) -> dict[str, Any]:

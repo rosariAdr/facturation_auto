@@ -1,7 +1,8 @@
 """Signalements après émission : recontrôle, persistance et commandes `facturation recontroler` et
 `facturation signalements` (F-23, `facturation/apres_emission.py` et `facturation/commandes/signalements.py` ;
 banque de tests : T-SIG-01, T-SIG-04 et T-SIG-07 vus par `lancer_recontrole`, T-SIG-05, T-SIG-06, T-SIG-09
-et T-SIG-15 à T-SIG-25 ; `detecter`, pure, est dans tests/unit/test_apres_emission.py).
+et T-SIG-15 à T-SIG-25, et, pour les constats de revue, T-SIG-26 à T-SIG-29, T-SIG-32 à T-SIG-34 et
+T-SIG-37 ; `detecter`, pure, est dans tests/unit/test_apres_emission.py).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.apres_emission` (ou
 `facturation.cli`) lui-même, pour que l'absence du module fasse échouer les tests sans bloquer la collecte
@@ -52,12 +53,15 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
 
 from __future__ import annotations
 
+import copy
+import shutil
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from facturation import journal, master
+from facturation import chemins, journal, master
 from facturation.agenda import AgendaIndisponible
 from tests import aide_preparation as aide
 from tests.aide_emission import (
@@ -76,12 +80,15 @@ from tests.aide_emission import (
     faux_convertisseur,
     mapping_texte,
     pcf_restaure,  # noqa: F401  (fixture)
+    piece,
     scenario,
     sha256,
 )
-from tests.aide_preparation import PARIS, ics, standard
+from tests.aide_preparation import PARIS, SeanceFictive, ics, standard
 from tests.aide_signalements import (
+    DEPLACEE_DANS,
     DEPLACEE_HORS,
+    DUREE_MODIFIEE,
     HIST_1,
     MAINTENANT_RECONTROLE,
     N_HIST,
@@ -91,14 +98,17 @@ from tests.aide_signalements import (
     SUITES,
     SUPPRIMEE,
     ae,
+    avec_cours_econometrie,
     de_la_facture,
     deplacee,
+    ecrire_piece_copiee,
     emettre_fictif,
     evenements,
     fichier_signalements,
     fichier_texte,
     historique,
     ics_annule,
+    ligne_historique,
     remplacee,
     sans,
     un_seul,
@@ -200,16 +210,18 @@ def test_t_sig_05_pas_de_doublon_et_traite_sort_des_ouverts(tmp_path):
 def test_t_sig_06_master_et_classeurs_identiques_cellule_a_cellule(tmp_path, monkeypatch):
     """T-SIG-06 — après une vraie émission (R_ABC001, R_ECO001), un recontrôle qui signale abc-2
     supprimée laisse le MASTER et les deux classeurs d'école identiques cellule à cellule (et octet à
-    octet), et aucun fichier hors de `_sorties/` n'est créé, modifié ni supprimé (ni sauvegarde, ni
-    PDF). La pièce écrite par F-17 se relit : source « pièce d'émission », statut « émise »."""
+    octet), et aucun fichier n'est créé, modifié ni supprimé, hors `signalements.jsonl` et
+    `signalements.txt` (ni sauvegarde, ni PDF, ni pièce d'émission, ni `preparation.json`, ni
+    journal). La pièce écrite par F-17 se relit : source « pièce d'émission », statut « émise »."""
     faux_convertisseur(monkeypatch)
     p, _ = scenario(tmp_path)
     assert cite(emettre(p).emises, ABC, N_ABC)  # garde : la facture est bien émise
     classeurs = [p.master, classeur_abc(p), classeur_eco(p)]
     avant = {chemin: cellules(chemin) for chemin in classeurs}
     empreintes = {chemin: sha256(chemin) for chemin in classeurs}
-    sorties = f"{p.entite}/_sorties/"
-    hors_sorties = {k: v for k, v in arborescence(p.racine).items() if not k.startswith(sorties)}
+    ecrits = {f"{p.entite}/_sorties/signalements.jsonl", f"{p.entite}/_sorties/signalements.txt"}
+    reste = {k: v for k, v in arborescence(p.racine).items() if k not in ecrits}
+    assert any("/_sorties/emissions/" in k for k in reste)  # garde : `_sorties/` est bien comparé
 
     s = un_seul(recontroler(p, sans("abc-2")), N_ABC)
 
@@ -217,7 +229,7 @@ def test_t_sig_06_master_et_classeurs_identiques_cellule_a_cellule(tmp_path, mon
     for chemin in classeurs:
         assert cellules(chemin) == avant[chemin], chemin
         assert sha256(chemin) == empreintes[chemin], chemin
-    assert {k: v for k, v in arborescence(p.racine).items() if not k.startswith(sorties)} == hors_sorties
+    assert {k: v for k, v in arborescence(p.racine).items() if k not in ecrits} == reste
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -561,3 +573,179 @@ def test_t_sig_25_commande_recontroler_erreurs(tmp_path, monkeypatch, capsys, ca
         assert cite_ in sortie + erreur, sortie + erreur
     assert "Traceback" not in sortie + erreur
     assert not fichier_signalements(p).exists()
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Constats de revue de F-23 (29/11/2026)
+# ──────────────────────────────────────────────────────────────────────
+
+
+def _remplacer_master(p, autre) -> None:
+    """Le MASTER de `p` remplacé par celui d'un autre état fictif (Adrian a modifié le classeur)."""
+    shutil.copyfile(autre.master, p.master)
+
+
+@pytest.mark.parametrize(("mois", "total"), [("2026-09", Decimal("0")), ("2026-11", Decimal("-180"))],
+                         ids=["piece-hors-fenetre", "piece-dans-la-fenetre"])
+def test_t_sig_26_recontrole_seance_d_une_serie_deplacee_dans_la_periode(tmp_path, mois, total):
+    """T-SIG-26 — série hebdomadaire (un seul UID) : R_ABC000 a facturé abc-2 le 10 du mois `mois`
+    (septembre, hors de la fenêtre du 15/01/2027 ; ou novembre, dedans) ; abc-2 du 10/12 passe au
+    17/12. R_ABC001 a un seul signalement, « déplacée dans la période », écarts nuls ; le total des
+    écarts signalés vaut celui de la seule séance qui manque (0, ou −180 € pour le 10/11), pas −180 € de
+    plus pour une séance qui a bien eu lieu."""
+    p = emettre_fictif(tmp_path)
+    ecrire_piece_copiee(p, "R_ABC000", [deplacee("abc-2", f"{mois}-10")], periode=chemins.mois_valide(mois))
+    resultat = recontroler(p, remplacee("abc-2", deplacee("abc-2", "2026-12-17")))
+    s = un_seul(de_la_facture(resultat, N_ABC))
+    assert (s.nature, s.delta_heures, s.delta_ht) == (DEPLACEE_DANS, 0, 0)
+    assert sum(x.delta_ht for x in resultat) == total, resultat
+
+
+ABC_4 = SeanceFictive("abc-4", "2026-12-17", "09:00", "12:00", "Statistiques M1", "#ABC-M1-STATS")
+
+
+@pytest.mark.parametrize("cas", ["classer-un-creneau-a-classer", "classer-sous-une-autre-cle-tarif", "exclure"])
+def test_t_sig_27_decisions_du_mois_respectees(tmp_path, cas):
+    """T-SIG-27 — décisions de F-16b au journal de décembre, appliquées par la préparation, donc par la
+    facture émise : « Réunion pédagogique » classée pour ABC (1 h), abc-1 classée sous la clé tarif
+    d'Économétrie M2, ou abc-4 (17/12) exclue. Le recontrôle, sur le même agenda, ne signale rien : ni
+    « reclassée » (vers « à classer », ou vers la clé tarif de `Correspondances`), ni « ajoutée dans
+    une période facturée ». Garde : la décision a bien servi à l'émission."""
+    surcharges = {}
+    if cas == "classer-un-creneau-a-classer":
+        seance = standard("inconnu-1")
+        decision = ("classer", aide.cle(seance), aide.valeurs_classer())
+    elif cas == "classer-sous-une-autre-cle-tarif":
+        seance = standard("abc-1")
+        decision = ("classer", aide.cle(seance),
+                    aide.valeurs_classer(module="Économétrie", promotion="M2", cle_tarif="ABC|Économétrie|M2"))
+        surcharges = avec_cours_econometrie()
+    else:
+        seance = ABC_4
+        decision = ("exclure", aide.cle(seance), {"raison": "Séance fictive offerte"})
+    agenda = list(dict.fromkeys([*SEANCES_EMISSION, seance]))
+    p = emettre_fictif(tmp_path, seances=agenda, decisions=[decision], **surcharges)
+    lignes = {ligne["uid"]: ligne for ligne in piece(p, N_ABC)["brouillon"]["lignes"]}
+    if cas == "exclure":
+        assert seance.uid not in lignes, lignes
+    else:
+        assert lignes[seance.uid]["classee_par"] == "décision", lignes
+
+    assert recontroler(p, agenda) == []
+    assert evenements(p, "constat") == []
+
+
+@pytest.mark.parametrize("contexte", ["fenetre-de-decembre", "facturee-en-janvier"])
+def test_t_sig_28_ligne_deja_traitee_ne_rouvre_pas_sous_une_autre_nature(tmp_path, contexte):
+    """T-SIG-28 — abc-1 passe du 03/12 au 07/01/2027 ; le signalement de la ligne de R_ABC001 est traité
+    (« avoir à faire »). Au recontrôle suivant, l'agenda n'a pas bougé, seul le contexte change : la
+    fenêtre (premier recontrôle sur décembre, qui ne lit pas le 07/01 ; le suivant sur la fenêtre par
+    défaut), ou la séance du 07/01 facturée entre-temps par R_ABC002 (janvier). La même ligne
+    facturée, aux mêmes écarts (−3 h, −180 €), ne rouvre pas sous une autre nature : rien de nouveau,
+    rien d'ouvert (sinon, un second avoir pour la même séance)."""
+    p = emettre_fictif(tmp_path)
+    janvier = deplacee("abc-1", "2027-01-07")
+    agenda = remplacee("abc-1", janvier)
+    if contexte == "fenetre-de-decembre":
+        s = un_seul(recontroler(p, agenda, du=date(2026, 12, 1), au=date(2026, 12, 31)), N_ABC)
+    else:
+        s = un_seul(recontroler(p, agenda), N_ABC)
+        assert s.nature == DEPLACEE_HORS
+    assert (s.delta_heures, s.delta_ht) == (-3, -180)
+    ae().traiter(p, s.id, suite="avoir à faire")
+    if contexte == "facturee-en-janvier":
+        ecrire_piece_copiee(p, "R_ABC002", [janvier], periode=(date(2027, 1, 1), date(2027, 1, 31)))
+
+    assert recontroler(p, agenda, maintenant=MAINTENANT_RECONTROLE + timedelta(days=1)) == []
+    assert ouverts(p) == []
+
+
+@pytest.mark.parametrize(("envoi", "avertit"), [(None, True), (date(2025, 12, 20), False)],
+                         ids=["echue-jamais-envoyee", "echue-envoyee"])
+def test_t_sig_29_ne_pas_envoyer_une_facture_echue_jamais_envoyee(tmp_path, monkeypatch, capsys, envoi, avertit):
+    """T-SIG-29 — R_ABC001, échéance du 15/01/2026 passée (statut affiché « échue », quelle que soit la
+    date du poste), abc-2 supprimée : sans date d'envoi, la facture n'est pas encore envoyée, la
+    commande dit « ne pas envoyer en l'état » ; avec une date d'envoi, elle ne le dit pas (chaque cas
+    garde l'autre)."""
+    colonnes = {"Échéance": date(2026, 1, 15), **({"Date d'envoi": envoi} if envoi else {})}
+    p = emettre_fictif(tmp_path, factures={N_ABC: colonnes, N_ECO: LOINTAINES[N_ECO]})
+    code, sortie, erreur = _recontroler_cli(tmp_path, p, sans("abc-2"), capsys, monkeypatch)
+    assert code == 3 and N_ABC in sortie, sortie + erreur
+    assert (NE_PAS_ENVOYER in _sans_apostrophe_courbe(sortie)) is avertit, sortie
+
+
+def test_t_sig_29_plus_d_avertissement_une_fois_la_facture_envoyee(tmp_path, monkeypatch, capsys):
+    """T-SIG-29 — abc-2 supprimée, constatée quand R_ABC001 était « émise » : la commande dit « ne pas
+    envoyer en l'état ». Adrian envoie ensuite la facture (date d'envoi au MASTER) : le recontrôle
+    suivant, même agenda, ne le dit plus (le statut n'est pas celui, figé, du constat)."""
+    p = emettre_fictif(tmp_path / "avant", factures=LOINTAINES)
+    code, sortie, erreur = _recontroler_cli(tmp_path, p, sans("abc-2"), capsys, monkeypatch)
+    assert code == 3 and NE_PAS_ENVOYER in _sans_apostrophe_courbe(sortie), sortie + erreur  # garde
+
+    envoyee = {N_ABC: {**LOINTAINES[N_ABC], "Date d'envoi": date(2027, 1, 5)}, N_ECO: LOINTAINES[N_ECO]}
+    _remplacer_master(p, emettre_fictif(tmp_path / "envoyee", factures=envoyee))
+    code, sortie, erreur = _recontroler_cli(tmp_path, p, sans("abc-2"), capsys, monkeypatch)
+    assert code == 3 and N_ABC in sortie, sortie + erreur
+    assert NE_PAS_ENVOYER not in _sans_apostrophe_courbe(sortie), sortie
+
+
+def test_t_sig_32_facture_a_cheval_sur_la_periode_jamais_ecartee_en_silence(tmp_path, monkeypatch, capsys):
+    """T-SIG-32 — R_ABC001 facture les 03/12, 10/12 et 22/12 ; `recontroler --du 04/12/2026 --au
+    31/12/2026` (comme la période d'une école au rythme « cycle », qui ne commence pas le 1er), abc-2
+    du 10/12 supprimée. La commande nomme R_ABC001 : elle l'examine, ou dit qu'elle l'a écartée ; elle
+    ne répond pas « nouveaux : 0 ; ouverts : 0 » sans un mot sur la facture."""
+    p = emettre_fictif(tmp_path, factures=LOINTAINES)
+    code, sortie, erreur = _cli(["recontroler", "--du", "04/12/2026", "--au", "31/12/2026",
+                                 "--fichier", str(_fichier(tmp_path, sans("abc-2"))), "--profil", str(p.chemin)],
+                                capsys, monkeypatch)
+    assert N_ABC in sortie + erreur, sortie + erreur
+
+
+def test_t_sig_33_facture_historique_traitee_ne_rouvre_pas_quand_sessions_change_d_ordre(tmp_path):
+    """T-SIG-33 — R_ABC007 (sans pièce) : hist-2 supprimée, signalée le 20/11/2026, traitée « sans
+    suite ». Adrian insère ensuite dans `Sessions`, au-dessus, une ligne d'une autre facture : le rang
+    Excel des lignes de R_ABC007 change, pas la ligne facturée. Le recontrôle suivant ne rend rien de
+    nouveau et rien n'est ouvert."""
+    hist = historique("payée")
+    p = emettre_fictif(tmp_path / "avant", emises=(), **hist)
+    s = un_seul(recontroler(p, [HIST_1], maintenant=_a("2026-11-20")), N_HIST)
+    ae().traiter(p, s.id, suite="sans suite")
+
+    autre = ligne_historique(SeanceFictive("abc-sept", "2026-09-15", "09:00", "12:00", "Statistiques M1"),
+                             debut="09:00", fin="12:00", n_facture="R_ABC005")
+    _remplacer_master(p, emettre_fictif(tmp_path / "apres", emises=(), sessions_en_plus=[autre, *hist["sessions_en_plus"]],
+                                        factures_en_plus=hist["factures_en_plus"]))
+    assert recontroler(p, [HIST_1], maintenant=_a("2026-11-21")) == []
+    assert ouverts(p) == []
+
+
+def test_t_sig_34_etat_apres_qui_change_encore_n_est_pas_disparu(tmp_path):
+    """T-SIG-34 — abc-1 raccourcie à 11 h 30 (constat A), puis à 11 h au recontrôle suivant (constat B,
+    nouvel id) : l'agenda n'est pas revenu à l'état facturé, A n'est pas enregistré « disparu » (§ 10 :
+    `disparu` veut dire que l'agenda est revenu à l'état facturé). B est ouvert."""
+    p = emettre_fictif(tmp_path)
+    a = un_seul(recontroler(p, remplacee("abc-1", deplacee("abc-1", "2026-12-03", fin="11:30"))), N_ABC)
+    b = un_seul(recontroler(p, remplacee("abc-1", deplacee("abc-1", "2026-12-03", fin="11:00")),
+                            maintenant=MAINTENANT_RECONTROLE + timedelta(days=1)), N_ABC)
+    assert (a.nature, b.nature) == (DUREE_MODIFIEE, DUREE_MODIFIEE) and a.id != b.id  # garde
+    assert a.id not in [e["id"] for e in evenements(p, "disparu")]
+    assert b.id in [o.id for o in ouverts(p)]
+
+
+def test_t_sig_37_constat_retouche_a_la_main_signale_sans_trace_python(tmp_path, monkeypatch, capsys):
+    """T-SIG-37 — `signalements.jsonl` porte un constat retouché à la main (date facturée écrite
+    « 03/12/2026 ») : `facturation signalements` rend 1, avec un message qui nomme le fichier et l'id,
+    sans trace Python."""
+    p = emettre_fictif(tmp_path)
+    recontroler(p, sans("abc-2"))
+    (constat,) = evenements(p, "constat")
+    retouche = copy.deepcopy(constat["signalement"])
+    retouche["id"] = "0123456789ab"
+    retouche["avant"]["date"] = "03/12/2026"
+    journal.ajouter_evenement(fichier_signalements(p), "constat", poste="POSTE-TEST", entite=p.entite,
+                              id="0123456789ab", signalement=retouche)
+
+    code, sortie, erreur = _cli(["signalements", "--profil", str(p.chemin)], capsys, monkeypatch)
+    assert code == 1, sortie + erreur
+    assert "0123456789ab" in sortie + erreur and "signalements.jsonl" in sortie + erreur, sortie + erreur
+    assert "Traceback" not in sortie + erreur

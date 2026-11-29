@@ -1,7 +1,9 @@
 """Séance modifiée après émission : `detecter` (F-23, `facturation/apres_emission.py`, fonction pure ;
-banque de tests : T-SIG-01 à T-SIG-04, T-SIG-07, T-SIG-08 et T-SIG-10 à T-SIG-14 ; la persistance, la
-fenêtre et les commandes — T-SIG-01, T-SIG-04 et T-SIG-07 vus par `lancer_recontrole`, T-SIG-05,
-T-SIG-06, T-SIG-09 et T-SIG-15 à T-SIG-25 — sont dans tests/integration/test_signalements.py).
+banque de tests : T-SIG-01 à T-SIG-04, T-SIG-07, T-SIG-08, T-SIG-10 à T-SIG-14, et, pour les constats
+de revue, T-SIG-26, T-SIG-30, T-SIG-31, T-SIG-35 et T-SIG-36 ; la persistance, la fenêtre et les
+commandes — T-SIG-01, T-SIG-04, T-SIG-07 et T-SIG-26 vus par `lancer_recontrole`, T-SIG-05, T-SIG-06,
+T-SIG-09, T-SIG-15 à T-SIG-25, T-SIG-27 à T-SIG-29, T-SIG-32 à T-SIG-34 et T-SIG-37 — sont dans
+tests/integration/test_signalements.py).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.apres_emission`
 lui-même (`aide_signalements.ae`), pour que l'absence du module fasse échouer les tests sans bloquer la
@@ -43,6 +45,7 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import re
 from datetime import date, datetime
@@ -72,9 +75,11 @@ from tests.aide_signalements import (
     ae,
     avec_cours_econometrie,
     champ,
+    contrats_abc,
     de_la_facture,
     deplacee,
     detecter,
+    ecrire_piece_copiee,
     emettre_fictif,
     entrees_detecter,
     heure,
@@ -351,6 +356,24 @@ def test_t_sig_11_meme_uid_deplacee_seulement_si_une_seule_seance(etat, jours, n
     assert (s.nature, s.cle_seance) == (nature, aide.cle(standard("abc-1")))
 
 
+@pytest.mark.parametrize("deja", ["piece-finale", "sessions"])
+def test_t_sig_11_seance_de_meme_uid_deja_facturee_n_est_pas_candidate(tmp_path, deja):
+    """T-SIG-11 (revue) — abc-1 a quitté le 03/12 ; la seule autre séance de même UID, le 07/01/2027,
+    est déjà facturée : dans la pièce finale R_ABC002 (janvier), ou dans `Sessions` sous un autre N°.
+    Elle n'est pas « non facturée » : la ligne de R_ABC001 est « supprimée », pas « déplacée ».
+    Gardes cassées le 29/11/2026 (séances engagées, puis `Sessions`, retirées du filtre des
+    candidates) : « déplacée hors période »."""
+    janvier = deplacee("abc-1", "2027-01-07")
+    if deja == "piece-finale":
+        p = emettre_fictif(tmp_path)
+        ecrire_piece_copiee(p, "R_ABC002", [janvier], periode=(date(2027, 1, 1), date(2027, 1, 31)))
+    else:
+        p = emettre_fictif(tmp_path, sessions_en_plus=[
+            ligne_historique(janvier, debut="09:00", fin="12:00", n_facture="R_ABC009")])
+    s = un_seul(de_la_facture(detecter(p, [*sans("abc-1"), janvier]), N_ABC))
+    assert (s.nature, s.cle_seance) == (SUPPRIMEE, aide.cle(standard("abc-1")))
+
+
 # ──────────────────────────────────────────────────────────────────────
 # T-SIG-12 — statut de la facture
 # ──────────────────────────────────────────────────────────────────────
@@ -436,3 +459,92 @@ def test_t_sig_14_piece_d_une_autre_entite_refusee(etat):
     melangees = dict(entrees, pieces=[dataclasses.replace(pc, entite="KAUR") for pc in entrees["pieces"]])
     with pytest.raises(ValueError, match="KAUR"):
         detecter(p, sans("abc-2"), entrees=melangees)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Constats de revue de F-23 (29/11/2026)
+# ──────────────────────────────────────────────────────────────────────
+
+
+def test_t_sig_26_candidate_d_une_autre_piece_ne_rend_pas_la_ligne_supprimee(tmp_path):
+    """T-SIG-26 — série hebdomadaire : toutes ses séances partagent l'UID. R_ABC000 (septembre, N° plus
+    petit) a facturé abc-2 le 10/09 ; abc-2 du 10/12 passe au 17/12, dans la période de R_ABC001. La
+    séance du 17/12 est la candidate de la ligne de R_ABC001, dont elle est dans la période : un seul
+    signalement pour R_ABC001, « déplacée dans la période », écarts nuls (pas « supprimée » à −180 €
+    parce que la ligne de septembre l'a prise la première)."""
+    p = emettre_fictif(tmp_path)
+    ecrire_piece_copiee(p, "R_ABC000", [deplacee("abc-2", "2026-09-10")], periode=(date(2026, 9, 1), date(2026, 9, 30)))
+    resultat = detecter(p, remplacee("abc-2", deplacee("abc-2", "2026-12-17")))
+    s = un_seul(de_la_facture(resultat, N_ABC))
+    assert (s.nature, s.cle_seance) == (DEPLACEE_DANS, aide.cle(standard("abc-2")))
+    assert (s.delta_heures, s.delta_ht) == (0, 0)
+
+
+HIST_1_APRES_MIDI = HIST_1._replace(uid="hist-1b", debut="14:00", fin="17:00")
+
+
+def test_t_sig_30_deux_lignes_sans_heure_une_seance_supprimee_un_seul_signalement(tmp_path):
+    """T-SIG-30 — R_ABC007 (payée, sans pièce) : le 06/10, deux lignes `Sessions` sans heure (forme
+    historique du § 15) pour deux séances, 9 h–12 h et 14 h–17 h. Celle de l'après-midi disparaît de
+    l'agenda : un seul signalement « supprimée », −3 h et −180 € (pas deux, à −360 € au total, pour
+    une seule séance supprimée)."""
+    lignes = [ligne_historique(HIST_1, debut=None, fin=None), ligne_historique(HIST_1_APRES_MIDI, debut=None, fin=None)]
+    p = emettre_fictif(tmp_path, sessions_en_plus=lignes, factures_en_plus=historique("payée")["factures_en_plus"])
+    s = un_seul(de_la_facture(detecter(p, [*SEANCES_EMISSION, HIST_1]), N_HIST))
+    assert (s.nature, s.source, s.delta_heures, s.delta_ht) == (SUPPRIMEE, SOURCE_SESSIONS, Decimal("-3"), Decimal("-180"))
+
+
+SEANCE_M2 = SeanceFictive("abc-m2", "2026-12-14", "09:00", "11:00", "Économétrie M2", SEANCE_ECONO)
+
+
+def test_t_sig_31_seance_ajoutee_rattachee_a_la_facture_de_son_contrat(tmp_path):
+    """T-SIG-31 — ABC a deux contrats, une facture par contrat (T-PRP-02, § 16) : R_ABC001 (CT-0001,
+    Statistiques M1) et R_ABC002 (CT-0002, Économétrie M2), même période. Une séance d'Économétrie M2
+    ajoutée le 21/12 est rattachée au N° de son contrat, R_ABC002, pas au premier N° de l'école."""
+    base = [standard("abc-1"), standard("abc-2"), SEANCE_M2, standard("eco-1")]
+    emises = (("ABC-2026-12-CT0001", N_ABC), ("ABC-2026-12-CT0002", "R_ABC002"), ("ECO-2026-12", N_ECO))
+    p = emettre_fictif(tmp_path, seances=base, emises=emises, **contrats_abc())
+    nouvelle = SEANCE_M2._replace(uid="abc-m2-bis", jour="2026-12-21")
+    s = un_seul(detecter(p, [*base, nouvelle]))
+    assert (s.nature, s.n_facture, s.cle_seance) == (AJOUTEE, "R_ABC002", aide.cle(nouvelle))
+    assert (s.delta_heures, s.delta_ht) == (Decimal("2"), Decimal("140"))
+
+
+HIST_3 = SeanceFictive("hist-3", "2026-10-20", "09:00", "11:20", "Statistiques M1", "#ABC-M1-STATS")
+
+
+@pytest.mark.parametrize(("fin", "signale"), [("11:20", False), ("11:00", True)], ids=["inchangee", "raccourcie"])
+def test_t_sig_35_facture_historique_duree_tolerance_de_l_audit(tmp_path, fin, signale):
+    """T-SIG-35 — R_ABC007 (payée, sans pièce) : une ligne `Sessions` sans heures pour la séance du
+    20/10, 9 h–11 h 20, `Durée_h` = 140/60 (calcul d'Excel). L'agenda inchangé ne donne aucun
+    signalement : les heures recalculées (2,33) se comparent à `Durée_h` avec la tolérance de l'audit
+    (`audit.TOLERANCE_HEURES`), pas au bit près. Garde : la même séance finie à 11 h est « durée
+    modifiée »."""
+    ligne = {**ligne_historique(HIST_3, debut=None, fin=None), "Durée_h": 140 / 60, "Total HT": 140}
+    p = emettre_fictif(tmp_path, sessions_en_plus=[ligne], factures_en_plus=historique("payée")["factures_en_plus"])
+    resultat = detecter(p, [*SEANCES_EMISSION, HIST_3._replace(fin=fin)])
+    if signale:
+        assert un_seul(resultat, N_HIST).nature == DUREE_MODIFIEE
+    else:
+        assert resultat == []
+
+
+@pytest.mark.parametrize("champ_abime", ["date", "heures"], ids=["date-vide", "heures-absentes"])
+def test_t_sig_36_ligne_de_piece_mal_formee_refusee_en_nommant_la_piece(etat, champ_abime):
+    """T-SIG-36 — une ligne de la pièce de R_ABC001 retouchée à la main (`date` vide, ou `heures`
+    absentes) : `ValueError` qui nomme la pièce et le champ, plutôt qu'une `TypeError` brute ou un
+    écart inventé (« durée modifiée » à +3 h sur une séance inchangée)."""
+    p, entrees = etat
+    pieces = []
+    for piece in entrees["pieces"]:
+        if piece.n_facture == N_ABC:
+            brouillon = copy.deepcopy(piece.brouillon)
+            if champ_abime == "date":
+                brouillon["lignes"][0]["date"] = None
+            else:
+                del brouillon["lignes"][0]["heures"]
+            piece = dataclasses.replace(piece, brouillon=brouillon)
+        pieces.append(piece)
+    with pytest.raises(ValueError) as refus:
+        detecter(p, SEANCES_EMISSION, entrees=dict(entrees, pieces=pieces))
+    assert N_ABC in str(refus.value) and champ_abime in str(refus.value), refus.value
