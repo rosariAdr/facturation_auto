@@ -94,6 +94,14 @@ def texte_notification(action: "Action", *, reste: "Reste", echues: int = 0, sig
     return titre, message
 
 
+def texte_date_limite_illisible(nombre: int, *, jour: int) -> tuple[str, str]:
+    """(titre, message) d'une `Date limite d'envoi` illisible, sans code d'école (Q-H4) : la commande
+    `facturation profil verifier` nomme l'école, l'onglet et la colonne à corriger."""
+    return ("Facturation — date limite illisible",
+            f"{_pluriel(nombre, 'école à cycle', 'écoles à cycle')} : date limite d'envoi illisible, préparation "
+            f"le {jour} avec les autres. Lancez : facturation profil verifier")
+
+
 def texte_echec() -> tuple[str, str]:
     """(titre, message) d'une exécution en échec : « Facturation — échec : voir le journal »."""
     return "Facturation — échec", "Voir le journal de la tâche (journal_tache.jsonl, à côté du profil)."

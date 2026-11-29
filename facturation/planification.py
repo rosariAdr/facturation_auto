@@ -26,8 +26,17 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
 - une notification « partie » est un événement `notification` dont `envoyee` est vrai et dont la
   nature n'est pas « échec » : un échec notifié n'empêche pas le rappel du déclenchement suivant ;
   une préparation notifiée le 25 ou après vaut « rappel du 25 » ;
-- une date limite illisible ne donne aucune notification propre (Q-H4 interdit le code de l'école
-  dans une notification) : l'école est préparée le 20 avec les autres ;
+- une date limite illisible (« 15 à 12 h ») n'est jamais préparée seule : l'école est préparée le
+  jour de préparation avec les autres. Avant ce jour (et avant le 25), une notification « date
+  limite illisible » part une fois par mois, un jour sans autre notification, **sans code d'école**
+  (Q-H4 l'emporte sur le « pour <code> » du § 11 : contradiction à trancher par Adrian) ; elle
+  renvoie à `profil verifier`, qui nomme l'école (onglet et colonne) ; code 3 ;
+- le journal de la tâche porte un nom fixe à côté du profil : deux profils d'un même dossier le
+  partagent, et chaque entité n'y lit que ses propres événements (ADR001) ;
+- les règles du MASTER ne sont lues que si la décision en a besoin (avant le jour de préparation,
+  mois non préparé) : un jour sans action ne lit pas la racine, qui peut être absente ;
+- les compteurs facultatifs (factures échues de F-25, signalements de F-23) valent 0 s'ils sont
+  illisibles : la notification de préparation ou de rappel part quand même ;
 - un jour sans action ne télécharge pas l'agenda et ne notifie rien (code 0) ; un jour avec une
   notification rend 3 s'il reste une action à Adrian, 0 sinon (§ 1.6) ;
 - `installer` et `desinstaller` sans confirmation lèvent `ValueError` (« validation explicite
@@ -71,6 +80,7 @@ DELAI_TENTATIVE_S = 60
 
 PREPARER, RAPPEL = "préparer", "rappel"
 OK, ECHEC = "ok", "échec"
+ALERTE = "date limite illisible"      # nature de la notification d'une date limite illisible
 _DATE_LIMITE_RE = re.compile(r"\s*(\d{1,2})(?:\s+\d{1,2}:\d{2})?\s*")
 _MODULE_F23 = "facturation.apres_emission"
 try:  # page de code de la console (cp850 en français) ; « oem » n'existe que sous Windows
@@ -115,12 +125,23 @@ def _jour(evenement: Mapping[str, Any]) -> date | None:
         return None
 
 
+def _cycle_du_lot(regle: RegleEcole) -> bool:
+    return regle.rythme.strip().casefold() == "cycle" and bool(ecoles_du_lot([regle]))
+
+
 def _jour_limite(regle: RegleEcole) -> int | None:
     """Jour J d'une école à cycle du lot 1 dont la date limite se lit « 18 » ou « 18 12:00 »."""
-    if regle.rythme.strip().casefold() != "cycle" or not ecoles_du_lot([regle]):
+    if not _cycle_du_lot(regle):
         return None
     trouve = _DATE_LIMITE_RE.fullmatch(regle.date_limite or "")
     return int(trouve.group(1)) if trouve and 1 <= int(trouve.group(1)) <= 31 else None
+
+
+def dates_illisibles(regles: Mapping[Any, RegleEcole]) -> list[str]:
+    """Codes (triés) des écoles à cycle du lot 1 dont la `Date limite d'envoi`, renseignée, ne se lit
+    pas comme un jour (« 18 » ou « 18 12:00 ») : elles ne sont pas préparées en avance."""
+    return sorted({r.ecole for r in regles.values()
+                   if (r.date_limite or "").strip() and _cycle_du_lot(r) and _jour_limite(r) is None})
 
 
 def actions_du_jour(*, aujourd_hui: date, jour_preparation: int, journal: Sequence[Mapping[str, Any]],
@@ -168,20 +189,71 @@ def actions_du_jour(*, aujourd_hui: date, jour_preparation: int, journal: Sequen
     return []
 
 
+def _illisibles_a_signaler(*, aujourd_hui: date, jour_preparation: int, journal: Sequence[Mapping[str, Any]],
+                           regles: Mapping[Any, RegleEcole]) -> list[str]:
+    """Écoles à date limite illisible à signaler ce jour-là : avant la préparation et le 25, une fois
+    par mois, un jour où aucune autre notification n'est partie."""
+    if aujourd_hui.day >= min(jour_preparation, JOUR_RAPPEL):
+        return []
+    mois = f"{aujourd_hui:%Y-%m}"
+    for e in journal:
+        jour = _jour(e)
+        if e.get("type") == "notification" and e.get("envoyee") is True and jour and (
+                (jour == aujourd_hui and e.get("nature") != ECHEC)
+                or (e.get("nature") == ALERTE and f"{jour:%Y-%m}" == mois)):
+            return []
+    return dates_illisibles(regles)
+
+
+class _ReglesDuMaster(Mapping):
+    """Règles du MASTER lues au premier accès : un jour où la décision s'en passe, la racine (peut-être
+    absente : lecteur Drive pas encore monté) n'est pas lue."""
+
+    def __init__(self, profil: Profil) -> None:
+        self._profil, self._regles = profil, None
+
+    def _lire(self) -> dict:
+        if self._regles is None:
+            from facturation import regles as regles_facturation
+
+            self._regles = regles_facturation.regles_par_ecole(master.lire_master(self._profil.master).regles_facturation)
+        return self._regles
+
+    def __getitem__(self, cle):
+        return self._lire()[cle]
+
+    def __iter__(self):
+        return iter(self._lire())
+
+    def __len__(self) -> int:
+        return len(self._lire())
+
+
+def _prevu(profil: Profil, aujourd_hui: date) -> tuple[list[Action], list[str]]:
+    """(actions du jour, écoles à date limite illisible à signaler) de l'entité du profil."""
+    from facturation import validation
+
+    # Deux profils d'un même dossier partagent le journal de la tâche : chacun n'y lit que son entité.
+    evenements = [e for e in journal.lire_evenements(chemins.journal_tache(profil.chemin))
+                  if e.get("entite") == profil.entite]
+    regles = _ReglesDuMaster(profil)
+    actions = actions_du_jour(
+        aujourd_hui=aujourd_hui, jour_preparation=profil.lancement_jour, journal=evenements, regles=regles,
+        en_attente=lambda mois: validation.reste_a_valider(profil, mois).en_attente,
+    )
+    if actions:
+        return actions, []
+    return actions, _illisibles_a_signaler(aujourd_hui=aujourd_hui, jour_preparation=profil.lancement_jour,
+                                           journal=evenements, regles=regles)
+
+
 def actions_prevues(profil: Profil, *, aujourd_hui: date) -> list[Action]:
-    """`actions_du_jour` sur le journal de la tâche, les règles du MASTER et la préparation du mois.
+    """`actions_du_jour` sur le journal de la tâche (événements de l'entité seulement), les règles du
+    MASTER et la préparation du mois, lus seulement si la décision en a besoin.
 
     Lecture seule. Raises: les erreurs de lecture du MASTER (introuvable, illisible, règles).
     """
-    from facturation import regles as regles_facturation
-    from facturation import validation
-
-    return actions_du_jour(
-        aujourd_hui=aujourd_hui, jour_preparation=profil.lancement_jour,
-        journal=journal.lire_evenements(chemins.journal_tache(profil.chemin)),
-        regles=regles_facturation.regles_par_ecole(master.lire_master(profil.master).regles_facturation),
-        en_attente=lambda mois: validation.reste_a_valider(profil, mois).en_attente,
-    )
+    return _prevu(profil, aujourd_hui)[0]
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -197,6 +269,14 @@ def _module_facultatif(nom: str):
         if exc.name == nom:
             return None
         raise
+
+
+def _compte(lire: Callable[[], Sequence[Any]]) -> int:
+    """Compteur facultatif (F-23, F-25) : 0 s'il est illisible ; la notification part quand même."""
+    try:
+        return len(lire())
+    except Exception:  # noqa: BLE001 — un compteur d'appoint ne fait jamais échouer la tâche
+        return 0
 
 
 def _preparer(profil: Profil, mois: str, *, contenu: bytes, ecoles: Sequence[str] | None, maintenant: datetime,
@@ -218,7 +298,11 @@ def _derouler(profil: Profil, *, maintenant: datetime, contenu_ics: bytes | None
               actions: list[Action], noter: Callable[..., None], avertir: Callable[[str, str, str], None]) -> int:
     from facturation import agenda, notification, validation
 
-    actions += actions_prevues(profil, aujourd_hui=maintenant.date())
+    prevues, illisibles = _prevu(profil, maintenant.date())
+    actions += prevues
+    if illisibles:  # seulement un jour sans action
+        avertir(ALERTE, *notification.texte_date_limite_illisible(len(illisibles), jour=profil.lancement_jour))
+        return 3
     if not actions:
         return 0
     contenu = contenu_ics
@@ -243,11 +327,12 @@ def _derouler(profil: Profil, *, maintenant: datetime, contenu_ics: bytes | None
     mois = actions[0].mois
     reste = validation.reste_a_valider(profil, mois)
     registre = _module_facultatif("facturation.registre")
-    echues = 0
+    echues = signalements = 0
     if registre is not None:
-        echues = len(registre.echues(registre.lire_registre(master.lire_master(profil.master)),
-                                     aujourd_hui=maintenant.date()))
-    signalements = len(f23.signalements_ouverts(profil)) if f23 is not None else 0
+        echues = _compte(lambda: registre.echues(registre.lire_registre(master.lire_master(profil.master)),
+                                                 aujourd_hui=maintenant.date()))
+    if f23 is not None:
+        signalements = _compte(lambda: f23.signalements_ouverts(profil))
     titre, message = notification.texte_notification(actions[0], reste=reste, echues=echues, signalements=signalements)
     avertir(actions[0].nature, titre, message)
     return 3 if reste.en_attente or reste.a_classer or echues or signalements else 0
@@ -300,8 +385,8 @@ def executer_tache(profil_chemin: Path | None = None, *, maintenant: datetime | 
             avertir(ECHEC, "Facturation — profil invalide", "Voir le journal de la tâche (journal_tache.jsonl, à côté du profil).")
         else:
             contexte["entite"] = profil.entite
-            maintenant = maintenant or datetime.now(ZoneInfo(profil.fuseau))
-            code = _derouler(profil, maintenant=maintenant, contenu_ics=contenu_ics, attendre=attendre,
+            instant = maintenant or datetime.now(ZoneInfo(profil.fuseau))  # `maintenant` reste l'horloge injectée
+            code = _derouler(profil, maintenant=instant, contenu_ics=contenu_ics, attendre=attendre,
                              actions=actions, noter=noter, avertir=avertir)
     except BaseException as exc:  # noqa: BLE001 — la tâche planifiée ne lève jamais
         code, erreur = 1, f"{type(exc).__name__} : {masquer_secrets(str(exc))}"
@@ -400,8 +485,17 @@ def _utilisateur() -> str:
 
 
 def _schtasks(lancer: Callable[..., subprocess.CompletedProcess], *arguments: str) -> tuple[int, str]:
-    """(code, sorties standard et d'erreur) de `schtasks <arguments>`."""
-    r = lancer(["schtasks", *arguments], capture_output=True, encoding=_CODEC_CONSOLE, errors="replace", timeout=60)
+    """(code, sorties standard et d'erreur) de `schtasks <arguments>`.
+
+    Raises:
+        PlanificationImpossible: `schtasks` n'a pas répondu dans le délai.
+    """
+    try:
+        r = lancer(["schtasks", *arguments], capture_output=True, encoding=_CODEC_CONSOLE, errors="replace",
+                   timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        raise PlanificationImpossible(
+            f"schtasks {arguments[0]} n'a pas répondu en {exc.timeout:g} s : réessayez dans un moment") from exc
     sorties = [s if isinstance(s, str) else (s or b"").decode(_CODEC_CONSOLE, errors="replace")
                for s in (r.stdout, r.stderr)]
     return r.returncode, "\n".join(s.strip() for s in sorties if s and s.strip())

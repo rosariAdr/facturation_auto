@@ -6,7 +6,9 @@ d'ATTENTION ne bloque pas encore mais le deviendra à un lot suivant.
 
 Depuis F-20, elle signale aussi en ATTENTION un jour de préparation autre que le 20 (ADR027) et,
 sous Windows, une tâche planifiée absente ou qui pointe vers un interpréteur introuvable (lecture
-seule : `schtasks /Query`).
+seule : `schtasks /Query`). `💡 [proposé — à valider]` Elle signale aussi la `Date limite d'envoi`
+illisible d'une école à cycle (onglet, colonne, école) : la notification de la tâche, elle, ne nomme
+pas l'école (Q-H4).
 
 Depuis P-0b, la vérification signale aussi en ATTENTION chaque onglet de suivi que l'outil
 n'a pas pu lire (`Master.suivi_invalide`) et chaque perte qu'un enregistrement du MASTER par
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import shutil
 import sys
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -241,9 +244,23 @@ def _verifier_planification(profil: Profil) -> list[Constat]:
             ATTENTION, "Lancement",
             f"jour = {profil.lancement_jour} dans le profil, [lancement] : ADR027 : mettez jour = 20 (préparation le 20)",
         ))
+    from facturation import planification, regles
+
+    try:
+        with warnings.catch_warnings():  # une règle écartée est signalée à la préparation, pas ici
+            warnings.simplefilter("ignore", regles.RegleEcartee)
+            illisibles = planification.dates_illisibles(
+                regles.regles_par_ecole(master.lire_master(profil.master).regles_facturation))
+    except Exception:  # noqa: BLE001 — MASTER illisible (ERREUR ci-dessus) ou règles refusées à la préparation
+        illisibles = []
+    if illisibles:
+        constats.append(Constat(
+            ATTENTION, "Règles_facturation",
+            f"colonne « Date limite d'envoi » illisible pour {', '.join(illisibles)} (école à cycle) : attendu un "
+            f"jour du mois (« 18 » ou « 18 12:00 ») ; sinon, préparation le {profil.lancement_jour} avec les autres",
+        ))
     if sys.platform != "win32":
         return constats
-    from facturation import planification
 
     try:
         etat = planification.etat_tache(profil)
