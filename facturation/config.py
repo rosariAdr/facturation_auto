@@ -33,10 +33,11 @@ SOURCES_AGENDA = ("ical", "api")
 MOTEURS_PDF = ("libreoffice", "excel")
 DATES_EMISSION = ("premier_du_mois_suivant",)
 
-# Valeurs par défaut validées au cadrage (ADR024 : lancement le 25, émission au 1er).
+# Valeurs par défaut (ADR027 : préparation le 20, émission au 1er). Un profil qui garde
+# `jour = 25` (ADR024) reste valide ; `profil verifier` le signale.
 DEFAUTS = {
     "agenda": {"source": "ical", "fuseau": "Europe/Paris"},
-    "lancement": {"jour": 25, "heure": "16:00", "date_emission": "premier_du_mois_suivant"},
+    "lancement": {"jour": 20, "heure": "16:00", "date_emission": "premier_du_mois_suivant"},
     "pdf": {"moteur": "libreoffice"},
 }
 
@@ -349,8 +350,8 @@ fuseau = "Europe/Paris"
 racine = {_texte_toml(racine_posix)}
 
 [lancement]
-jour = 25                        # prépare tout le mois en cours (ADR024)
-heure = "16:00"                  # heure du lancement le 25 (Q6)
+jour = 20                        # préparation le 20 (ADR027)
+heure = "16:00"                  # heure quotidienne de la tâche planifiée (Q6)
 date_emission = "premier_du_mois_suivant"
 
 [pdf]

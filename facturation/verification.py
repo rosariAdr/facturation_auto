@@ -4,6 +4,10 @@
 problème bloquant (ERREUR) empêcherait de préparer les factures, un point
 d'ATTENTION ne bloque pas encore mais le deviendra à un lot suivant.
 
+Depuis F-20, elle signale aussi en ATTENTION un jour de préparation autre que le 20 (ADR027) et,
+sous Windows, une tâche planifiée absente ou qui pointe vers un interpréteur introuvable (lecture
+seule : `schtasks /Query`).
+
 Depuis P-0b, la vérification signale aussi en ATTENTION chaque onglet de suivi que l'outil
 n'a pas pu lire (`Master.suivi_invalide`) et chaque perte qu'un enregistrement du MASTER par
 l'outil entraînerait (`master.fidelite_aller_retour`, qui travaille sur une copie temporaire).
@@ -67,6 +71,7 @@ def verifier(profil: Profil) -> list[Constat]:
     constats += _verifier_gabarit(profil)
     constats += _verifier_agenda(profil)
     constats += _verifier_pdf(profil)
+    constats += _verifier_planification(profil)
     return constats
 
 
@@ -226,3 +231,35 @@ def _verifier_pdf(profil: Profil) -> list[Constat]:
     if soffice is None:
         return [Constat(ATTENTION, "PDF", "LibreOffice introuvable : nécessaire pour exporter les PDF")]
     return [Constat(OK, "PDF", f"LibreOffice trouvé : {soffice}")]
+
+
+def _verifier_planification(profil: Profil) -> list[Constat]:
+    """Jour de préparation (ADR027) et, sous Windows, tâche planifiée de l'entité (F-20)."""
+    constats: list[Constat] = []
+    if profil.lancement_jour != 20:
+        constats.append(Constat(
+            ATTENTION, "Lancement",
+            f"jour = {profil.lancement_jour} dans le profil, [lancement] : ADR027 : mettez jour = 20 (préparation le 20)",
+        ))
+    if sys.platform != "win32":
+        return constats
+    from facturation import planification
+
+    try:
+        etat = planification.etat_tache(profil)
+    except Exception as exc:  # noqa: BLE001 — la vérification ne fait que lire
+        return constats + [Constat(ATTENTION, "Tâche planifiée", f"état illisible : {exc}")]
+    nom = etat.get("tâche", "")
+    if etat.get("présente") != "oui":
+        constats.append(Constat(
+            ATTENTION, "Tâche planifiée", f"tâche « {nom} » absente : installez-la avec `facturation tache installer`",
+        ))
+    elif etat.get("interpréteur trouvé") != "oui":
+        constats.append(Constat(
+            ATTENTION, "Tâche planifiée",
+            f"la tâche « {nom} » pointe vers un interpréteur introuvable ({etat.get('interpréteur') or 'aucun'}) : "
+            "relancez `facturation tache installer`",
+        ))
+    else:
+        constats.append(Constat(OK, "Tâche planifiée", f"« {nom} », chaque jour à {etat.get('heure')}"))
+    return constats

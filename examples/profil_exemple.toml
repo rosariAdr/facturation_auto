@@ -18,8 +18,8 @@ fuseau = "Europe/Paris"
 racine = "C:/Donnees/Factures"
 
 [lancement]
-jour = 25                         # prépare tout le mois en cours (ADR024)
-heure = "16:00"
+jour = 20                         # préparation le 20 (ADR027)
+heure = "16:00"                   # heure quotidienne de la tâche planifiée
 date_emission = "premier_du_mois_suivant"
 
 [pdf]

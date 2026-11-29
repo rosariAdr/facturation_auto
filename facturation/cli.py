@@ -47,6 +47,7 @@ from facturation.commandes import audit
 from facturation.commandes import registre
 from facturation.commandes import emettre
 from facturation.commandes import signalements
+from facturation.commandes import tache
 
 _COMMANDES = [
     profil,
@@ -57,6 +58,7 @@ _COMMANDES = [
     classer,
     emettre,
     signalements,
+    tache,
 ]
 
 
