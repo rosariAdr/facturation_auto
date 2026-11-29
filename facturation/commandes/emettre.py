@@ -1,7 +1,8 @@
 """Commandes `facturation valider`, `facturation emettre` et `facturation etat` (F-17, PROC00 étapes 4 à 7).
 
     facturation valider [--mois AAAA-MM] [--facture ID|F<n> (--oui --empreinte XXXXXXXX [--accepter-a-classer]
-                        | --non [--commentaire "…"] | --corriger --commentaire "…")] [--profil CHEMIN]
+                        | --non [--commentaire "…"] | --corriger --commentaire "…")] [--fichier AGENDA.ics]
+                        [--profil CHEMIN]
     facturation emettre [--mois AAAA-MM] [--facture ID …] [--fichier AGENDA.ics] [--sans-recontrole] [--dry-run]
                         [--oui] [--profil CHEMIN]
     facturation emettre --abandonner N° --raison "…" [--oui]
@@ -56,6 +57,8 @@ def ajouter(sous) -> None:
     valider.add_argument("--accepter-a-classer", action="store_true",
                          help="Laisser hors facture les créneaux encore à classer dans la période")
     valider.add_argument("--commentaire", default="", help="Commentaire (obligatoire avec --corriger)")
+    valider.add_argument("--fichier", type=Path, default=None,
+                         help="Lire un fichier .ics local au lieu de télécharger l'agenda pour le recalcul")
     valider.add_argument("--profil", type=Path, default=None, help="Profil à utiliser (défaut : emplacement standard)")
     valider.set_defaults(func=_valider)
 
@@ -111,11 +114,12 @@ def _resoudre(demande: str, preparation, numeros) -> str | None:
 
 
 class _Agenda:
-    """Contenu de l'agenda, téléchargé au premier besoin puis gardé pour les validations suivantes."""
+    """Contenu de l'agenda (lu par `--fichier`, sinon téléchargé au premier besoin), gardé pour les
+    validations suivantes."""
 
-    def __init__(self, profil):
+    def __init__(self, profil, contenu: bytes | None = None):
         self.profil = profil
-        self.contenu: bytes | None = None
+        self.contenu = contenu
 
     def lire(self) -> bytes:
         if self.contenu is None:
@@ -138,14 +142,14 @@ def _reste(profil, mois) -> int:
     return 3 if reste.a_valider or reste.a_revalider else 0
 
 
-def _interactif(profil, mois, preparation, numeros, *, seule: str | None) -> int:
+def _interactif(profil, mois, preparation, numeros, *, seule: str | None, contenu: bytes | None = None) -> int:
     """Boucle de validation sur les factures à valider ou à revalider ; rend 1 si l'agenda manque."""
     from facturation import agenda, journal, master
     from facturation import preparation as prp
     from facturation import validation
 
     etats = prp.etats_de_validation(profil, preparation)
-    lecteur = _Agenda(profil)
+    lecteur = _Agenda(profil, contenu)
     for brouillon in preparation.brouillons:
         if seule is not None and brouillon.identifiant != seule:
             continue
@@ -205,6 +209,18 @@ def _interactif(profil, mois, preparation, numeros, *, seule: str | None) -> int
     return 0
 
 
+def _lire_fichier_agenda(chemin: Path | None) -> tuple[bool, bytes | None]:
+    """Contenu de `--fichier` (None sans l'option) ; (False, None) après un `[ERREUR]` qui nomme le fichier."""
+    if chemin is None:
+        return True, None
+    try:
+        return True, chemin.read_bytes()
+    except OSError as exc:
+        raison = "fichier introuvable" if isinstance(exc, FileNotFoundError) else (exc.strerror or str(exc))
+        _erreur(f"Agenda — impossible de lire {chemin} : {raison}")
+        return False, None
+
+
 def _valider(args: argparse.Namespace) -> int:
     from facturation import agenda, master
     from facturation import preparation as prp
@@ -230,9 +246,12 @@ def _valider(args: argparse.Namespace) -> int:
             connues = ", ".join(f"{k} = {v}" for k, v in numeros.items() if k.startswith("F")) or "aucune"
             _erreur(f"Validation — facture « {args.facture} » inconnue dans la préparation du mois (factures : {connues})")
             return 1
+    lu, contenu = _lire_fichier_agenda(args.fichier)
+    if not lu:
+        return 1
     decision = "oui" if args.oui else "non" if args.non else "corriger" if args.corriger else None
     if decision is None:
-        if _interactif(profil, mois, preparation, numeros, seule=seule) != 0:
+        if _interactif(profil, mois, preparation, numeros, seule=seule, contenu=contenu) != 0:
             return 1
         return _reste(profil, mois)
     if seule is None:
@@ -241,7 +260,7 @@ def _valider(args: argparse.Namespace) -> int:
     try:
         enregistree = validation.valider(
             profil, mois, seule, decision=decision, empreinte_saisie=args.empreinte, commentaire=args.commentaire,
-            accepter_a_classer=args.accepter_a_classer,
+            accepter_a_classer=args.accepter_a_classer, contenu_ics=contenu,
         )
     except (validation.ValidationRefusee, ValueError, master.MasterVerrouille, agenda.AgendaIndisponible,
             OSError) as exc:
@@ -372,14 +391,9 @@ def _emettre(args: argparse.Namespace) -> int:
     if not _confirmer(args.oui, "\nLancer l'émission ?"):
         print("Émission non lancée : rien n'a été écrit.")
         return 3 if a_emettre else 0
-    contenu = None
-    if args.fichier is not None:
-        try:
-            contenu = args.fichier.read_bytes()
-        except OSError as exc:
-            raison = "fichier introuvable" if isinstance(exc, FileNotFoundError) else (exc.strerror or str(exc))
-            _erreur(f"Agenda — impossible de lire {args.fichier} : {raison}")
-            return 1
+    lu, contenu = _lire_fichier_agenda(args.fichier)
+    if not lu:
+        return 1
     try:
         rapport = emission.emettre(profil, mois, identifiants=identifiants, contenu_ics=contenu,
                                    recontrole=not args.sans_recontrole)
