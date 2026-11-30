@@ -4,6 +4,12 @@
 problème bloquant (ERREUR) empêcherait de préparer les factures, un point
 d'ATTENTION ne bloque pas encore mais le deviendra à un lot suivant.
 
+Depuis F-20, elle signale aussi en ATTENTION un jour de préparation autre que le 20 (ADR027) et,
+sous Windows, une tâche planifiée absente ou qui pointe vers un interpréteur introuvable (lecture
+seule : `schtasks /Query`). `💡 [proposé — à valider]` Elle signale aussi la `Date limite d'envoi`
+illisible d'une école à cycle (onglet, colonne, école) : la notification de la tâche, elle, ne nomme
+pas l'école (Q-H4).
+
 Depuis P-0b, la vérification signale aussi en ATTENTION chaque onglet de suivi que l'outil
 n'a pas pu lire (`Master.suivi_invalide`) et chaque perte qu'un enregistrement du MASTER par
 l'outil entraînerait (`master.fidelite_aller_retour`, qui travaille sur une copie temporaire).
@@ -18,6 +24,7 @@ from __future__ import annotations
 
 import shutil
 import sys
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -67,6 +74,7 @@ def verifier(profil: Profil) -> list[Constat]:
     constats += _verifier_gabarit(profil)
     constats += _verifier_agenda(profil)
     constats += _verifier_pdf(profil)
+    constats += _verifier_planification(profil)
     return constats
 
 
@@ -226,3 +234,49 @@ def _verifier_pdf(profil: Profil) -> list[Constat]:
     if soffice is None:
         return [Constat(ATTENTION, "PDF", "LibreOffice introuvable : nécessaire pour exporter les PDF")]
     return [Constat(OK, "PDF", f"LibreOffice trouvé : {soffice}")]
+
+
+def _verifier_planification(profil: Profil) -> list[Constat]:
+    """Jour de préparation (ADR027) et, sous Windows, tâche planifiée de l'entité (F-20)."""
+    constats: list[Constat] = []
+    if profil.lancement_jour != 20:
+        constats.append(Constat(
+            ATTENTION, "Lancement",
+            f"jour = {profil.lancement_jour} dans le profil, [lancement] : ADR027 : mettez jour = 20 (préparation le 20)",
+        ))
+    from facturation import planification, regles
+
+    try:
+        with warnings.catch_warnings():  # une règle écartée est signalée à la préparation, pas ici
+            warnings.simplefilter("ignore", regles.RegleEcartee)
+            illisibles = planification.dates_illisibles(
+                regles.regles_par_ecole(master.lire_master(profil.master).regles_facturation))
+    except Exception:  # noqa: BLE001 — MASTER illisible (ERREUR ci-dessus) ou règles refusées à la préparation
+        illisibles = []
+    if illisibles:
+        constats.append(Constat(
+            ATTENTION, "Règles_facturation",
+            f"colonne « Date limite d'envoi » illisible pour {', '.join(illisibles)} (école à cycle) : attendu un "
+            f"jour du mois (« 18 » ou « 18 12:00 ») ; sinon, préparation le {profil.lancement_jour} avec les autres",
+        ))
+    if sys.platform != "win32":
+        return constats
+
+    try:
+        etat = planification.etat_tache(profil)
+    except Exception as exc:  # noqa: BLE001 — la vérification ne fait que lire
+        return constats + [Constat(ATTENTION, "Tâche planifiée", f"état illisible : {exc}")]
+    nom = etat.get("tâche", "")
+    if etat.get("présente") != "oui":
+        constats.append(Constat(
+            ATTENTION, "Tâche planifiée", f"tâche « {nom} » absente : installez-la avec `facturation tache installer`",
+        ))
+    elif etat.get("interpréteur trouvé") != "oui":
+        constats.append(Constat(
+            ATTENTION, "Tâche planifiée",
+            f"la tâche « {nom} » pointe vers un interpréteur introuvable ({etat.get('interpréteur') or 'aucun'}) : "
+            "relancez `facturation tache installer`",
+        ))
+    else:
+        constats.append(Constat(OK, "Tâche planifiée", f"« {nom} », chaque jour à {etat.get('heure')}"))
+    return constats

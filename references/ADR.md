@@ -736,7 +736,7 @@ ADR027 fixe le calendrier : préparation le 20, rappels le 25 puis chaque jour d
 - Chaque exécution est notée au journal de la tâche, à côté du profil, même en cas d'échec (schéma de `facturation/journal.py`).
 
 ### Conséquences
-- En cours de réalisation (F-20) ; le profil passera du jour 25 au jour 20 par défaut
+- Implémenté par F-20 : `facturation tache installer | desinstaller | etat | executer` (`facturation/planification.py`, `notification.py`) ; le jour de préparation par défaut du profil passe de 25 à 20
 - La date d'émission d'une école à cycle reste ouverte (ADR036, point a)
 
 ---

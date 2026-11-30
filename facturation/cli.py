@@ -21,6 +21,7 @@ Lot 1 :
     facturation etat [--mois AAAA-MM]   # F-17, lecture seule
     facturation recontroler [--mois AAAA-MM | --du … --au …] [--fichier AGENDA.ics]   # F-23, sans rien modifier
     facturation signalements [--tous] | signalements traiter ID --suite …   # F-23
+    facturation tache installer | desinstaller | etat | executer [--simuler --date JJ/MM/AAAA]   # F-20
 Toutes acceptent `--profil CHEMIN`.
 
 `preparer` écrit les brouillons et les aperçus sous `_sorties/<AAAA-MM>/`, `audit` son rapport
@@ -47,6 +48,7 @@ from facturation.commandes import audit
 from facturation.commandes import registre
 from facturation.commandes import emettre
 from facturation.commandes import signalements
+from facturation.commandes import tache
 
 _COMMANDES = [
     profil,
@@ -57,6 +59,7 @@ _COMMANDES = [
     classer,
     emettre,
     signalements,
+    tache,
 ]
 
 

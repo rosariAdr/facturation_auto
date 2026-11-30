@@ -28,7 +28,7 @@ Factures mensuelles d'un formateur indépendant, à partir de son agenda de cour
 | Valider chaque facture, puis l'émettre (numéro, onglet, journal `Sessions`, registre, PDF), avec reprise après un arrêt | Disponible (F-17, ADR021) | `facturation valider [--mois AAAA-MM] [--fichier agenda.ics]` (oui / non / corriger, facture par facture) ; `facturation emettre [--mois AAAA-MM] [--dry-run]` (plan, « oui », puis émission ; relancer après un arrêt reprend sans rien doubler) ; `facturation etat` ; `emettre --abandonner N° --raison …`. Rien n'est envoyé : la liste est dans `a_envoyer.txt` |
 | Tenir le suivi `Cours` | Disponible (F-17b) | Mis à jour par `facturation emettre` (heures facturées, heures à facturer, N° de facture lié) ; une ligne introuvable, en double ou à formule est laissée à faire à la main, avec un avertissement, sans bloquer la facture |
 | Signaler une séance modifiée après émission | Disponible (F-23) | `facturation recontroler [--mois AAAA-MM] [--fichier agenda.ics]`, puis `facturation signalements` et `signalements traiter ID --suite …` ; rien n'est modifié : la correction se fait par un avoir, jamais en modifiant la facture émise (avis de l'expert-comptable, ADR036), et l'avoir reste à faire à la main |
-| Préparer le 20, rappeler le 25 et du 28 à la fin du mois | Prévu, lot 1 (F-20, ADR027) | `facturation preparer` se lance à la main ; le profil porte encore le 25 par défaut |
+| Préparer le 20, rappeler le 25 et du 28 à la fin du mois | Disponible (F-20, ADR027, ADR035) | `facturation tache installer` (une fois, avec confirmation) : la tâche planifiée prépare et notifie seule, sans jamais valider ni émettre ; `facturation tache etat`, `tache executer --simuler --date JJ/MM/AAAA` |
 | Mentions légales de l'ADR030 (échéance, contrat, NDA, pénalités, 40 €…) | Disponible (F-24) | Écrites par `nouvelle_facture.py` ; refus si le NDA ou « EI » manque ; dans la préparation, leur absence bloque le brouillon |
 | Appli .exe, brouillons Gmail, tableau de bord de suivi | Prévu, lot 2 | Après une phase de design (ADR032) |
 | Formulaire d'onboarding à envoyer aux écoles | Idée | — |
@@ -106,7 +106,7 @@ L'adresse iCal secrète se trouve dans Google Agenda (navigateur) : survoler l'a
 
 `verifier` contrôle sans rien écrire : dossier de données et MASTER, onglets, coordonnées de l'émetteur, destinataires incomplets, gabarit, adresse iCal secrète (jamais affichée), LibreOffice. Il signale aussi un onglet de suivi que l'outil ignore faute de colonne, et ce qu'un enregistrement du MASTER par l'outil perdrait (contrôle fait sur une copie). Code de retour 1 en cas d'erreur bloquante. Exemple commenté : [examples/profil_exemple.toml](examples/profil_exemple.toml).
 
-Valeurs par défaut du profil aujourd'hui : préparation le 25 du mois à 16 h, factures datées du 1er du mois suivant, agenda lu par adresse iCal, PDF par LibreOffice. Décision du 23/11/2026 (ADR027) : préparation le 20, avec rappels ; le défaut changera avec F-20.
+Valeurs par défaut du profil : préparation le 20 du mois à 16 h (ADR027), factures datées du 1er du mois suivant, agenda lu par adresse iCal, PDF par LibreOffice. Un profil écrit avant F-20 porte `jour = 25` en clair : il reste valide, et `facturation profil verifier` demande de passer à 20.
 
 ## Racine de données
 

@@ -70,7 +70,7 @@ La préparation n'écrit que sous `_sorties/<AAAA-MM>/`, sous le verrou de l'ent
 
 **Reste manuel, ou à venir :**
 
-- **Planification et rappels (F-20)** : `facturation preparer` se lance à la main ; ni tâche planifiée ni notification.
+- **Installation de la tâche planifiée (F-20)** : `facturation tache installer` se lance une fois, à la main, sur le PC d'Adrian (recette manuelle, hors porte).
 - **Étape B (F-16b)** : les décisions d'Adrian s'écrivent avec `facturation classer` (créneau par créneau de la file, puis « Garder comme règle ? » : la règle gardée va dans `Correspondances`) et `facturation corriger` (exclure une séance avec sa raison, réintégrer, saisir un bon de commande, annuler une décision) ; on relance ensuite `facturation preparer`, puis `facturation valider`.
 - **Bascule** : les factures faites à la main pendant la bascule sont reportées dans `Sessions` et dans `Factures` : `facturation registre initialiser --reprendre-historique` ajoute au registre les N° de `Sessions` qui y manquent, avec l'école, la période et le total ; la date d'émission et l'échéance restent vides, à compléter dans Excel, car l'outil ne les invente jamais.
 - **Avoir (second temps de F-23)** : `facturation recontroler` signale une séance modifiée après émission, mais l'avoir se fait encore à la main.
@@ -83,7 +83,9 @@ La préparation n'écrit que sous `_sorties/<AAAA-MM>/`, sous le verrou de l'ent
 | Le 25 | Nouvelle notification de validation. |
 | Du 28 au dernier jour | Une notification par jour tant qu'une facture reste à valider. |
 | Le 1er du mois suivant | Date d'émission des factures. Adrian programme l'envoi lui-même. |
-| Avant sa date limite | Une école à cycle propre est préparée selon sa règle (`Règles_facturation`). |
+| Avant sa date limite | Une école à cycle propre est préparée seule, 5 jours avant sa date limite (`Règles_facturation`). |
+
+La tâche planifiée (`facturation tache`, F-20, ADR035) tourne chaque jour à l'heure du profil et à l'ouverture de session : elle rattrape une préparation manquée, n'envoie qu'une notification par jour, sans montant ni nom d'école, et ne valide ni n'émet jamais.
 
 Si le PC est éteint, le lancement a lieu au démarrage de session suivant.
 
@@ -94,7 +96,7 @@ Si le PC est éteint, le lancement a lieu au démarrage de session suivant.
 
 ### Étape A — Préparation (auto, F-10 à F-16, F-20)
 
-Outillée par `facturation preparer` et `facturation apercu` (F-16a), sauf le lancement planifié (F-20).
+Outillée par `facturation preparer` et `facturation apercu` (F-16a) ; lancée seule le 20 par la tâche planifiée (`facturation tache`, F-20).
 
 1. Lire l'agenda des cours par l'adresse iCal (ADR019) : récurrences, exceptions, changements d'heure.
 2. Classer chaque créneau (ADR016, ADR028) : code d'événement, puis `Correspondances` ; sinon **file à classer**, jamais facturée par défaut.
