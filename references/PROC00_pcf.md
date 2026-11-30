@@ -72,7 +72,7 @@ La préparation n'écrit que sous `_sorties/<AAAA-MM>/`, sous le verrou de l'ent
 
 - **Planification et rappels (F-20)** : `facturation preparer` se lance à la main ; ni tâche planifiée ni notification.
 - **Étape B (F-16b)** : les décisions d'Adrian s'écrivent avec `facturation classer` (créneau par créneau de la file, puis « Garder comme règle ? » : la règle gardée va dans `Correspondances`) et `facturation corriger` (exclure une séance avec sa raison, réintégrer, saisir un bon de commande, annuler une décision) ; on relance ensuite `facturation preparer`, puis `facturation valider`.
-- **Étape C (F-17b)** : le suivi `Cours` se tient encore à la main après l'émission (étape « sans objet » de `emettre`). Les factures faites à la main pendant la bascule sont reportées dans `Sessions` et dans `Factures` : `facturation registre initialiser --reprendre-historique` ajoute au registre les N° de `Sessions` qui y manquent, avec l'école, la période et le total ; la date d'émission et l'échéance restent vides, à compléter dans Excel, car l'outil ne les invente jamais.
+- **Bascule** : les factures faites à la main pendant la bascule sont reportées dans `Sessions` et dans `Factures` : `facturation registre initialiser --reprendre-historique` ajoute au registre les N° de `Sessions` qui y manquent, avec l'école, la période et le total ; la date d'émission et l'échéance restent vides, à compléter dans Excel, car l'outil ne les invente jamais.
 - **Séance modifiée après émission (F-23)** : pas encore de signalement automatique ; l'aperçu cite `facturation recontroler`, qui n'existe pas encore. L'audit montre les écarts entre l'agenda et `Sessions`.
 
 ### Le calendrier du mois (ADR027)
@@ -111,13 +111,13 @@ Classement et corrections outillés par F-16b (`facturation classer`, `facturati
 
 ### Étape C — Émission (auto, F-15, F-17, F-24)
 
-Outillée par `facturation emettre` (F-17), sauf le suivi `Cours` (F-17b), encore à la main.
+Outillée par `facturation emettre` (F-17, et F-17b pour le suivi `Cours`).
 
 Pour chaque facture validée, dans l'ordre :
 1. Attribuer le numéro (ADR029).
 2. Écrire l'onglet du classeur de l'école (gabarit + module, mentions de l'ADR030).
 3. Écrire le journal `Sessions` (règle de l'ADR003 amendé, voir plus bas).
-4. Mettre à jour `Cours` (heures facturées, heures à facturer, n° de facture lié, statut) et le registre `Factures`.
+4. Mettre à jour `Cours` (heures facturées, heures à facturer, n° de facture lié ; le statut reste à la main) et le registre `Factures`.
 5. Exporter le PDF par LibreOffice, à côté du classeur.
 6. Contrôle après écriture (voir plus bas).
 
