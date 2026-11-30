@@ -1,6 +1,7 @@
 """Suivi `Cours` : logique sur une feuille `Cours` fictive (F-17b ; banque de tests : T-CRS-01 à T-CRS-04 du
-contrat, et T-CRS-05 à T-CRS-14 pour les autres points du contrat ; l'étape `cours` dans une émission
-complète est dans `tests/integration/test_cours.py`).
+contrat, T-CRS-05 à T-CRS-14 pour les autres points du contrat, T-CRS-17, T-CRS-18 et T-CRS-23 à
+T-CRS-26 pour les constats de revue ; l'étape `cours` dans une émission complète est dans
+`tests/integration/test_cours.py`).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.cours` lui-même, pour
 que l'absence du module fasse échouer les tests sans bloquer la collecte des autres. Données fictives : la
@@ -519,3 +520,129 @@ def test_t_crs_02_autre_brouillon_autre_ligne(brouillons):
     texte = texte_des(crs().mettre_a_jour_cours(seule_abc, eco, "R_ECO001", ecoles=ECOLES))
     assert instantane(seule_abc) == avant
     assert A_LA_MAIN in texte and "Économie" in texte and "L3" in texte, texte
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Constats de revue de F-17b (T-CRS-17, T-CRS-18, T-CRS-23 à T-CRS-26)
+# ──────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("module", "promotion"),
+    [("statistiques", "M1"), ("Statistiques", " m1 ")],
+    ids=["module-casse", "promotion-casse-espaces"],
+)
+def test_t_crs_17_meme_cours_ecrit_de_deux_facons_compte_toutes_ses_heures(abc, module, promotion):
+    """T-CRS-17 — un même cours écrit avec une autre casse ou d'autres espaces dans le brouillon (la
+    dernière séance de ABC en « statistiques », par une correspondance ou un classement ponctuel) reste un
+    seul cours, comme pour la ligne retenue : ses 9 h sont toutes inscrites (6 h + 3 h), jamais seulement
+    celles d'une graphie, et la sonde dit « faite » ensuite."""
+    lignes = list(abc.lignes)
+    lignes[-1] = replace(lignes[-1], module=module, promotion=promotion)
+    melange = replace(abc, lignes=tuple(lignes))
+    assert {(l.module, l.promotion) for l in melange.lignes} == {CLE_ABC, (module, promotion)}  # garde du jeu
+    ws = feuille(ligne(facturees=0, a_facturer=20))
+
+    assert mettre_a_jour(ws, melange) == []
+
+    assert (ws["F2"].value, ws["G2"].value, ws["H2"].value) == (9, 11, N_ABC)
+    assert a_jour(ws, melange) is True
+
+
+def test_t_crs_18_un_cours_en_defaut_nomme_aussi_le_cours_non_ecrit(deux_cours):
+    """T-CRS-18 — un brouillon à deux cours dont un seul a sa ligne (Statistiques / M1, 6 h ; Probabilités /
+    M2 introuvable) : l'avertissement nomme le cours introuvable et, si rien n'est écrit (tout ou rien), le
+    cours sans problème laissé lui aussi « à mettre à jour à la main » ; sinon, la ligne de Statistiques
+    reçoit exactement ses 6 h et le N°, et rien d'autre ne change. Jamais un cours non écrit passé sous
+    silence."""
+    ws = feuille(ligne("ABC", "Statistiques", "M1", facturees=0, a_facturer=20))
+    avant = instantane(ws)
+
+    texte = texte_des(mettre_a_jour(ws, deux_cours))
+
+    assert A_LA_MAIN in texte and "Probabilités" in texte and "M2" in texte, texte
+    if instantane(ws) == avant:  # tout ou rien : le cours sans problème n'est pas écrit non plus
+        assert re.search(r"Statistiques\s*/\s*M1", texte), texte
+    else:
+        assert (ws["F2"].value, ws["G2"].value, ws["H2"].value) == (6, 14, N_ABC)
+        assert sauf(instantane(ws), *cibles(2)) == sauf(avant, *cibles(2))
+
+
+def test_t_crs_23_valeur_historique_non_textuelle_jamais_reecrite(abc):
+    """T-CRS-23 — § 15 : une valeur historique de « N° Facture liée » qui n'est pas du texte (une date
+    saisie dans Excel, affichée 01/10/2026) n'est jamais réécrite sous une autre forme
+    (« 2026-10-01 00:00:00, R_ABC001 ») : soit rien n'est écrit, avec l'avertissement « à mettre à jour
+    à la main », soit la valeur écrite commence par la forme affichée."""
+    from datetime import datetime
+
+    ws = feuille(ligne(facturees=6, a_facturer=20))
+    ws["H2"] = datetime(2026, 10, 1)
+    ws["H2"].number_format = "DD/MM/YYYY"
+    avant = instantane(ws)
+
+    avertissements = mettre_a_jour(ws, abc)
+
+    if avertissements:
+        assert instantane(ws) == avant
+        assert A_LA_MAIN in texte_des(avertissements)
+    else:
+        valeur = ws["H2"].value
+        assert isinstance(valeur, str) and valeur.startswith("01/10/2026") and valeur.endswith(N_ABC), valeur
+
+
+@pytest.mark.parametrize(
+    ("liee", "attendu"),
+    [
+        ("R_ABC000\nR_ABC001", True),
+        ("R_ABC000 / R_ABC001", True),
+        ("R_ABC000 R_ABC001", True),
+        ("R_ABC0010", False),
+        ("XR_ABC001", False),
+    ],
+    ids=["retour-a-la-ligne", "barre-oblique", "espace", "numero-plus-long", "prefixe-colle"],
+)
+def test_t_crs_24_numero_saisi_a_la_main_reconnu_comme_mot_entier(abc, liee, attendu):
+    """T-CRS-24 — un N° saisi à la main dans « N° Facture liée » après un avertissement, sur une nouvelle
+    ligne (Alt+Entrée), après « / » ou après un espace, est reconnu : la sonde dit « faite » et la mise à
+    jour ne change aucune cellule (sinon une reprise compterait les heures deux fois). Un autre N° qui le
+    contient (R_ABC0010, XR_ABC001) n'est pas le N°."""
+    ws = feuille(ligne(facturees=15, a_facturer=11, liee=liee))
+    avant = instantane(ws)
+
+    assert a_jour(ws, abc) is attendu
+    mettre_a_jour(ws, abc)
+    assert (instantane(ws) == avant) is attendu
+
+
+def test_t_crs_25_valeur_historique_en_egal_reste_du_texte(abc, tmp_path):
+    """T-CRS-25 — une valeur historique de « N° Facture liée » qui commence par « = », stockée en texte,
+    reste du texte une fois le N° ajouté (une valeur, jamais une formule, § 1.4), y compris relue après
+    enregistrement."""
+    from openpyxl import load_workbook
+
+    ws = feuille(ligne(facturees=6, a_facturer=20))
+    ws["H2"].value = "=R_ABC000"
+    ws["H2"].data_type = "s"
+
+    assert mettre_a_jour(ws, abc) == []
+
+    attendu = f"=R_ABC000, {N_ABC}"
+    assert (ws["H2"].value, ws["H2"].data_type) == (attendu, "s")
+    chemin = tmp_path / "cours_fictif.xlsx"
+    ws.parent.save(chemin)
+    relu = load_workbook(chemin)["Cours"]["H2"]
+    assert (relu.value, relu.data_type) == (attendu, "s")
+
+
+def test_t_crs_26_ligne_saisie_en_nfd_reconnue(brouillons):
+    """T-CRS-26 — un module saisi en forme décomposée (NFD, « É » = « E » + accent, fréquent après un
+    copier-coller) est le même que celui du brouillon : le brouillon ECO (Économie / L3, 6 h) met à jour
+    cette ligne."""
+    import unicodedata
+
+    module = unicodedata.normalize("NFD", "Économie")
+    assert module != unicodedata.normalize("NFC", module)  # garde : la chaîne est bien décomposée
+    ws = feuille(ligne("ECO", module, "L3", facturees=3, a_facturer=17))
+
+    assert crs().mettre_a_jour_cours(ws, brouillons[ECO], "R_ECO001", ecoles=ECOLES) == []
+    assert (ws["F2"].value, ws["G2"].value, ws["H2"].value) == (9, 11, "R_ECO001")

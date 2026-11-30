@@ -1,7 +1,7 @@
 """Suivi `Cours` dans une émission complète, avec reprise et abandon (F-17b ; banque de tests : T-CRS-01
 à T-CRS-03 et T-CRS-11 à T-CRS-13 sur le parcours d'émission, T-CRS-15 (l'étape `cours` du bloc A) et
-T-CRS-16 (abandon après l'étape) ; la logique sur une feuille `Cours` seule est dans
-`tests/unit/test_cours.py`).
+T-CRS-16 (abandon après l'étape), T-CRS-19 à T-CRS-22 et T-CRS-27 à T-CRS-29 (constats de revue) ; la
+logique sur une feuille `Cours` seule est dans `tests/unit/test_cours.py`).
 
 Tests d'acceptation écrits avant l'implémentation : l'étape `cours` de F-17 est toujours « sans objet »
 (« suivi Cours : à mettre à jour à la main en attendant F-17b ») ; ces tests attendent la mise à jour de
@@ -49,7 +49,8 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from facturation import fichiers, journal
+from facturation import chemins, fichiers, journal
+from tests import aide_preparation as aide
 from tests.aide_emission import (
     ABC,
     ECO,
@@ -59,14 +60,20 @@ from tests.aide_emission import (
     N_ECO,
     cellules,
     cite,
+    contenu_emission,
     emettre,
+    emi,
+    etat,
     evenements_ecritures,
     faux_convertisseur,
     lignes_onglet,
     onglets,
     patcher_partout,
     pcf_restaure,  # noqa: F401  (fixture)
+    preparer_mois,
     scenario,
+    sha256,
+    valider_dans_le_journal,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("pcf_restaure")]
@@ -459,3 +466,143 @@ def test_t_crs_16_abandon_sans_mise_a_jour_de_cours_ne_demande_rien(tmp_path, mo
     assert code == 0, sortie
     assert "abandonnée" in sortie, sortie  # garde : la sortie est bien celle de l'abandon
     assert not _RETIREZ.search(sortie), sortie
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Constats de revue de F-17b (T-CRS-19 à T-CRS-22, T-CRS-27 à T-CRS-29)
+# ──────────────────────────────────────────────────────────────────────
+
+
+def _sans_ligne_abc() -> list[dict]:
+    """Jeu dont la ligne de ABC est Statistiques / M2 : aucune ligne pour (ABC, Statistiques, M1)."""
+    lignes = cours_fictif()
+    lignes[0] = _ligne("ABC", "Statistiques", "M2")
+    return lignes
+
+
+def test_t_crs_19_avertissement_montre_a_l_emission(tmp_path, monkeypatch, capsys):
+    """T-CRS-19 — § 1.6 : `facturation emettre --oui` avec une ligne `Cours` introuvable pour ABC montre
+    l'avertissement à Adrian (sortie de la commande ou `a_envoyer.txt`) : « à mettre à jour à la main »,
+    avec le cours (Statistiques / M1). Il ne reste pas seulement dans `_sorties/journal.jsonl`. Code 3 :
+    une action d'Adrian est requise (§ 1.6) `💡 [proposé — à valider]`."""
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, cours=_sans_ligne_abc())
+    agenda = tmp_path / "agenda_fictif.ics"
+    agenda.write_bytes(contenu_emission())
+
+    code, sortie = _cli(["emettre", "--mois", MOIS, "--fichier", str(agenda), "--oui", "--profil", str(p.chemin)],
+                        capsys)
+
+    assert_sans_objet_avec_avertissement(p, N_ABC, "Statistiques", "M1")  # garde : l'étape a bien averti
+    a_envoyer = chemins.dossier_mois(p, MOIS) / "a_envoyer.txt"
+    montre = sortie + (a_envoyer.read_text(encoding="utf-8") if a_envoyer.is_file() else "")
+    assert A_LA_MAIN in montre and "Statistiques" in montre and "M1" in montre, montre
+    assert code == 3, sortie
+
+
+def test_t_crs_20_plan_annonce_l_etape_cours(tmp_path):
+    """T-CRS-20 — AGENTS.md § 7 (aperçu avant toute écriture dans le MASTER) : le plan d'émission, montré
+    avant la confirmation et par `--dry-run`, annonce l'étape `cours` de chaque facture à émettre, puisque
+    `emettre` écrit désormais dans l'onglet `Cours`."""
+    p, _ = scenario(tmp_path, cours=cours_fictif())
+
+    plan = emi().plan_emission(p, MOIS)
+
+    (ligne_abc,) = [l for l in plan.splitlines() if ABC in l]
+    assert re.search(r"\bcours\b", ligne_abc, re.IGNORECASE), plan
+
+
+def test_t_crs_21_abandon_puis_reemission_ne_compte_pas_deux_fois(tmp_path, monkeypatch):
+    """T-CRS-21 — R_ABC001 arrêtée au PDF après l'étape `cours` (9 h inscrites), abandonnée sans que son N°
+    soit retiré de `Cours`, puis revalidée et émise sous R_ABC002 : les 9 h ne sont pas inscrites une
+    seconde fois. Soit la ligne garde 9 h, soit l'étape `cours` de R_ABC002 est « sans objet » avec un
+    avertissement qui cite R_ABC001 `💡 [proposé — à valider]`."""
+    p, _ = scenario(tmp_path, valides=(ABC,), cours=cours_fictif())
+    with monkeypatch.context() as m:
+        faux_convertisseur(m, echec="conversion impossible (fictif)")
+        emettre(p)
+    assert cours(p)[0]["Heures facturées (h)"] == 9  # garde : l'étape cours est faite
+    emi().abandonner(p, N_ABC, raison="Contrôle rouge (fictif)", confirme=True)
+    valider_dans_le_journal(p, preparer_mois(p), ABC)
+    faux_convertisseur(monkeypatch)
+
+    rapport = emettre(p)
+
+    assert_emise_sans_blocage(rapport, ABC, "R_ABC002")
+    abc = cours(p)[0]
+    if abc["Heures facturées (h)"] != 9:
+        statut, detail = statut_cours(p, "R_ABC002")
+        assert statut == "sans objet" and N_ABC in detail and A_LA_MAIN in detail, (abc, statut, detail)
+
+
+def test_t_crs_22_erreur_imprevue_a_l_etape_cours_ne_bloque_pas(tmp_path, monkeypatch):
+    """T-CRS-22 — § 9 (« elle ne bloque jamais la facture ») : l'enregistrement du MASTER de l'étape `cours`
+    échoue (classeur verrouillé) : ABC est émise quand même, l'étape `cours` est « sans objet » avec
+    l'avertissement « à mettre à jour à la main », et `Cours` est inchangé."""
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, valides=(ABC,), cours=cours_fictif())
+    avant = cellules_cours(p)
+    original = fichiers.enregistrer_classeur_atomique
+    du_master: list[Path] = []
+
+    def enregistrer(wb, chemin):
+        if Path(chemin).resolve() == Path(p.master).resolve():
+            du_master.append(Path(chemin))
+            if len(du_master) == 2:  # master, puis cours (T-CRS-15), puis finalisation
+                raise fichiers.ClasseurVerrouille("MASTER ouvert ailleurs (fictif)")
+        return original(wb, chemin)
+
+    with monkeypatch.context() as m:
+        patcher_partout(m, fichiers, "enregistrer_classeur_atomique", enregistrer)
+        rapport = emettre(p)
+
+    assert len(du_master) >= 2, du_master  # garde : l'échec a bien eu lieu
+    assert_emise_sans_blocage(rapport, ABC, N_ABC)
+    assert_sans_objet_avec_avertissement(p, N_ABC)
+    assert cellules_cours(p) == avant
+
+
+def test_t_crs_27_master_qui_perdrait_une_partie_n_est_pas_ecrit(tmp_path):
+    """T-CRS-27 — § 15 : quand un enregistrement du MASTER par openpyxl perdrait une partie (`pertes`, cas
+    d'une reprise où l'étape `master` n'a plus rien à écrire), l'étape `cours` n'écrit rien : « sans
+    objet », avec un avertissement qui nomme la perte, et le MASTER est inchangé octet pour octet."""
+    from facturation import cours as cours_
+
+    p, prep = scenario(tmp_path, valides=(ABC,), cours=cours_fictif())
+    avant = sha256(p.master)
+
+    statut, detail = cours_.etape_cours(p, aide.brouillon(prep, ABC), N_ABC, pertes=["graphique fictif"])
+
+    assert statut == "sans objet", (statut, detail)
+    assert "perdrait" in detail and "graphique fictif" in detail and A_LA_MAIN in detail, detail
+    assert sha256(p.master) == avant
+
+
+@pytest.mark.parametrize(("lignes", "attendu"), [(cours_fictif, "faite"), (_sans_ligne_abc, "sans objet")],
+                         ids=["inscrite", "ligne-introuvable"])
+def test_t_crs_28_etat_montre_l_etape_cours(tmp_path, monkeypatch, lignes, attendu):
+    """T-CRS-28 — `etat_du_mois` (commande `etat`, « où on en est ») montre l'étape `cours` telle qu'elle a
+    été faite : « faite » quand ABC est inscrite dans `Cours`, « sans objet » quand rien n'y a été écrit."""
+    faux_convertisseur(monkeypatch)
+    p, _ = scenario(tmp_path, valides=(ABC,), cours=lignes())
+    emettre(p)
+    assert statut_cours(p, N_ABC)[0] == attendu  # garde : le journal dit bien ce que l'étape a fait
+
+    assert etat(p, ABC).etapes["cours"] == attendu
+
+
+def test_t_crs_29_abandon_avec_cours_illisible_le_signale(tmp_path, monkeypatch, capsys):
+    """T-CRS-29 — R_ABC001 inscrite dans `Cours` (étape faite), puis l'en-tête « Statut » de `Cours`
+    renommé (onglet dans `suivi_invalide`, illisible) : l'abandon ne peut pas savoir si le N° y figure, et
+    le dit, en demandant de vérifier `Cours` à la main ; il ne se tait pas."""
+    p = _arretee_au_pdf(tmp_path, monkeypatch, cours_fictif())
+    assert cours(p)[0]["N° Facture liée"] == N_ABC  # garde : l'étape cours est faite
+    wb = load_workbook(p.master)
+    ws = wb["Cours"]
+    ws.cell(row=1, column=[c.value for c in ws[1]].index("Statut") + 1).value = "État (renommé)"
+    wb.save(p.master)
+
+    code, sortie = _abandonner(p, capsys)
+
+    assert code == 0 and "abandonnée" in sortie, sortie  # garde : la sortie est bien celle de l'abandon
+    assert re.search(r"\bCours\b", sortie) and "à la main" in sortie, sortie
