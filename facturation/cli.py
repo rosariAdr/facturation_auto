@@ -19,6 +19,8 @@ Lot 1 :
     facturation emettre [--mois AAAA-MM] [--facture ID …] [--sans-recontrole] [--dry-run] [--oui]   # F-17, avec reprise
     facturation emettre --abandonner N° --raison … | --refaire-onglet N°   # F-17
     facturation etat [--mois AAAA-MM]   # F-17, lecture seule
+    facturation recontroler [--mois AAAA-MM | --du … --au …] [--fichier AGENDA.ics]   # F-23, sans rien modifier
+    facturation signalements [--tous] | signalements traiter ID --suite …   # F-23
 Toutes acceptent `--profil CHEMIN`.
 
 `preparer` écrit les brouillons et les aperçus sous `_sorties/<AAAA-MM>/`, `audit` son rapport
@@ -44,6 +46,7 @@ from facturation.commandes import agenda, classer, preparer, profil
 from facturation.commandes import audit
 from facturation.commandes import registre
 from facturation.commandes import emettre
+from facturation.commandes import signalements
 
 _COMMANDES = [
     profil,
@@ -53,6 +56,7 @@ _COMMANDES = [
     registre,
     classer,
     emettre,
+    signalements,
 ]
 
 

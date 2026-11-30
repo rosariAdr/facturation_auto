@@ -73,7 +73,7 @@ La préparation n'écrit que sous `_sorties/<AAAA-MM>/`, sous le verrou de l'ent
 - **Planification et rappels (F-20)** : `facturation preparer` se lance à la main ; ni tâche planifiée ni notification.
 - **Étape B (F-16b)** : les décisions d'Adrian s'écrivent avec `facturation classer` (créneau par créneau de la file, puis « Garder comme règle ? » : la règle gardée va dans `Correspondances`) et `facturation corriger` (exclure une séance avec sa raison, réintégrer, saisir un bon de commande, annuler une décision) ; on relance ensuite `facturation preparer`, puis `facturation valider`.
 - **Bascule** : les factures faites à la main pendant la bascule sont reportées dans `Sessions` et dans `Factures` : `facturation registre initialiser --reprendre-historique` ajoute au registre les N° de `Sessions` qui y manquent, avec l'école, la période et le total ; la date d'émission et l'échéance restent vides, à compléter dans Excel, car l'outil ne les invente jamais.
-- **Séance modifiée après émission (F-23)** : pas encore de signalement automatique ; l'aperçu cite `facturation recontroler`, qui n'existe pas encore. L'audit montre les écarts entre l'agenda et `Sessions`.
+- **Avoir (second temps de F-23)** : `facturation recontroler` signale une séance modifiée après émission, mais l'avoir se fait encore à la main.
 
 ### Le calendrier du mois (ADR027)
 
@@ -125,7 +125,7 @@ L'état de chaque étape est consigné dans un journal d'exécution (JSON Lines,
 
 ### Étape D — Après l'émission (F-19, F-23, F-25)
 - **Audit** agenda ↔ facturé : séances tenues non facturées, écarts. Outillé : `facturation audit` (F-19).
-- **Séance modifiée après émission** : signalement avec la facture et la séance concernées ; correction ensuite par un avoir, jamais en modifiant la facture émise (avis de l'expert-comptable, ADR036). Pas encore outillé (F-23).
+- **Séance modifiée après émission** : `facturation recontroler [--mois AAAA-MM] [--fichier AGENDA.ics]` relit l'agenda et signale, avec la facture, la séance et l'écart d'heures et de montant, toute séance facturée supprimée, déplacée, raccourcie ou allongée, reclassée, ou ajoutée dans une période facturée ; « ne pas envoyer en l'état » si la facture n'est pas encore envoyée. Rien n'est modifié : la correction se fait par un avoir, jamais en modifiant la facture émise (avis de l'expert-comptable, ADR036), et l'avoir reste à faire à la main. Suivi : `facturation signalements`, puis `signalements traiter ID --suite …` (F-23).
 - **Suivi** : « envoyée » prouvé par le mail envoyé depuis Gmail ; « payée » : Adrian reporte la date de paiement dans le MASTER (ADR031). Outillé : `facturation registre envoyee` et `registre payee` (F-25), ou la saisie directe dans Excel. Le statut « abandonnée » ne s'écrit que sur une facture restée « en émission », sans date d'envoi ni de paiement (`facturation emettre --abandonner N° --raison …`, F-17), et son numéro n'est jamais réutilisé ; un numéro manquant est noté avec sa raison par `facturation registre manquant` (ADR029).
 
 ---
