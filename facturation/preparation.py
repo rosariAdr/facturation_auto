@@ -25,7 +25,7 @@ Contrat : contrats des vagues 3 à 5, § 1 et 4, avec les § 15 et 16, qui prime
 `Règles_facturation` par contrat ; le n° imprimé vient de cette ligne, `Tarifs.Réf. contrat` y relie
 la ligne de tarif).
 
-Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
+Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se tait :
 - `EntreesPreparation.regles` est le dictionnaire de `regles.regles_par_ecole`, clé (école, n° de
   contrat) ; une école à plusieurs lignes de règles est facturée par contrat, et bloquée si l'une
   de ses lignes ne dit pas « Une facture par contrat = oui » ; une `Réf. contrat` de `Tarifs` sans
@@ -59,7 +59,7 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
   de préparer : il est rangé dans `historique/` et la préparation repart de zéro ; un refus du
   verrou (autre poste) ne s'écrit pas au journal, que l'outil ne tient pas.
 
-Constats de revue de F-16a (`💡 [proposé — à valider]`) :
+Constats de revue de F-16a (validés par Adrian le 28/11/2026) :
 - les séances d'une pièce engagée ne repartent jamais dans un autre brouillon, même si son
   identifiant a changé depuis (règles modifiées) : elles sont retirées, avec un avertissement ; une
   pièce dont l'identifiant n'est plus celui d'aucun groupe bloque les brouillons de son école (pas

@@ -14,11 +14,11 @@ Ordre de recherche (ADR016). Le premier niveau qui trouve des candidats tranche 
 3. sinon le plus long préfixe de l'intitulé, parmi les lignes de type `préfixe`. Un préfixe
    ne vaut que s'il est suivi, dans l'intitulé, de la fin du texte ou d'un caractère qui n'est
    ni une lettre ni un chiffre : « Stat » ne reconnaît pas « Statut de la réunion », ni
-   « Statistiques M1 » l'intitulé « Statistiques M12 » (💡 [proposé — à valider]) ;
+   « Statistiques M1 » l'intitulé « Statistiques M12 » ;
 4. sinon la file à classer, raison « non reconnue ».
 Deux lignes qui conviennent au même niveau (au plus long préfixe, pour le niveau 3) mettent
 la séance à classer, raison « ambiguë », sans repli sur le niveau suivant. Deux telles lignes
-portent forcément la même clé ; 💡 [proposé — à valider, trou du contrat] si l'une d'elles a
+portent forcément la même clé ; là où le contrat se tait, si l'une d'elles a
 été gardée plus récemment que toutes les autres (colonne « Gardée le », une ligne sans date
 passant pour la plus ancienne), c'est elle qui classe la séance : la dernière décision
 d'Adrian sur une clé l'emporte, et une règle gardée pour corriger une séance s'applique au
@@ -35,7 +35,7 @@ Le dièse ne colle pas à une lettre, un chiffre ou un souligné qui le précèd
 qui n'est ni une lettre, ni un chiffre, ni un souligné, ni un tiret ; un tiret final est de la
 ponctuation. `#visio`, `#abc-m1-stats`, `#VISIO`, `#ABC-M1` ou `#2026-11-03` ne sont pas des
 codes : la séance est rapprochée par son intitulé.
-Un code n'est jamais tronqué ni ignoré (💡 [proposé — à valider]) : un jeton qui s'ouvre sur
+Un code n'est jamais tronqué ni ignoré : un jeton qui s'ouvre sur
 un code école en majuscules et compte au moins trois segments, mais qui contient autre chose
 que des majuscules et des chiffres (`#ABC-M1-STATSbis`, `#ABC-M1-STATS_2`, `#DEF-M2-Eco`) est
 un code mal formé. La séance est mise à classer, raison « code inconnu », sans repli sur un
@@ -333,7 +333,7 @@ def _departager(candidates: list[_Regle]) -> _Regle | None:
     """L'unique candidate, ou celle gardée seule le plus récemment ; None si l'ambiguïté
     demeure (même date, ou aucune date).
 
-    💡 [proposé — à valider, trou du contrat] : une ligne sans date « Gardée le » passe pour
+    Là où le contrat se tait, une ligne sans date « Gardée le » passe pour
     plus ancienne que toute ligne datée."""
     if len(candidates) == 1:
         return candidates[0]
@@ -498,7 +498,7 @@ def ligne_correspondance(
     Une séance dont la description porte un code est classée par ce code, jamais par son
     intitulé : une règle `exact` ou `préfixe` ne s'y appliquerait pas, elle est donc refusée.
     Une séance au code mal formé reste à classer tant que le code n'est pas corrigé dans
-    l'agenda : aucune règle n'est acceptée (💡 [proposé — à valider]).
+    l'agenda : aucune règle n'est acceptée.
 
     La ligne s'ajoute aux lignes existantes, sans les voir. Si une ligne de même type et de
     même clé existe déjà, la ligne gardée le plus récemment l'emporte au classement (voir

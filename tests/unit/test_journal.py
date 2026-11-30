@@ -12,11 +12,11 @@ Contrat (contrats des vagues 3 à 5, § 1.6, 1.7 et 3.4) :
 - `etat_validation` : `émise` ou `en émission` (pièce présente, hors abandon), `bloquée`,
   `à revalider` (empreinte de la dernière validation différente), `validée`, `refusée` ou
   `à corriger`, `à valider` ; une facture refusée dont le contenu change redevient « à valider »
-  (💡 Q-E1) ;
+  (Q-E1) ;
 - pièces d'émission `<N°>.json` et `<N°>.final.json` sous `_sorties/emissions/`, pièces abandonnées
   rangées dans `abandonnees/` ; un fichier d'état d'une autre entité est refusé (`ValueError`, § 1.1).
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - un champ obligatoire présent mais nul (`erreur=None` d'une préparation réussie) est accepté :
   seul un champ absent est refusé ; rien n'est écrit quand l'événement est refusé ;
 - le champ `decision` d'une validation prend les valeurs de `validation.DECISIONS` (F-17) :
@@ -247,7 +247,7 @@ def test_t_jrn_02_etat_validation_couvre_ses_etats(bloque, derniere, piece, atte
     """T-JRN-02 — `etat_validation` couvre ses états, dans l'ordre de priorité du contrat : pièce
     émise ou en émission (une pièce abandonnée ne compte pas), bloquée, à revalider (empreinte
     changée), validée / refusée / à corriger, à valider ; une facture refusée dont le contenu
-    change redevient « à valider » (💡 Q-E1)."""
+    change redevient « à valider » (Q-E1)."""
     jrn = _jrn()
     validation = None if derniere is None else _validation("ABC-2026-12", derniere[1], derniere[0])
     etat = jrn.etat_validation(
@@ -345,7 +345,7 @@ def test_t_jrn_11_preparation_reussie_sans_erreur(tmp_path):
 #   tronquée) remontait le conseil générique de `lire_json` : « supprimez-le pour qu'il soit
 #   recréé ». Une pièce réserve son n° et n'est jamais recréée ; la supprimer libérerait le n°, ou
 #   repasserait une facture émise « en émission ». Le message nomme le n° et ne conseille jamais de
-#   supprimer la pièce (`💡 [proposé — à valider]` : le texte du conseil reste libre) ;
+#   supprimer la pièce (le texte du conseil reste libre) ;
 # - T-JRN-13 : une pièce dont le champ `n_facture` diffère du nom du fichier, à laquelle il manque un
 #   champ, ou d'un format inconnu, est refusée (`FichierAbime`) : la liste des n° réservés se
 #   construit à partir du contenu des pièces ;

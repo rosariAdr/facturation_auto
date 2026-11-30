@@ -27,7 +27,7 @@ Contrat (contrats des vagues 3 à 5, § 8.3) :
 - LibreOffice introuvable : `PdfImpossible("LibreOffice introuvable : installez-le (ADR021), puis relancez
   `facturation emettre` ; seules les étapes restantes seront refaites")`.
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - le dossier temporaire « du système » est celui de `tempfile` : les tests le déplacent dans `tmp_path`
   (`tempfile.tempdir`) pour vérifier qu'il est vidé ;
 - chaque conversion a son propre profil LibreOffice temporaire, rangé dans ce dossier temporaire

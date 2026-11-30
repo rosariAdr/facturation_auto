@@ -15,19 +15,19 @@ Factures mensuelles d'un formateur indépendant, à partir de son agenda de cour
 | Contrôler le MASTER (`Cours`, `Sessions`) en lecture seule | Disponible | `python scripts/check_coherence.py` |
 | Lire l'agenda des cours (récurrences, exceptions, changement d'heure) | Disponible (F-10) | `facturation agenda lire --mois AAAA-MM` (ou `--fichier agenda.ics`) ; l'adresse iCal n'est jamais affichée |
 | Préparer les brouillons du mois pour les écoles du lot (une facture par école ou par contrat), avec blocages, avertissements et file à classer | Disponible (F-16a) | `facturation preparer [--mois AAAA-MM] [--ecoles ABC,ECO] [--fichier agenda.ics]` ; écrit sous `_sorties/<AAAA-MM>/`, jamais dans le MASTER ; code 3 tant qu'il reste une action « À FAIRE » |
-| Relire l'aperçu du mois, ou d'une facture | Disponible (F-16a) | `facturation apercu [--facture F1] [--ouvrir]` : relit la préparation sans relire l'agenda ni rien écrire ; aperçus en texte seulement 💡 [proposé — à valider] |
+| Relire l'aperçu du mois, ou d'une facture | Disponible (F-16a) | `facturation apercu [--facture F1] [--ouvrir]` : relit la préparation sans relire l'agenda ni rien écrire ; aperçus en texte seulement |
 | Lire le MASTER avec contrôle des onglets et des colonnes, écrire avec sauvegarde et verrou | Disponible (F-11) | Utilisé par `preparer`, `audit`, `registre`, `classer` et `emettre` ; écrivent dans le MASTER : `registre` (`Factures`), une règle gardée par `classer` (`Correspondances`) et `emettre` (`Sessions` et `Factures`) |
 | Proposer le numéro de facture suivant | Disponible (F-15) | Indicatif dans l'aperçu (« numéro probable ») ; le numéro est attribué à l'émission (`facturation emettre`), jamais réutilisé |
 | Facture d'une page jusqu'à 18 séances, sauts de page maîtrisés au-delà, mentions lisibles | Disponible (F-18) | Automatique dans `nouvelle_facture.py` |
 | Classer les créneaux de l'agenda (code d'événement, intitulé exact, préfixe ; sinon file à classer) | Disponible (F-12) | Appliqué par `preparer` et `audit` ; un créneau non reconnu va dans `a_classer.txt` et n'est jamais facturé |
 | Calculer les heures facturables (agenda, coefficient, forfait) et lire le taux d'une ligne de Tarifs | Disponible (F-13) | Appliqué par `preparer` et `audit` ; le taux se lit aussi en texte (« 60 €/h »), jamais inventé |
 | Lire les règles de facturation par école (rythme, cycle, délai de paiement, contrat, bon de commande) | Disponible (F-14) | Appliquées par `preparer` (période, échéance, contrat, blocages) et `audit` ; une ligne par contrat |
-| Auditer l'agenda contre le facturé (`Sessions`) | Disponible (F-19) | `facturation audit` avec `--mois AAAA-MM`, ou `--du JJ/MM/AAAA --au JJ/MM/AAAA` (du 1er du mois M−3 à hier par défaut 💡 [proposé — à valider]), `--ecoles` ; rapport `.txt` et `.csv` sous `_sorties/audits/`, rien écrit dans le MASTER |
+| Auditer l'agenda contre le facturé (`Sessions`) | Disponible (F-19) | `facturation audit` avec `--mois AAAA-MM`, ou `--du JJ/MM/AAAA --au JJ/MM/AAAA` (du 1er du mois M−3 à hier par défaut), `--ecoles` ; rapport `.txt` et `.csv` sous `_sorties/audits/`, rien écrit dans le MASTER |
 | Tenir le registre `Factures` : échéances, retards, dates d'envoi et de paiement, numéros manquants | Disponible (F-25) | `facturation registre` (factures échues en tête, anomalies, `--trous`) ; `registre initialiser`, `envoyee`, `payee`, `note`, `manquant` montrent l'avant et l'après, puis écrivent sur « oui » (ou `--oui`), avec sauvegarde ; la ligne d'une facture émise est créée par `facturation emettre` |
 | Classer un créneau, corriger une préparation (exclure, inclure, bon de commande), garder une règle | Disponible (F-16b) | `facturation classer [--mois AAAA-MM]` (créneau par créneau, puis « Garder comme règle ? ») ; `facturation corriger (--exclure S<n> --raison … \| --inclure S<n>\|F<n> \| --bon-commande F<n>=REF \| --annuler DEC_ID)` ; relancer ensuite `facturation preparer` |
 | Valider chaque facture, puis l'émettre (numéro, onglet, journal `Sessions`, registre, PDF), avec reprise après un arrêt | Disponible (F-17, ADR021) | `facturation valider [--mois AAAA-MM] [--fichier agenda.ics]` (oui / non / corriger, facture par facture) ; `facturation emettre [--mois AAAA-MM] [--dry-run]` (plan, « oui », puis émission ; relancer après un arrêt reprend sans rien doubler) ; `facturation etat` ; `emettre --abandonner N° --raison …`. Rien n'est envoyé : la liste est dans `a_envoyer.txt` |
 | Tenir le suivi `Cours` | Prévu, lot 1 (F-17b) | À la main aujourd'hui |
-| Signaler une séance modifiée après émission | Prévu, lot 1 (F-23) | Correction par un avoir, jamais en modifiant la facture émise 💡 [proposé — à valider] |
+| Signaler une séance modifiée après émission | Prévu, lot 1 (F-23) | Correction par un avoir, jamais en modifiant la facture émise (avis de l'expert-comptable, ADR036) |
 | Préparer le 20, rappeler le 25 et du 28 à la fin du mois | Prévu, lot 1 (F-20, ADR027) | `facturation preparer` se lance à la main ; le profil porte encore le 25 par défaut |
 | Mentions légales de l'ADR030 (échéance, contrat, NDA, pénalités, 40 €…) | Disponible (F-24) | Écrites par `nouvelle_facture.py` ; refus si le NDA ou « EI » manque ; dans la préparation, leur absence bloque le brouillon |
 | Appli .exe, brouillons Gmail, tableau de bord de suivi | Prévu, lot 2 | Après une phase de design (ADR032) |
@@ -132,7 +132,7 @@ Préparer le mois, relire les aperçus, auditer et suivre les factures (lot 1, e
 ```bash
 facturation preparer --mois 2026-12          # brouillons et aperçus sous <racine>/<ENTITE>/_sorties/2026-12/
 facturation apercu --mois 2026-12 --facture F1
-facturation audit                            # du 1er du mois M−3 à hier 💡 [proposé — à valider]
+facturation audit                            # du 1er du mois M−3 à hier
 facturation registre --echues
 facturation registre payee R_ABC008 --le 15/01/2027   # montre l'avant et l'après, puis demande « oui »
 ```

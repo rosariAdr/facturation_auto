@@ -31,7 +31,7 @@ Contrat (contrats des vagues 3 à 5, § 7, avec les § 15 et 16 qui priment) :
   `noter_numero_manquant` (ligne au statut abandonnée, raison en note) : aucune ne prend de verrou ;
 - § 1.4 : une cellule cible qui contient une formule n'est jamais écrasée.
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - `retard_jours` rend None quand la facture n'est pas échue (payée, abandonnée, en émission, sans
   échéance, ou le jour même de l'échéance), et le nombre de jours depuis l'échéance sinon ;
 - un refus de `modifier_ligne` ou d'`ajouter_ligne` est une `ValueError` (`RegistreInvalide`
@@ -206,7 +206,7 @@ def test_t_rgf_02_ordre_des_statuts(champs, attendu, retard):
 
 def test_t_rgf_11_retard_compte_les_jours_depuis_l_echeance():
     """T-RGF-11 — `retard_jours` compte les jours depuis l'échéance, changement d'année compris ; il rend
-    None pour une facture qui n'est pas échue (💡)."""
+    None pour une facture qui n'est pas échue."""
     reg = _reg()
     echue = _ligne(statut_saisi="envoyée", date_envoi=date(2026, 12, 2), echeance=date(2026, 12, 31))
     assert reg.retard_jours(echue, aujourd_hui=date(2027, 1, 30)) == 30

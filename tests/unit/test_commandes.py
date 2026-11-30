@@ -13,7 +13,7 @@ Contrat (contrats des vagues 3 à 5, § 1.6 et 3.7) :
   sinon le précédent), `charger_profil` (affiche l'erreur), `demander` (mot entier, aucun défaut ;
   fin d'entrée → None), `entete` (« Mois : décembre 2026 — entité ROSARI »).
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - `argument_mois` et `argument_date` servent de `type=` à argparse : un refus est une
   `argparse.ArgumentTypeError` qui cite la valeur, comme `--mois` de `agenda lire` ;
 - `demander` repose la question tant que la réponse n'est pas un des mots proposés (espaces
@@ -64,7 +64,7 @@ def test_t_cli_13_argument_mois():
 def test_t_cli_20_argument_mois_en_chiffres_non_ascii(valeur):
     """T-CLI-20 — revue de P-0b, écrit rouge avant le correctif : un mois écrit avec des chiffres non
     ASCII (« ２０２６-12 ») lève `ArgumentTypeError` qui le cite ; il ne fabrique jamais un second
-    dossier `_sorties/<mois>` pour le même mois (💡, comme T-FIC-42)."""
+    dossier `_sorties/<mois>` pour le même mois (comme T-FIC-42)."""
     with pytest.raises(argparse.ArgumentTypeError, match=valeur):
         _cmd().argument_mois(valeur)
 

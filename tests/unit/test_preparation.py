@@ -24,7 +24,7 @@ Valeurs décidées par l'orchestrateur (formulaire d'Adrian sans réponse, valeu
 aperçu en texte seulement (Q-D7) ; « 45 jours fin de mois » = date de facture + 45 jours, puis fin de
 ce mois-là (Q-A4) ; l'école à cycle préparée 5 jours avant la date limite relève de F-20 (Q-A1).
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - `EntreesPreparation.regles` et `fenetre_de_lecture` reçoivent le dictionnaire que rend
   `regles.regles_par_ecole` (clé (école, n° de contrat) depuis le § 16) ;
 - une décision `classer` porte ses valeurs en texte (`valeur` vide en mode « agenda ») ; une décision
@@ -272,7 +272,7 @@ def test_t_prp_02_seances_sans_reference_de_contrat(tmp_path):
 def test_t_prp_02_suffixe_des_identifiants_par_contrat(tmp_path):
     """T-PRP-02 (cas limites) — Suffixe = référence réduite à `[A-Z0-9]` et à 20 caractères ; deux
     références réduites au même suffixe reçoivent chacune `-` et les 4 premiers caractères
-    hexadécimaux du sha256 de leur référence (💡 lecture de « leur sha256 »)."""
+    hexadécimaux du sha256 de leur référence (lecture de « leur sha256 »)."""
     import hashlib
 
     longue = "CONTRAT-CADRE-2026-ECOLE-A-0001"
@@ -398,7 +398,7 @@ def test_t_prp_06_taux_absent_bloque_sans_rien_inventer(tmp_path, tarifs_eco):
 def test_t_prp_07_seance_deja_dans_sessions_exclue(tmp_path):
     """T-PRP-07 — Séance présente dans `Sessions` (exacte, ou même jour sans heure) : exclue et listée.
     Une décision `inclure` réintègre la séance « même jour sans heure » ; la correspondance exacte,
-    elle, reste exclue (💡 : `inclure` ne vaut que pour une séance « même jour sans heure »)."""
+    elle, reste exclue (`inclure` ne vaut que pour une séance « même jour sans heure »)."""
     a1, a2 = standard("abc-1"), standard("abc-2")
     sessions = [
         ligne_sessions(a1, ecole="ABC", n_facture="R_ABC001", debut_="09:00", fin_="12:00"),
@@ -710,7 +710,7 @@ def test_t_prp_21_ecole_sans_libelle_le_code_sert_de_libelle(tmp_path, ecoles):
 
 
 def test_t_prp_22_possible_doublon_avec_sessions_avertit_sans_exclure(tmp_path):
-    """T-PRP-22 (💡 [proposé — à valider], constat écarté de la revue de P-0b) — Une séance de l'agenda
+    """T-PRP-22 (constat écarté de la revue de P-0b) — Une séance de l'agenda
     et une ligne `Sessions` de la même école, le même jour, à d'autres heures (09:00–12:00 contre
     09:00–12:30) : avertissement « possible doublon avec Sessions, ligne N » dans l'aperçu (section
     « À FAIRE »), sans exclure la séance ni bloquer le brouillon. Garde : la ligne `Sessions` d'un
@@ -1101,7 +1101,7 @@ def test_t_prp_35_ecole_sans_seance(tmp_path):
 
 
 def test_t_prp_36_periode_deja_facturee_forme_longue(tmp_path):
-    """T-PRP-36 (💡 [proposé — à valider]) — La ligne `Factures` dont la période est écrite sous la
+    """T-PRP-36 — La ligne `Factures` dont la période est écrite sous la
     forme longue de l'historique (« Décembre 2026 », § 15) bloque comme « Déc 2026 » : sinon la garde
     serait sans effet sur les factures faites à la main."""
     abc = brouillon(preparer(installer(tmp_path, factures=[_facture_registre("R_ABC004", "ABC", "Décembre 2026")])),
@@ -1216,7 +1216,7 @@ def _abc_deux_contrats(statut_ct2: str, **colonnes_ct2) -> dict:
     ids=["contrat hors facturation", "contrat plus tard en fin de module"],
 )
 def test_t_prp_49_statut_lot_de_chaque_ligne_de_contrat(tmp_path, statut, colonnes):
-    """T-PRP-49 (constat de revue, haut ; `💡 [proposé — à valider]`, le contrat se tait) — Depuis le
+    """T-PRP-49 (constat de revue, haut ; le contrat se tait) — Depuis le
     § 16, chaque ligne de contrat porte son « Statut lot ». La séance d'un contrat « Hors facturation »
     ou « Plus tard » d'une école du lot n'est jamais dans un brouillon prêt (hors lot, ou blocage qui
     demande de trancher), sinon double facture si ce contrat est facturé à la main. Et la ligne hors
@@ -1393,7 +1393,7 @@ def test_t_prp_58_periode_deja_facturee_sans_contrat_dans_factures(tmp_path, cas
     """T-PRP-58 (constat de revue, moyen) — Une facture faite à la main, inscrite dans `Factures` sans
     Contrat (cas des lignes historiques, Q-D6), pour la période d'un brouillon qui cite un contrat
     (N° de la règle, ou Réf. contrat commune des tarifs) : au moins un avertissement « période déjà
-    facturée » (ou un blocage). `💡 [proposé — à valider]` : « vide égal vide » est tenu à la lettre
+    facturée » (ou un blocage). « Vide égal vide » est tenu à la lettre
     pour le blocage ; un contrat vide dans `Factures` ne doit pas rendre la garde muette."""
     if cas == "N° de contrat de la règle":
         regles = [regle("ABC", **{"Délai de paiement": "45 jours fin de mois", "N° de contrat": "CT-0009"}),
@@ -1412,7 +1412,7 @@ def test_t_prp_58_periode_deja_facturee_sans_contrat_dans_factures(tmp_path, cas
 
 
 def test_t_prp_59_seance_exclue_non_reconnue_reste_visible(tmp_path):
-    """T-PRP-59 (constat de revue, faible ; `💡 [proposé — à valider]`) — Une séance non reconnue
+    """T-PRP-59 (constat de revue, faible) — Une séance non reconnue
     exclue par décision (« Réunion pédagogique ») ne disparaît pas de tout l'aperçu global : seules
     les exclusions d'une école connue y étaient reprises (avertissement du brouillon). Garde : la
     décision s'applique (ni à classer ni facturée)."""

@@ -12,7 +12,7 @@ Outils communs (contrats des vagues 3 à 5, § 1.6 et 3.7) :
 - `demander` : une réponse choisie parmi des mots, saisie en entier, sans défaut ;
 - `entete` : la première ligne de chaque commande, « Mois : décembre 2026 — entité ROSARI ».
 
-Lectures retenues (`💡 [proposé — à valider]`) : un refus d'`argument_mois` ou d'`argument_date`
+Lectures retenues (validées par Adrian le 28/11/2026) : un refus d'`argument_mois` ou d'`argument_date`
 est une `argparse.ArgumentTypeError` qui cite la valeur ; `demander` repose la question tant que
 la réponse n'est pas l'un des mots proposés (espaces autour et casse ignorés) ; `charger_profil`
 affiche l'erreur sur la sortie d'erreur.

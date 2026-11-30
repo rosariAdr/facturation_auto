@@ -12,7 +12,7 @@ s'il y a une facture échue ou une anomalie, 0 sinon (§ 1.6). Chaque action d'�
 l'avant et l'après, puis demande « oui » (ou `--oui`) ; la saisie dans Excel reste possible
 (ADR031). Aucune écriture sans validation explicite.
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - `--mois` retient les factures dont la période désigne ce mois (« Novembre 2026 », « Nov 2026 »,
   « 11/2026 », « 2026-11 ») ; une période qui ne désigne pas un seul mois se replie sur la date
   d'émission ;

@@ -27,7 +27,7 @@ Contrat (contrats des vagues 3 à 5, § 1.6 et 5, avec les § 15 et 16, qui prim
 - codes : 0, ou 1 en cas d'erreur ; 2 pour une erreur d'usage (argparse, § 1.6) ; première ligne :
   « Mois : décembre 2026 — entité ROSARI » ; mois par défaut selon le jour de lancement du profil.
 
-Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
+Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se tait :
 - chaque proposition s'affiche sur une ligne qui porte le mot à taper, et ce mot figure parmi les
   réponses de la question (forme de `commandes.demander` : « … (a / b / c) : ») ; le test lit ce mot
   dans l'affichage, sans imposer de numérotation ; une ligne de `Tarifs` s'affiche avec son module et
@@ -48,7 +48,7 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
 - l'affichage de la décision précède l'enregistrement : quand l'enregistrement échoue (verrou d'un
   autre poste), la décision a déjà été affichée.
 
-Constats de revue de F-16b (T-DEC-47 à 55), lectures retenues (`💡 [proposé — à valider]`) :
+Constats de revue de F-16b (T-DEC-47 à 55), lectures retenues (validées par Adrian le 28/11/2026) :
 - `classer` juge une règle « déjà présente » comme `garder_regle` et le classement (NFC, sans casse,
   accents et espaces internes gardés) : une règle voisine sans accents ne masque pas la question ;
 - `corriger --inclure` sur une cible où la décision serait sans effet rend 1 (renvoi à `facturation

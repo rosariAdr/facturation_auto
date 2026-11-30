@@ -14,7 +14,7 @@ Contrat (contrats des vagues 3 à 5, § 1.1, 1.7, 3.2 et 15) :
 - `refuser_racine_dans_un_depot` refuse une racine dont un parent contient `.git` ;
 - arborescence des sorties sous `<racine>/<ENTITE>/` (§ 1.7) ; journal de la tâche à côté du profil.
 
-Lectures retenues (`💡 [proposé — à valider]`) : `.git` peut être un dossier (clone) ou un
+Lectures retenues (validées par Adrian le 28/11/2026) : `.git` peut être un dossier (clone) ou un
 fichier (copie de travail `git worktree`) ; les fonctions de chemin ne créent aucun dossier.
 """
 
@@ -243,8 +243,8 @@ def test_t_fic_34_journal_de_la_tache_a_cote_du_profil(tmp_path, monkeypatch):
 #   réel (`resolve`) : une racine `<dépôt>/../donnees`, hors du dépôt, était refusée à tort, et une
 #   jonction ou un lien qui mène dans un dépôt passait ;
 # - T-FIC-42 : `\d` accepte les chiffres non ASCII (« ２０２６-12 ») ; le mois brut devenait un
-#   dossier `_sorties/２０２６-12` distinct de `_sorties/2026-12`. Lecture retenue (`💡 [proposé —
-#   à valider]`) : un tel mois est refusé.
+#   dossier `_sorties/２０２６-12` distinct de `_sorties/2026-12`. Lecture retenue (validée par Adrian le
+#   28/11/2026) : un tel mois est refusé.
 
 
 @pytest.mark.parametrize(
@@ -316,7 +316,7 @@ def test_t_fic_38b_racine_qui_mene_dans_un_depot_par_un_lien(tmp_path):
 @pytest.mark.parametrize("mois", ["２０２６-12", "٢٠٢٦-12", "2026-1２"], ids=["pleine-chasse", "arabe", "mois-pleine-chasse"])
 def test_t_fic_42_mois_en_chiffres_non_ascii_refuse(tmp_path, mois):
     """T-FIC-42 — un mois écrit avec des chiffres non ASCII est refusé (`ValueError` qui le cite), par
-    `mois_valide` comme par `dossier_mois` : jamais de second dossier du même mois (💡)."""
+    `mois_valide` comme par `dossier_mois` : jamais de second dossier du même mois."""
     chm = _chm()
     with pytest.raises(ValueError) as erreur:
         chm.mois_valide(mois)

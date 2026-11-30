@@ -26,7 +26,7 @@ Contrat (contrats des vagues 3 à 5, § 1.4, 1.5 et 5, avec les § 15 et 16, qui
   garde_le=aujourd'hui)` par nom de colonne ; enregistre de façon atomique, relit, puis ajoute
   l'événement `correspondance` (`ligne`, `sauvegarde`) au journal des écritures ; rend la sauvegarde.
 
-Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
+Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se tait :
 - les valeurs d'une décision sont celles que décrit `decisions.py` (F-16a) : `classer` porte
   `ecole`, `module`, `promotion`, `cle_tarif`, `mode_heures` et `valeur` ; `exclure`, `raison` ;
   `bon_commande`, `bon_commande` ;
@@ -47,7 +47,7 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
   la règle) et la fidélité de l'aller-retour openpyxl, avant de prendre le verrou (lecture retenue
   de `decisions.py`, T-DEC-42 à 44 ; ce paragraphe disait le contraire avant la revue de F-16b).
 
-Constats de revue de F-16b (T-DEC-32 à 46), lectures retenues (`💡 [proposé — à valider]`) :
+Constats de revue de F-16b (T-DEC-32 à 46), lectures retenues (validées par Adrian le 28/11/2026) :
 - une décision qui serait sans effet, ou qui ferait perdre ou facturer deux fois une séance, est
   refusée par `enregistrer_decision` (`ValueError`, rien d'écrit) : `classer` vers une école dont la
   période du mois ne contient pas la séance (le message cite la période et le mois où la classer),

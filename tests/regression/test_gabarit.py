@@ -12,7 +12,7 @@ le bon de commande (ligne vide sans référence) et chaque ligne d'adresse du de
 dans la plage du `=SUM` du total, est signalée avec sa ligne (T-FMT-27). Les tests de rendu qui lancent
 LibreOffice passent par un profil isolé et temporaire (`-env:UserInstallation`, T-PDF-05) : avec le
 profil par défaut, deux conversions lancées en même temps sur le poste peuvent échouer en silence
-(code 0, aucun PDF), constat des vagues 3 et 4. Lectures retenues (`💡 [proposé — à valider]`) : les écarts du bon
+(code 0, aucun PDF), constat des vagues 3 et 4. Lectures retenues (validées par Adrian le 28/11/2026) : les écarts du bon
 de commande, de son libellé et de l'adresse portent les clés `bon_commande`, `bon_commande_libelle` et
 `destinataire_adresse` du relevé ; `montant_total_releve` rend la somme exacte, non arrondie ; les
 rendus successifs d'une exécution des tests partagent un profil isolé temporaire, deux rendus

@@ -4,7 +4,7 @@ Tests d'acceptation écrits avant l'implémentation : chaque test importe `factu
 lui-même, pour que son absence fasse échouer les tests sans bloquer la collecte des autres.
 Classeurs fictifs créés dans `tmp_path` (`tests.conftest.creer_master`).
 
-Forme de `Master` supposée par ces tests (`💡 [proposé — à valider]`, le contrat ne la fixe
+Forme de `Master` supposée par ces tests (le contrat ne la fixe
 pas) : un attribut par onglet lu — `coordonnees`, `sessions`, `regles_facturation`,
 `correspondances`, `factures` —, chacun une liste de dictionnaires {en-tête: valeur}, une
 entrée par ligne non vide.
@@ -158,7 +158,7 @@ def test_t_mst_06_onglets_prevus_presents_lus(master):
     [("Factures", "N° facture"), ("Règles_facturation", "Délai de paiement"), ("Correspondances", "Clé")],
 )
 def test_t_mst_07_onglet_prevu_present_sans_une_colonne(master, onglet, colonne):
-    """T-MST-07 (`💡 [proposé — à valider]`) — un onglet prévu présent mais sans une colonne de
+    """T-MST-07 — un onglet prévu présent mais sans une colonne de
     MASTER_SCHEMA : l'erreur nomme l'onglet et la colonne."""
     module = _module()
     _ajouter_onglet(master, onglet, [])
@@ -305,7 +305,7 @@ def test_t_mst_21b_xlsx_abime(master, partie, contenu):
 #   signalés ; les parties vides des exports Google (dessin sans ancre, `xl/metadata`) ne le sont
 #   pas ; Pillow devient une dépendance, pour que les images survivent.
 #
-# Lectures retenues (`💡 [proposé — à valider]`) :
+# Lectures retenues (validées par Adrian le 28/11/2026) :
 # - `rangs` est indexé par le nom de l'attribut de la liste (`"sessions"`, `"tarifs"`…), comme
 #   « chaque liste » du contrat ; `suivi_invalide` l'est par le nom de l'onglet (« Tarifs ») ;
 # - un onglet de suivi absent n'a pas d'entrée dans `suivi_invalide` (il n'est pas invalide :

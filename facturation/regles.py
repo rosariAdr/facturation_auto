@@ -41,7 +41,7 @@ une règle n'est jamais devinée. Toutes les erreurs de l'onglet sont rapportée
 facture bloquée ne retient pas les autres) : la ligne illisible d'une école `Plus tard` ou
 `Hors facturation` est écartée du résultat, avec un avertissement `RegleEcartee`.
 
-`💡 [proposé — à valider]` : liste fermée des statuts (un `Lot 2` est refusé tant que
+Choix validés par Adrian le 28/11/2026 : liste fermée des statuts (un `Lot 2` est refusé tant que
 MASTER_SCHEMA ne le prévoit pas), plafond de 365 jours du délai, contrôle du début de cycle
 hors du rythme `cycle`, école hors lot écartée avec un avertissement, date limite convertie
 par Excel refusée, une facture par contrat sans n° de contrat bloquée (`blocages`).
@@ -80,7 +80,7 @@ LOT_DEFAUT = "Lot 1"
 
 # Délai de paiement quand la règle n'en donne pas : date d'émission + 30 jours (ADR030).
 DELAI_DEFAUT_JOURS = 30
-# `💡 [proposé — à valider]` Délai le plus long accepté : au-delà d'un an, c'est sans doute une
+# Délai le plus long accepté : au-delà d'un an, c'est sans doute une
 # faute de saisie, et un délai démesuré mènerait hors du calendrier.
 DELAI_MAX_JOURS = 365
 
@@ -627,7 +627,7 @@ def blocages(regle: RegleEcole, *, ref_bon_commande: str | None) -> list[str]:
 
     La facture reste préparée : seul son envoi attend que la raison soit levée (ADR031).
     - bon de commande requis et absent ;
-    - `💡 [proposé — à valider]` une facture par contrat demandée sans n° de contrat : la facture
+    - une facture par contrat demandée sans n° de contrat : la facture
       ne pourrait pas citer son contrat (ADR030 §3).
 
     Args:

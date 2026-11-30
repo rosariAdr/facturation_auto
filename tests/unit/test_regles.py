@@ -8,7 +8,7 @@ sous la forme que rend `facturation.master` (un dictionnaire {en-tête : valeur}
 toutes les colonnes de MASTER_SCHEMA présentes, cellule vide = None) ; les séances sont des
 `facturation.agenda.Seance` construites à la main.
 
-Lectures retenues là où le contrat de la vague 2 ne tranche pas (`💡 [proposé — à valider]`) :
+Lectures retenues là où le contrat de la vague 2 ne tranche pas (validées par Adrian le 28/11/2026) :
 - un texte est lu sans les espaces de début et de fin ; une cellule faite d'espaces est vide ;
 - le code école sert de clé, en majuscules (`" abc "` → `ABC`, comme les codes de F-15) ;
   deux lignes dont les codes ne diffèrent que par la casse ou les espaces sont un doublon ;
@@ -29,7 +29,7 @@ Lectures retenues là où le contrat de la vague 2 ne tranche pas (`💡 [propos
   sans tenir compte de la casse ni des espaces ;
 - un mois hors de 1 à 12 lève `ValueError` dont le message dit « mois ».
 
-Constats de la revue de F-14 (T-REG-30 à T-REG-44) : les tests marqués `💡 [proposé — à valider]`
+Constats de la revue de F-14 (T-REG-30 à T-REG-44) : plusieurs de ces tests
 fixent le minimum attendu sans choisir la forme de la correction. T-REG-31 est réservé aux écoles
 à plusieurs contrats : le contrat de la vague (« une école en double → ValueError ») contredit
 MASTER_SCHEMA, ADR030 §3 et le critère F-14 (« une facture par contrat ») ; Adrian tranche.
@@ -650,7 +650,7 @@ def test_t_reg_30_statut_lot_hors_liste_refuse(statut):
     `Hors facturation`) est refusé dès la lecture : `ValueError` qui nomme la colonne, l'école et
     la valeur. Sinon l'école sort du lot sans un mot, et ses séances ne sont jamais facturées.
     La casse et les espaces restent tolérés (T-REG-25). Le sort d'un statut vide n'est pas fixé
-    ici : `💡 [proposé — à valider]`."""
+    ici."""
     with pytest.raises(ValueError) as erreur:
         _regle(statut=statut)
     message = str(erreur.value)
@@ -661,7 +661,7 @@ def test_t_reg_30_statut_lot_hors_liste_refuse(statut):
 
 @pytest.mark.parametrize("statut", ["Hors facturation", "Plus tard"])
 def test_t_reg_32_erreur_d_une_ecole_hors_lot_ne_retient_pas_le_lot(statut):
-    """T-REG-32 — `💡 [proposé — à valider]` une valeur illisible sur la ligne d'une école
+    """T-REG-32 — Une valeur illisible sur la ligne d'une école
     « Hors facturation » ou « Plus tard » ne retient pas les écoles du lot 1 (esprit d'ADR031 :
     bloquée sans retenir les autres). La règle de l'école du lot reste utilisable. La forme du
     signalement de l'école hors lot n'est pas fixée ici. Si l'école hors lot figure dans le
@@ -715,7 +715,7 @@ def test_t_reg_34_debut_de_cycle_aux_bornes_refuse(debut_cycle):
 def test_t_reg_35_delai_demesure_refuse(delai):
     """T-REG-35 — un délai qui mène hors du calendrier lève `ValueError` qui le cite, au calcul
     de l'échéance (pas une `OverflowError` muette) et dès la lecture de la règle, avec le nom de
-    l'école. Le sort de « 0 jours » n'est pas fixé ici : `💡 [proposé — à valider]`."""
+    l'école. Le sort de « 0 jours » n'est pas fixé ici."""
     m = _module()
     with pytest.raises(ValueError, match=re.escape(delai)):
         m.echeance_selon_regle(date(2026, 12, 1), delai)
@@ -728,7 +728,7 @@ def test_t_reg_35_delai_demesure_refuse(delai):
 
 @pytest.mark.parametrize("vide", VIDES, ids=["None", "chaine-vide", "espaces"])
 def test_t_reg_36_une_facture_par_contrat_sans_numero_signalee(vide):
-    """T-REG-36 — `💡 [proposé — à valider]` « Une facture par contrat » à `oui` sans « N° de
+    """T-REG-36 — « Une facture par contrat » à `oui` sans « N° de
     contrat » : la règle se contredit (la facture ne porterait aucune référence de contrat,
     ADR030 §3). Elle est refusée à la lecture (le message nomme la colonne et l'école), ou un
     blocage le dit ; jamais acceptée sans remarque."""
@@ -767,7 +767,7 @@ def test_t_reg_38_debut_de_cycle_decimal_refuse():
 
 @pytest.mark.parametrize("nombre, texte", [(40, "quinze"), (-3, "-3")], ids=["40-et-quinze", "moins-3"])
 def test_t_reg_39_debut_de_cycle_hors_cycle_lu_de_facon_coherente(nombre, texte):
-    """T-REG-39 — `💡 [proposé — à valider]` hors du rythme `cycle`, « Début de cycle » est soit
+    """T-REG-39 — Hors du rythme `cycle`, « Début de cycle » est soit
     contrôlé, soit ignoré, mais de la même façon pour un nombre et pour un texte : aujourd'hui 40
     et -3 passent, alors que « quinze » et « -3 » saisis en texte bloquent la lecture."""
     assert _issue(rythme="mensuel", debut_cycle=nombre) == _issue(rythme="mensuel", debut_cycle=texte)
@@ -792,7 +792,7 @@ def test_t_reg_41_numero_de_contrat_saisi_en_nombre(saisie):
 
 
 def test_t_reg_42_colonne_du_schema_manquante_refusee():
-    """T-REG-42 — `💡 [proposé — à valider]` une colonne de MASTER_SCHEMA absente de la ligne
+    """T-REG-42 — Une colonne de MASTER_SCHEMA absente de la ligne
     (ici mal orthographiée) est refusée par un message qui la nomme, au lieu de prendre sa valeur
     par défaut : « Bon de commande requise » à la place de « Bon de commande requis » donnerait
     « non requis », et la facture partirait sans bon de commande. Une colonne en plus reste
@@ -810,7 +810,7 @@ def test_t_reg_42_colonne_du_schema_manquante_refusee():
 def test_t_reg_43_date_limite_convertie_par_excel(saisie):
     """T-REG-43 — une « Date limite d'envoi » qu'Excel a convertie en date ou en heure n'est pas
     rangée sous sa forme Python (« 2026-11-15 00:00:00 », « 12:00:00 ») : refusée par un message
-    qui nomme la colonne et l'école, ou rendue sous une forme lisible (`💡 [proposé — à valider]`)."""
+    qui nomme la colonne et l'école, ou rendue sous une forme lisible."""
     try:
         regle = _regle(date_limite=saisie)
     except ValueError as erreur:
@@ -823,7 +823,7 @@ def test_t_reg_43_date_limite_convertie_par_excel(saisie):
 
 
 def test_t_reg_44_erreurs_de_plusieurs_ecoles_dans_un_seul_message():
-    """T-REG-44 — `💡 [proposé — à valider]` deux écoles du lot aux lignes illisibles : une seule
+    """T-REG-44 — Deux écoles du lot aux lignes illisibles : une seule
     `ValueError` les cite toutes les deux, pour tout corriger en une fois au lieu de découvrir
     les erreurs une à une, relance après relance."""
     with pytest.raises(ValueError) as erreur:
@@ -840,7 +840,7 @@ def test_t_reg_44_erreurs_de_plusieurs_ecoles_dans_un_seul_message():
 # P-0b — une ligne par contrat (décision Q-B1, contrats des vagues 3 à 5, § 16)
 # ──────────────────────────────────────────────────────────────────────
 #
-# Lectures retenues (`💡 [proposé — à valider]`) : la clé est (code école, n° de contrat sans
+# Lectures retenues (validées par Adrian le 28/11/2026) : la clé est (code école, n° de contrat sans
 # espaces autour), le n° valant "" quand la cellule est vide ; quand une école a plusieurs lignes,
 # chacune doit porter un n° de contrat (« à condition qu'elles portent des N° de contrat
 # distincts ») : une ligne sans n° à côté d'une ligne avec n° est refusée, comme deux lignes sans

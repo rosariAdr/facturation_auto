@@ -1,6 +1,6 @@
 # ADR — Architecture Decision Records
 
-**Dernière mise à jour** : 2026-11-23
+**Dernière mise à jour** : 2026-11-29
 
 > **Ce fichier fait foi pour toutes les décisions du projet** (ADR025). Il réunit les ADR001 à 011 (v1), les ADR012 à 024 (v2, rapatriés du journal de décisions Notion le 23/11/2026) et les décisions suivantes. Notion n'en garde que l'index.
 >
@@ -40,13 +40,16 @@
 | ADR024 | Lancement le 25 sur le mois entier, émission au 1er | Remplacé par ADR027 |
 | ADR025 | La documentation fait foi dans le dépôt | Acté (23/11/2026) |
 | ADR026 | Les règles réelles des écoles vivent uniquement dans le MASTER | Acté (23/11/2026) |
-| ADR027 | Calendrier mensuel : préparation le 20, rappels, émission au 1er | Acté (23/11/2026) |
+| ADR027 | Calendrier mensuel : préparation le 20, rappels, émission au 1er | Acté (23/11/2026), précisé par ADR035 |
 | ADR028 | Classement des créneaux : file à classer, règles gardées au choix | Acté (23/11/2026) |
 | ADR029 | Numérotation : codes conservés, aucun numéro réutilisé | Acté (23/11/2026) |
 | ADR030 | Contenu légal de la facture | Acté (23/11/2026) |
-| ADR031 | Émission : validation par facture, reprise, suivi d'envoi et de paiement | Acté (23/11/2026) |
+| ADR031 | Émission : validation par facture, reprise, suivi d'envoi et de paiement | Acté (23/11/2026), précisé par ADR034 |
 | ADR032 | Lot 2 : le design d'abord, deux postes, un seul écrivain | Acté (23/11/2026) |
 | ADR033 | Facturation électronique : Tiime pour la réception | Acté (23/11/2026) |
+| ADR034 | État d'exécution et émission | Acté (28/11/2026) |
+| ADR035 | Tâche quotidienne et notifications | Acté (28/11/2026) |
+| ADR036 | Valeurs métier du lot 1 validées le 28/11/2026 | Acté (28/11/2026) |
 
 ---
 
@@ -482,7 +485,7 @@ L'outil préparait les factures le 25 de chaque mois, pour le mois en cours tout
 
 # Décisions du cadrage du 23/11/2026 (ADR025 à 033)
 
-Source : réponses d'Adrian au questionnaire de cadrage du 23/11/2026 et audit d'une facture émise, mené le 21/11/2026. Les points marqués `💡 [proposé — à valider]` sont des précisions de mise en œuvre qui restent à confirmer.
+Source : réponses d'Adrian au questionnaire de cadrage du 23/11/2026 et audit d'une facture émise, mené le 21/11/2026. Les précisions de mise en œuvre d'abord proposées à confirmer (ADR029, ADR031, ADR032) ont été validées par Adrian le 28/11/2026 (ADR036).
 
 ## ADR025 — La documentation fait foi dans le dépôt (remplace ADR022)
 
@@ -536,7 +539,7 @@ Taux, rythmes, heures facturables, mentions et canaux d'envoi propres à chaque 
 ## ADR027 — Calendrier mensuel : préparation le 20, rappels, émission au 1er (remplace ADR024)
 
 **Date** : 2026-11-23
-**Statut** : Acté
+**Statut** : Acté ; précisé par ADR035 (tâche quotidienne et notifications)
 
 ### Contexte
 Préparer le 25 laissait peu de marge, et des échéances d'école ont été manquées en octobre et novembre 2026. Adrian veut produire les factures en avance et être relancé tant qu'il n'a pas validé.
@@ -595,7 +598,7 @@ Préparer le 25 laissait peu de marge, et des échéances d'école ont été man
 - Les séries antérieures à avril 2026 ne sont pas renommées.
 
 ### Conséquences
-- `💡 [proposé — à valider]` la raison d'un numéro manquant est notée dans le registre des factures (onglet `Factures`, `references/MASTER_SCHEMA.md`)
+- La raison d'un numéro manquant est notée dans le registre des factures (onglet `Factures`, `references/MASTER_SCHEMA.md`)
 
 ### Alternatives écartées
 - Tout passer à 3 lettres, anciennes écoles comprises : rupture de lecture des séries existantes
@@ -641,7 +644,7 @@ Sources à consulter pour la recette : Code de commerce, articles L441-9 et L441
 ## ADR031 — Émission : validation par facture, reprise, suivi d'envoi et de paiement
 
 **Date** : 2026-11-23
-**Statut** : Acté
+**Statut** : Acté ; précisé par ADR034 (état d'exécution et émission)
 
 ### Décision
 - **Validation** : chaque facture est validée seule. Une facture incomplète est bloquée sans retenir les autres.
@@ -651,7 +654,7 @@ Sources à consulter pour la recette : Code de commerce, articles L441-9 et L441
 - **Tableau de bord de suivi** : au lot 2 (F-35).
 
 ### Conséquences
-- `💡 [proposé — à valider]` tant que l'outil ne lit pas Gmail, Adrian reporte aussi la date d'envoi dans le MASTER
+- Tant que l'outil ne lit pas Gmail, Adrian reporte aussi la date d'envoi dans le MASTER
 - Le préfixe « PAID » ajouté aux onglets réglés reste un usage de lecture, sans valeur de preuve
 - Une facture échue et non payée devient visible dans le registre des factures (F-25)
 
@@ -664,7 +667,7 @@ Sources à consulter pour la recette : Code de commerce, articles L441-9 et L441
 
 ### Décision
 - Après le lot 1 et **avant tout développement d'écran**, une phase de design : parcours écran par écran, maquettes cliquables, charte et couleurs, essai avec Adrian sur un vrai mois.
-- L'outil de design est libre (ChatGPT est envisagé). Aucune donnée réelle n'y est partagée : seulement des données fictives. Les livrables reviennent dans le dépôt sous une forme lisible par un agent (Markdown, images, HTML) ; `💡 [proposé — à valider]` dans `references/design/`.
+- L'outil de design est libre (ChatGPT est envisagé). Aucune donnée réelle n'y est partagée : seulement des données fictives. Les livrables reviennent dans le dépôt, dans `references/design/`, sous une forme lisible par un agent (Markdown, images, HTML).
 - Le choix NiceGUI ou FastAPI + HTMX (ADR020) se fait après cette phase.
 - Première recette de l'appli sur deux postes Windows : celui d'Adrian et celui de Parv, avec des données fictives tant que le lot 3 n'a pas commencé.
 - Un seul poste écrit dans un MASTER donné à la fois.
@@ -687,3 +690,88 @@ Sources à consulter pour la recette : Code de commerce, articles L441-9 et L441
 
 ### Conséquences
 - Le pont avec l'outil (F-52) et la conformité de l'émission (F-51) restent au lot 4
+
+---
+
+# Décisions du 28/11/2026 (ADR034 à 036)
+
+Source : validation, par Adrian, le 28/11/2026, des choix appliqués au lot 1 en attendant sa décision (`AGENTS.md` §0), avec l'avis de l'expert-comptable sur les factures abandonnées et les séances modifiées après émission.
+
+## ADR034 — État d'exécution et émission (précise ADR031)
+
+**Date** : 2026-11-28
+**Statut** : Acté
+
+### Contexte
+ADR031 demande une validation par facture et une émission qui reprend après un arrêt sans rien refaire ni doubler. F-17 l'a réalisée ; ses choix de mise en œuvre attendaient la validation d'Adrian.
+
+### Décision
+- **État d'exécution en fichiers plats** (ADR013), sous `_sorties/` : le journal du mois (`_sorties/<AAAA-MM>/journal.jsonl` : préparations, décisions, validations) et le journal des écritures (`_sorties/journal.jsonl` : chaque étape d'émission, abandons, onglets refaits, registre, correspondances), en JSON Lines et en ajout seul ; les pièces d'émission, un fichier JSON par numéro (`_sorties/emissions/<N°>.json`, puis `<N°>.final.json`). Un seul schéma pour tous les journaux, figé dans `facturation/journal.py`.
+- **Validation liée à l'empreinte** : « oui » porte sur l'empreinte de l'aperçu relu (au moins ses 8 premiers caractères), jamais sur un nom. La validation recalcule le brouillon ; si son contenu change ensuite, elle est périmée et la facture passe « à revalider ». Aucun numéro n'est attribué à la validation.
+- **Numéro réservé par la pièce d'émission** : le numéro suivant (ADR029) est réservé en créant la pièce en exclusif, sous le verrou du MASTER. Une pièce n'est jamais supprimée ni recréée ; une émission arrêtée reprend sous le même numéro, en sondant chaque étape sur le disque.
+- **Recontrôle avant tout numéro** : agenda relu une fois par exécution, MASTER frais, empreinte égale à celle de la validation, fidélité du MASTER et du classeur de l'école. Une facture qui a changé, ou qu'un enregistrement abîmerait, est bloquée sans consommer de numéro.
+- **Abandon sans réutilisation du numéro** : seule une facture « en émission », jamais envoyée, peut être abandonnée (`facturation emettre --abandonner N° --raison …`). Sa ligne `Factures` passe « abandonnée » avec la raison, sa pièce et son PDF sont rangés dans `_sorties/emissions/abandonnees/`, et son numéro n'est jamais réutilisé. Le brouillon doit être revalidé pour être émis sous le numéro suivant.
+- L'outil n'envoie rien : l'émission se termine par `a_envoyer.txt` et « Rien n'a été envoyé ».
+
+### Conséquences
+- Implémenté par F-17 : `facturation valider`, `facturation emettre` (avec `--abandonner` et `--refaire-onglet`) et `facturation etat` (`facturation/validation.py`, `emission.py`, `journal.py`)
+- Une facture émise n'est jamais modifiée : une séance modifiée après émission se corrige par un avoir (F-23, ADR036)
+
+---
+
+## ADR035 — Tâche quotidienne et notifications (précise ADR027)
+
+**Date** : 2026-11-28
+**Statut** : Acté
+
+### Contexte
+ADR027 fixe le calendrier : préparation le 20, rappels le 25 puis chaque jour du 28 à la fin du mois. Reste à dire comment l'outil s'en charge seul, sans session Claude et sans jamais décider à la place d'Adrian.
+
+### Décision
+- Une **tâche planifiée Windows quotidienne**, à 16 h (réglage du profil), dans la session Windows ouverte, décide seule de ce qu'il y a à faire ce jour-là : préparer (le 20, ADR027) ou rappeler (le 25, puis chaque jour du 28 à la fin du mois, tant qu'une facture reste à valider).
+- **Rattrapage** : si le PC était éteint, l'action manquée est faite au démarrage de session suivant (ADR027).
+- **École à cycle** : préparée seule 5 jours avant sa date limite d'envoi (`Règles_facturation`).
+- **Notifications** Windows sans montant ni nom d'école.
+- **Jamais de validation ni d'émission automatique** : la tâche prépare et rappelle ; valider et émettre restent des commandes lancées par Adrian.
+- Chaque exécution est notée au journal de la tâche, à côté du profil, même en cas d'échec (schéma de `facturation/journal.py`).
+
+### Conséquences
+- En cours de réalisation (F-20) ; le profil passera du jour 25 au jour 20 par défaut
+- La date d'émission d'une école à cycle reste ouverte (ADR036, point a)
+
+---
+
+## ADR036 — Valeurs métier du lot 1 validées le 28/11/2026
+
+**Date** : 2026-11-28
+**Statut** : Acté
+
+### Contexte
+Pendant le lot 1, les choix que les décisions et les contrats ne tranchaient pas ont été appliqués en attendant la validation d'Adrian, et marqués comme propositions dans la documentation, le code et les tests (`AGENTS.md` §0). Le 28/11/2026, Adrian les a validés, sauf deux points.
+
+### Décision
+Questions du lot 1 (numérotation du questionnaire du 28/11/2026 ; entre parenthèses, le n° de la question dans les contrats des tickets) :
+- **Q1** : le suivi `Cours` sera tenu par l'émission (F-17b) ; d'ici là, il se tient à la main.
+- **Q2** : les factures faites à la main pendant la bascule sont reportées dans `Factures` et dans `Sessions` ; `facturation registre initialiser --reprendre-historique` complète le registre depuis `Sessions`.
+- **Q3** : le bon de commande annuel d'une école se note dans `Règles_facturation`. Les écoles « une facture par ligne de bon de commande » passent par un script dédié au lot 1, sur le modèle de `examples/factures_par_bon_de_commande.py` (pas encore réalisé).
+- **Q4** : une école au rythme « fin de module » est facturée à la main au lot 1 ; la préparation la liste « à préparer à la main ».
+- **Q5** (Q-A1) : une école à cycle est préparée 5 jours avant sa date limite d'envoi (ADR035).
+- **Q6** (Q-A4) : « N jours fin de mois » = date de facture + N jours, puis fin de ce mois-là.
+- **Q7** (Q-I2) : l'audit couvre par défaut la période du 1er du mois M−3 à hier.
+- **Q8** : la tâche planifiée tourne dans la session Windows ouverte, à 16 h (ADR035).
+- **Q9** (Q-D7) : les aperçus sont en texte seulement.
+
+Avis de l'expert-comptable :
+- une facture numérotée mais jamais envoyée est abandonnée, sans réutiliser son numéro (ADR029, ADR034) ;
+- une séance modifiée après émission se corrige par un avoir (F-23) ;
+- une facture émise n'est jamais modifiée.
+
+Choix techniques des tickets : les « lectures retenues » et les « constats de revue » appliqués au lot 1, consignés dans les docstrings du code et des tests et dans `CHANGELOG.md`, sont validés tels quels.
+
+Points restés ouverts :
+- **(a) Date d'émission des écoles à cycle** (Q-A2) : le 1er du mois suivant pour toutes les écoles (ADR027), donc après la date limite d'envoi d'une école à cycle ; la préparation se contente d'un avertissement.
+- **(b) Mention de TVA** : imprimée depuis la constante `MENTION_TVA` de `facturation/pcf_format.py`, et non depuis la ligne `TVA` de l'onglet `Info` du MASTER. À revoir pour la bascule vers la mention d'exonération formation (art. 261-4-4° a du CGI), une fois l'attestation 3511-SD obtenue (ADR030).
+
+### Conséquences
+- Les marqueurs de proposition sont retirés de la documentation, du code et des tests le 29/11/2026. Ils ne restent que sur la convention elle-même et les propositions d'outillage non réalisées d'`AGENTS.md`, et sur une question encore ouverte d'un test (T-HRS-03)
+- Les points (a) et (b) restent à trancher par Adrian ; un changement de mention de TVA passera par un nouvel ADR (ADR030)

@@ -16,10 +16,10 @@ Contrat (contrats des vagues 3 à 5, § 6, § 1.1, § 1.6, § 1.7) :
   ne prend aucun verrou et ne modifie pas le MASTER ; rend `(RapportAudit, Path)` ;
 - `refuser_racine_dans_un_depot(profil.racine)` au début de chaque commande qui écrit ;
 - `facturation audit [--mois AAAA-MM | --du JJ/MM/AAAA --au JJ/MM/AAAA] [--ecoles ABC,ECO]
-  [--fichier AGENDA.ics] [--profil]` ; période par défaut 💡 : du 1er du mois M−3 à hier (Q-I2) ;
+  [--fichier AGENDA.ics] [--profil]` ; période par défaut : du 1er du mois M−3 à hier (Q-I2) ;
   codes 0 sans écart, 3 avec écarts, 1 en cas d'erreur, 2 pour une erreur d'usage (argparse).
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - T-AUD-10 : F-16a n'est pas encore développé ; `_sorties/<AAAA-MM>/preparation.json` est simulé par
   un fichier fictif au format du § 4 (la `Preparation` passée par `fichiers.en_json`) ; un brouillon y
   contient la séance par sa `cle_seance` ;
@@ -455,7 +455,7 @@ def test_t_aud_38_commande_sans_ecart_code_0_et_filtre_ecoles(tmp_path):
 
 
 def test_t_aud_39_periode_par_defaut_du_premier_de_m_moins_3_a_hier(tmp_path):
-    """T-AUD-39 — 💡 Sans `--mois` ni `--du`/`--au`, la période va du 1er du mois M−3 à hier (Q-I2) : les
+    """T-AUD-39 — Sans `--mois` ni `--du`/`--au`, la période va du 1er du mois M−3 à hier (Q-I2) : les
     séances de ces deux jours sont auditées, celles d'avant ne le sont pas (garde cassée : `--mois`
     du mois d'avant les signale).
 

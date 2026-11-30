@@ -12,7 +12,7 @@ préparation est impossible ou le profil invalide ; 2 pour `--ecoles` sans aucun
 `apercu` relit `preparation.json` et le journal du mois, sans relire l'agenda ni rien écrire.
 Codes : 1 sans préparation du mois (« lancez `facturation preparer --mois …` »), 0 sinon.
 
-Lectures retenues (`💡 [proposé — à valider]`) : le mois par défaut se calcule sur la date du jour
+Lectures retenues (validées par Adrian le 28/11/2026) : le mois par défaut se calcule sur la date du jour
 de la machine ; `--ecoles` accepte des codes séparés par des virgules (casse et espaces ignorés) ;
 `apercu --ouvrir` ouvre le dossier du mois sans afficher l'aperçu, et affiche seulement son chemin
 hors de Windows ; une facture inconnue de `--facture` est une erreur (code 1). Constats de revue :

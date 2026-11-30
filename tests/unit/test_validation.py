@@ -24,7 +24,7 @@ Contrat (contrats des vagues 3 à 5, § 1 et 8.2, avec les § 15 à 17, qui prim
 - `validations(profil, mois) -> dict[str, Validation]` ; `reste_a_valider(profil, mois) -> Reste`,
   dont `en_attente` compte les factures à valider, à revalider, à corriger et bloquées (Q-H1).
 
-Lectures retenues (`💡 [proposé — à valider]`) :
+Lectures retenues (validées par Adrian le 28/11/2026) :
 - le refus d'un brouillon bloqué, en émission ou émis vaut pour toute décision (premier point des
   refus du § 8.2, sans « pour oui ») ;
 - `Validation.horodatage` est l'instant `maintenant` reçu, et `Validation.empreinte` l'empreinte
