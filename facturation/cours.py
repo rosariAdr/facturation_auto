@@ -16,16 +16,24 @@ retirer à la main : l'outil ne le fait jamais lui-même.
 
 Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
 - tout ou rien : au moindre avertissement, aucune ligne du brouillon n'est écrite (un refus porte sur
-  toute la ligne retenue, et un brouillon à deux cours n'est jamais à moitié inscrit) ;
+  toute la ligne retenue, et un brouillon à deux cours n'est jamais à moitié inscrit) ; l'avertissement
+  nomme aussi chaque cours sans problème laissé non écrit ;
+- deux séances dont le module ou la promotion ne diffèrent que par la casse ou les espaces relèvent d'un
+  même cours : leurs heures s'additionnent, sous la graphie de la première séance ;
 - une cellule d'heures vide compte pour 0 ; un texte (« — ») n'est jamais deviné : avertissement ;
+- une valeur historique de `N° Facture liée` qui n'est pas du texte (date, nombre) n'est jamais réécrite :
+  avertissement ;
 - les heures se calculent en `Decimal`, comme `heures.montant` (12,3 − 9 donne 3,3) ;
-- le N° se cherche élément par élément de `N° Facture liée` (séparé par « , » ou « ; »), sans tenir
-  compte de la casse ni des espaces ;
+- le N° se cherche comme mot entier dans `N° Facture liée` (après « , », « ; », « / », un espace ou un
+  retour à la ligne), sans tenir compte de la casse ni des espaces : R_ABC0010 n'est pas R_ABC001 ;
 - l'école n'est résolue que sur les lignes au module et à la classe d'un cours du brouillon : un libellé
   inconnu sur une ligne sans rapport ne gêne pas ;
 - à l'émission, l'étape est « sans objet » au moindre avertissement, et le MASTER n'est pas enregistré ;
-  elle l'est aussi quand un enregistrement par openpyxl perdrait une partie du MASTER (§ 15) ;
-- le rappel d'abandon se fonde sur les lignes de `Cours` qui portent le N° (la vérité du disque).
+  elle l'est aussi quand un enregistrement par openpyxl perdrait une partie du MASTER (§ 15), quand une
+  ligne retenue porte encore le N° d'une facture abandonnée (ses heures y sont peut-être encore
+  comptées), et sur toute erreur imprévue (l'enregistrement atomique laisse alors le MASTER intact) ;
+- le rappel d'abandon se fonde sur les lignes de `Cours` qui portent le N° (la vérité du disque) ; un
+  onglet `Cours` illisible (`suivi_invalide`) donne un rappel de vérifier à la main.
 """
 
 from __future__ import annotations
@@ -39,7 +47,7 @@ from typing import TYPE_CHECKING, Any
 
 from openpyxl import load_workbook
 
-from facturation import fichiers, master
+from facturation import fichiers, journal, master
 from facturation.sessions import code_ecole
 
 if TYPE_CHECKING:
@@ -64,17 +72,19 @@ def _forme(valeur: Any) -> str:
 
 
 def _sommes(brouillon: Brouillon) -> dict[tuple[str, str], Decimal]:
-    """Σ exacte des heures de chaque cours (module, promotion) du brouillon, dans l'ordre des séances."""
+    """Σ exacte des heures de chaque cours (module, promotion) du brouillon, dans l'ordre des séances ; un
+    cours écrit de deux façons (casse, espaces) est un seul cours, sous la graphie de sa première séance."""
+    graphies: dict[tuple[str, str], tuple[str, str]] = {}
     sommes: dict[tuple[str, str], Decimal] = {}
     for ligne in brouillon.lignes:
-        cle = (ligne.module, ligne.promotion)
+        cle = graphies.setdefault((_forme(ligne.module), _forme(ligne.promotion)), (ligne.module, ligne.promotion))
         sommes[cle] = sommes.get(cle, Decimal(0)) + Decimal(repr(ligne.heures))
     return sommes
 
 
 def _porte(valeur: Any, n_facture: str) -> bool:
-    """Le N° est-il un élément de la liste « N° Facture liée » ?"""
-    return valeur is not None and _forme(n_facture) in {_forme(m) for m in re.split(r"[,;]", str(valeur))}
+    """Le N° figure-t-il, comme mot entier, dans « N° Facture liée » ?"""
+    return re.search(rf"(?<!\w){re.escape(_forme(n_facture))}(?!\w)", _forme(valeur)) is not None
 
 
 def _heures(valeur: Any, colonne: str, rang: int) -> Decimal:
@@ -142,7 +152,7 @@ def mettre_a_jour_cours(ws: Worksheet, brouillon: Brouillon, n_facture: str, *,
     index = master.index_colonnes(ws, COLONNES, onglet=ONGLET)
     sommes = _sommes(brouillon)
     avertissements: list[str] = []
-    ecritures: list[tuple[Any, Any]] = []
+    ecritures: list[tuple[str, list[tuple[Any, Any]]]] = []  # (cours, [(cellule, valeur)])
     for (module, promotion), rangs in retenues.items():
         cours = f"cours « {module} / {promotion} » de {brouillon.ecole}"
         if not rangs:
@@ -161,6 +171,11 @@ def mettre_a_jour_cours(ws: Worksheet, brouillon: Brouillon, n_facture: str, *,
             avertissements.append(f"{cours}, onglet « {ONGLET} » ligne {rang} : formule dans "
                                   f"{', '.join(f'« {nom} »' for nom in formules)}, jamais écrasée : {A_LA_MAIN}")
             continue
+        liee = cellules[COL_LIEE].value
+        if liee is not None and not isinstance(liee, str):
+            avertissements.append(f"{cours}, onglet « {ONGLET} » ligne {rang} : « {COL_LIEE} » n'est pas du texte "
+                                  f"({liee}), jamais réécrit : {A_LA_MAIN}")
+            continue
         try:
             facturees = _heures(cellules[COL_FACTUREES].value, COL_FACTUREES, rang)
             a_facturer = _heures(cellules[COL_A_FACTURER].value, COL_A_FACTURER, rang)
@@ -168,18 +183,19 @@ def mettre_a_jour_cours(ws: Worksheet, brouillon: Brouillon, n_facture: str, *,
             avertissements.append(f"{cours}, onglet « {ONGLET} » {exc} : {A_LA_MAIN}")
             continue
         somme = sommes[(module, promotion)]
-        liee = cellules[COL_LIEE].value
-        ecritures += [
+        ecritures.append((cours, [
             (cellules[COL_FACTUREES], _nombre(facturees + somme)),
             (cellules[COL_A_FACTURER], _nombre(max(Decimal(0), a_facturer - somme))),
             (cellules[COL_LIEE], n_facture if _forme(liee) == "" else f"{liee}, {n_facture}"),
-        ]
+        ]))
     if avertissements:
-        return avertissements
-    for cellule, valeur in ecritures:
-        cellule.value = valeur
-        if isinstance(valeur, str) and valeur.startswith("="):  # une valeur, jamais une formule (§ 1.4)
-            cellule.data_type = "s"
+        return avertissements + [f"{cours} : non écrit non plus (une facture n'est jamais inscrite à moitié) : "
+                                 f"{A_LA_MAIN}" for cours, _ in ecritures]
+    for _, a_ecrire in ecritures:
+        for cellule, valeur in a_ecrire:
+            cellule.value = valeur
+            if isinstance(valeur, str) and valeur.startswith("="):  # une valeur, jamais une formule (§ 1.4)
+                cellule.data_type = "s"
     return []
 
 
@@ -188,10 +204,12 @@ def etape_cours(profil: Profil, brouillon: Brouillon, n_facture: str, *, pertes:
 
     L'appelant tient `master.ecriture_master` ; le MASTER n'est enregistré (atomique) que si des lignes
     sont écrites. `pertes` : ce qu'un enregistrement du MASTER par openpyxl perdrait
-    (`master.fidelite_aller_retour`). Tout cas non traité rend « sans objet » avec l'avertissement.
+    (`master.fidelite_aller_retour`). Tout cas non traité, et toute erreur, rend « sans objet » avec
+    l'avertissement : l'étape ne bloque jamais la facture (§ 9).
     """
-    wb = load_workbook(profil.master)
+    wb = None
     try:
+        wb = load_workbook(profil.master)
         if ONGLET not in wb.sheetnames:
             return SANS_OBJET, f"onglet « {ONGLET} » absent du MASTER : suivi Cours {A_LA_MAIN}"
         ws = wb[ONGLET]
@@ -204,18 +222,37 @@ def etape_cours(profil: Profil, brouillon: Brouillon, n_facture: str, *, pertes:
         avertissements = mettre_a_jour_cours(ws, brouillon, n_facture, ecoles=ecoles)
         if avertissements:
             return SANS_OBJET, " ; ".join(avertissements)
+        # Les lignes retenues (écrites en mémoire seulement) gardent leur N° historique : un N° abandonné
+        # resté là porte peut-être encore ses heures, qu'on compterait deux fois.
+        colonne = master.index_colonnes(ws, COLONNES, onglet=ONGLET)[COL_LIEE]
+        liees = [ws.cell(row=r, column=colonne).value for rangs in lignes_cours(ws, brouillon, ecoles=ecoles).values()
+                 for r in rangs]
+        abandonnees = sorted({p.n_facture for p in journal.pieces_emission(profil)
+                              if p.statut == journal.ABANDONNEE and any(_porte(v, p.n_facture) for v in liees)})
+        if abandonnees:
+            return SANS_OBJET, (f"onglet « {ONGLET} » non écrit : {', '.join(abandonnees)}, abandonnée(s), figure encore "
+                                f"dans « {COL_LIEE} », peut-être avec ses heures : retirez-l'en et corrigez "
+                                f"« {COL_FACTUREES} » et « {COL_A_FACTURER} » — suivi Cours {A_LA_MAIN}")
         fichiers.enregistrer_classeur_atomique(wb, profil.master)
+    except Exception as exc:  # l'enregistrement atomique laisse le MASTER intact
+        return SANS_OBJET, f"onglet « {ONGLET} » non écrit : {exc} — suivi Cours {A_LA_MAIN}"
     finally:
-        wb.close()
+        if wb is not None:
+            wb.close()
     return FAITE, f"{n_facture} inscrit dans l'onglet « {ONGLET} » (heures facturées, heures à facturer, N° Facture liée)"
 
 
 def rappel_abandon(profil: Profil, n_facture: str) -> str | None:
     """Rappel à afficher à l'abandon d'une facture dont le N° figure dans `Cours` ; None sinon.
 
-    L'outil ne retire jamais lui-même le N° ni les heures qu'il a inscrits.
+    L'outil ne retire jamais lui-même le N° ni les heures qu'il a inscrits. Un onglet `Cours` illisible
+    (`suivi_invalide`) ne dit pas si le N° y figure : le rappel demande de le vérifier à la main.
     """
     lu = master.lire_master(profil.master)
+    if ONGLET in lu.suivi_invalide:
+        return (f"Suivi Cours : l'onglet « {ONGLET} » ne se lit pas ({lu.suivi_invalide[ONGLET]}) : vérifiez à la main "
+                f"si {n_facture} y figure ; s'il y est, retirez-l'en et corrigez « {COL_FACTUREES} » et "
+                f"« {COL_A_FACTURER} ».")
     rangs = [rang for ligne, rang in zip(lu.cours, lu.rangs["cours"]) if _porte(ligne.get(COL_LIEE), n_facture)]
     if not rangs:
         return None
