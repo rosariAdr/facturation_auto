@@ -63,7 +63,7 @@ Le chemin du MASTER est toujours `<racine>/<ENTITE>/<ENTITE>_MASTER.xlsx`.
 
 Une écriture du registre suit toujours ce chemin : l'avant et l'après sont montrés, puis validés par « oui » (ou `--oui`) ; refus si le classeur est ouvert dans Excel ou LibreOffice ; verrou `<ENTITE>_MASTER.verrou` ; copie intacte dans `sauvegardes/<nom>_AAAAMMJJ-HHMMSS.xlsx` ; refus si l'enregistrement perdrait quelque chose (même contrôle que `profil verifier`), ou si le MASTER a changé depuis l'aperçu ; enregistrement atomique, puis relecture : seules les cellules annoncées ont changé ; événement `registre` dans `_sorties/journal.jsonl`. L'outil écrit des valeurs, jamais de formule, et n'écrase jamais une cellule qui en contient une.
 
-Écrits par l'outil : la ligne gardée de `Correspondances` (F-16b) ; les lignes de `Sessions` et la ligne `Factures` d'une facture émise (F-17). Prévu : le suivi `Cours` (F-17b).
+Écrits par l'outil : la ligne gardée de `Correspondances` (F-16b) ; les lignes de `Sessions` et la ligne `Factures` d'une facture émise (F-17) ; le suivi `Cours` d'une facture émise (F-17b).
 
 ### `Coordonnées` — existant, obligatoire
 
@@ -107,6 +107,8 @@ Les lignes d'un N° au statut « abandonnée » dans `Factures` restent dans `Se
 | École | Module / Matière | Classe / Groupe | Volume contractuel (h) | Heures dispensées (h) | Heures facturées (h) | Heures à facturer (h) | N° Facture liée | N° Devis lié | Statut |
 
 Invariant vérifié par `scripts/check_coherence.py` : `Heures dispensées = Heures facturées + Heures à facturer`. Le script signale aussi des heures facturées au-delà des heures dispensées.
+
+**Écriture par l'émission** (F-17b) : la ligne retenue est celle dont l'école (code ou libellé de `Écoles`), le module et la classe égalent ceux du cours facturé, sans tenir compte de la casse ni des espaces. `Heures facturées` += heures facturées ; `Heures à facturer` = max(0, `Heures à facturer` − heures facturées) ; le N° s'ajoute à `N° Facture liée` après une virgule, la valeur existante restant en tête. `Heures dispensées` et `Statut` ne sont jamais écrits. Aucune ligne, plusieurs lignes, une cellule à formule ou en texte : rien n'est écrit et la mise à jour reste à faire à la main. Facturer des séances encore à venir peut faire apparaître « facturées > dispensées » dans `check_coherence.py` jusqu'à ce qu'elles soient tenues.
 
 ### `Tarifs` — existant (suivi)
 

@@ -17,7 +17,7 @@ vérité est lue sur le disque, jamais seulement dans le journal :
 | `numero` | pièce `emissions/<N°>.json` de l'identifiant | prochain N° (`numeros_connus`), pièce créée en exclusif |
 | `classeur` | onglet présent et conforme | contrôle de fidélité, sauvegarde, `facture.ecrire_onglet`, enregistrement atomique, relecture |
 | `master` | lignes `Sessions` et ligne `Factures` du N° conformes | une ligne `Sessions` par séance, ligne `Factures` « en émission », un seul enregistrement |
-| `cours` | — | sans objet en F-17 (suivi `Cours` à la main en attendant F-17b) |
+| `cours` | N° dans « N° Facture liée » de chaque ligne retenue | `cours.etape_cours` (F-17b) : heures facturées et à facturer, N° ajouté, son propre enregistrement ; sinon « sans objet » avec « à mettre à jour à la main », sans bloquer |
 | `pdf` | PDF en attente au sha256 du dernier `pdf/faite` | `pdf.exporter_onglet_pdf`, hors verrou |
 | `controle` | aucune (toujours refait) | onglet, montant relu, MASTER, PDF |
 | `finalisation` | PDF final, ligne `Factures` « émise », pièce finale | PDF déplacé dans le dossier de l'école, registre « émise », pièce finale, événement `emise` |
@@ -77,7 +77,7 @@ from zoneinfo import ZoneInfo
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple
 
-from facturation import agenda, chemins, facture, fichiers, journal, master, registre
+from facturation import agenda, chemins, cours, facture, fichiers, journal, master, registre
 from facturation import pcf_format as fmt
 from facturation import pdf as pdf_
 from facturation import preparation as prp
@@ -101,7 +101,6 @@ PRETE, EN_EMISSION, EMISE, ABANDONNEE, INCOHERENTE = (
     "prête à émettre", journal.EN_EMISSION, journal.EMISE, journal.ABANDONNEE, "incohérente",
 )
 
-MESSAGE_COURS = "suivi Cours : à mettre à jour à la main en attendant F-17b"
 MESSAGE_NON_CONFORME = "NON CONFORME : ne pas envoyer"
 MESSAGE_RIEN_ENVOYE = "Rien n'a été envoyé : programmez l'envoi vous-même."
 MESSAGE_SANS_RECONTROLE = "sans recontrôle de l'agenda (--sans-recontrole)"
@@ -162,14 +161,16 @@ class RapportEmission:
     bloquees: tuple[tuple[str, str], ...]
     en_echec: tuple[tuple[str, str, str], ...]
     non_conformes: tuple[str, ...]
+    avertissements: tuple[tuple[str, str], ...] = ()   # (N°, suivi Cours à mettre à jour à la main)
 
     @property
     def code_retour(self) -> int:
         """2 si une facture est non conforme ; sinon 3 si une facture est sautée, bloquée ou en
-        échec (une action d'Adrian est requise) ; sinon 0 (§ 1.6)."""
+        échec, ou si le suivi `Cours` reste à mettre à jour à la main (une action d'Adrian est
+        requise) ; sinon 0 (§ 1.6)."""
         if self.non_conformes:
             return 2
-        if self.sautees or self.bloquees or self.en_echec:
+        if self.sautees or self.bloquees or self.en_echec or self.avertissements:
             return 3
         return 0
 
@@ -844,20 +845,26 @@ def _etat_journal(statut: str | None) -> str:
     return {EV_ECHEC: EN_ECHEC, EV_BLOQUEE: BLOQUEE}.get(statut or "", A_FAIRE)
 
 
+def _etat_cours(statut: str | None) -> str:
+    """L'étape `cours` d'après son dernier événement : « faite » si elle a écrit dans `Cours`, sinon
+    « sans objet » (rien d'écrit, ou pas encore jouée : elle ne bloque jamais la facture)."""
+    return FAITE if statut == EV_FAITE else SANS_OBJET
+
+
 def _etat_d_une_piece(profil: "Profil", piece: journal.PieceEmission, brouillon: prp.Brouillon,
                       evenements: Sequence[Mapping[str, Any]], lu: master.Master | None) -> tuple[dict[str, str], str, str, Path | None]:
     """(étapes, statut, message, PDF final) d'une facture qui a une pièce active."""
     n = piece.n_facture
     etapes = {etape: A_FAIRE for etape in ETAPES}
     etapes["numero"] = FAITE
-    etapes["cours"] = SANS_OBJET
     propres = _du_numero(evenements, n)
     emissions = [e for e in propres if e.get("type") == "emission"]
     derniers = {e.get("etape"): e.get("statut") for e in emissions}
+    etapes["cours"] = _etat_cours(derniers.get("cours"))
 
     if piece.statut == journal.EMISE:
         etapes = {etape: FAITE for etape in ETAPES}
-        etapes["cours"] = SANS_OBJET
+        etapes["cours"] = _etat_cours(derniers.get("cours"))
         final = chemins.pdf_facture(profil, brouillon.ecole, piece.onglet)
         attendu = (piece.final or {}).get("pdf_sha256")
         if not final.is_file():
@@ -1082,7 +1089,7 @@ def plan_emission(profil: "Profil", mois: str, *, identifiants: Sequence[str] | 
         except (OSError, ValueError) as exc:
             probable = f"? ({_message(exc)})"
         lignes.append(f"  - {c.identifiant} ({ecole}) : N° probable {probable}, total HT {_euros(c.brouillon.total_ht)} ; "
-                      f"étapes : {', '.join(e for e in ETAPES if e != 'cours')}")
+                      f"étapes : {', '.join(ETAPES)}")
     if deja:
         lignes.append(f"  Déjà émise(s) : {', '.join(deja)}")
     for identifiant, motif in sautees:
@@ -1135,6 +1142,7 @@ class _Emission:
         self.bloquees: list[tuple[str, str]] = []
         self.en_echec: list[tuple[str, str, str]] = []
         self.non_conformes: list[str] = []
+        self.avertissements: list[tuple[str, str]] = []
         self._entrees: prp.EntreesPreparation | None = None
         self._recalcules: dict[str, prp.Brouillon] = {}
         self._erreur_entrees: BaseException | None = None
@@ -1496,7 +1504,10 @@ class _Emission:
                 etape = "master"
                 self._master(c, n)
                 etape = "cours"
-                self._journaliser(c, n, "cours", EV_SANS_OBJET, MESSAGE_COURS)
+                statut_cours, detail_cours = cours.etape_cours(self.profil, c.brouillon, n, pertes=self._pertes_du_master())
+                self._journaliser(c, n, "cours", statut_cours, detail_cours)
+                if cours.action_requise(statut_cours, detail_cours):
+                    self.avertissements.append((n, detail_cours))
             etape = "pdf"
             self._pdf(c, n)
             etape = "controle"
@@ -1536,7 +1547,7 @@ class _Emission:
         return RapportEmission(
             execution=self.execution, emises=tuple(self.emises), deja_emises=tuple(self.deja_emises),
             sautees=tuple(self.sautees), bloquees=tuple(self.bloquees), en_echec=tuple(self.en_echec),
-            non_conformes=tuple(self.non_conformes),
+            non_conformes=tuple(self.non_conformes), avertissements=tuple(self.avertissements),
         )
 
 

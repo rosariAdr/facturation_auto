@@ -751,7 +751,7 @@ Pendant le lot 1, les choix que les décisions et les contrats ne tranchaient pa
 
 ### Décision
 Questions du lot 1 (numérotation du questionnaire du 28/11/2026 ; entre parenthèses, le n° de la question dans les contrats des tickets) :
-- **Q1** : le suivi `Cours` sera tenu par l'émission (F-17b) ; d'ici là, il se tient à la main.
+- **Q1** : le suivi `Cours` est tenu par l'émission (F-17b).
 - **Q2** : les factures faites à la main pendant la bascule sont reportées dans `Factures` et dans `Sessions` ; `facturation registre initialiser --reprendre-historique` complète le registre depuis `Sessions`.
 - **Q3** : le bon de commande annuel d'une école se note dans `Règles_facturation`. Les écoles « une facture par ligne de bon de commande » passent par un script dédié au lot 1, sur le modèle de `examples/factures_par_bon_de_commande.py` (pas encore réalisé).
 - **Q4** : une école au rythme « fin de module » est facturée à la main au lot 1 ; la préparation la liste « à préparer à la main ».

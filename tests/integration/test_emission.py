@@ -157,9 +157,14 @@ def test_t_emi_14_parcours_complet(tmp_path, monkeypatch):
     """T-EMI-14 et parcours complet — deux brouillons validés, émis sous R_ABC001 et R_ECO001 : pièce et
     pièce finale au format du § 3.4, onglet conforme dans le classeur de l'école, lignes `Sessions` et
     ligne `Factures` « émise », PDF final à côté du classeur (le PDF en attente est parti), événements
-    `emission` de chaque étape et `emise`, état « émise », aucun verrou laissé, code 0."""
+    `emission` de chaque étape et `emise`, état « émise », aucun verrou laissé, code 0.
+
+    Depuis F-17b, le parcours complet tient aussi l'onglet `Cours` : le MASTER fictif porte une ligne
+    `Cours` pour chaque cours facturé (sans elle, l'émission avertit « à mettre à jour à la main » et rend 3)."""
+    from tests.integration.test_cours import cours_fictif
+
     faux = faux_convertisseur(monkeypatch)
-    p, prep = scenario(tmp_path)
+    p, prep = scenario(tmp_path, cours=cours_fictif())
     abc = brouillon(prep, ABC)
 
     rapport = emettre(p)
@@ -210,13 +215,13 @@ def test_t_emi_14_parcours_complet(tmp_path, monkeypatch):
     # Journal et état
     evenements = [e for e in evenements_ecritures(p, "emission") if e["n_facture"] == N_ABC]
     statuts = {e["etape"]: e["statut"] for e in evenements if e["statut"] in ("faite", "sans objet")}
-    assert statuts == {**{etape: "faite" for etape in ETAPES}, "cours": "sans objet"}
+    assert statuts == {etape: "faite" for etape in ETAPES}  # F-17b : l'étape cours est faite
     assert {e["execution"] for e in evenements} == {rapport.execution}
     emise = [e for e in evenements_ecritures(p, "emise") if e["n_facture"] == N_ABC]
     assert len(emise) == 1 and emise[0]["pdf_sha256"] == finale["pdf_sha256"]
     e = etat(p, ABC)
     assert (e.statut, e.n_facture) == ("émise", N_ABC)
-    assert e.etapes == {**{etape: "faite" for etape in ETAPES}, "cours": "sans objet"}
+    assert e.etapes == {etape: "faite" for etape in ETAPES}
     assert pdf_final(p, "ABC", ONGLET_ABC) in (Path(e.pdf), p.dossier_entite / Path(e.pdf)), e.pdf
     assert any(s.startswith("sauvegardes/") for s in sauvegardes(p)), "le MASTER est sauvegardé avant d'être écrit"
     assert not p.master.with_suffix(".verrou").exists()
