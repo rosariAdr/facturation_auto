@@ -1,6 +1,6 @@
 # ROADMAP — Lots, critères de sortie et fonctionnalités
 
-**Dernière mise à jour** : 2026-11-23
+**Dernière mise à jour** : 2026-11-30
 
 > Ce fichier fait foi pour le découpage en lots, les critères de sortie et les critères d'acceptation des fonctionnalités (ADR025). Le **statut** de chaque fonctionnalité (à faire, en cours, bloqué, fait) et les derniers résultats de tests vivent dans Notion (base « Fonctionnalités », « Banque de tests »).
 >
@@ -8,14 +8,14 @@
 
 ---
 
-## Où en est le projet (23/11/2026)
+## Où en est le projet (30/11/2026)
 
 | Élément | État |
 |---|---|
 | Lot 0 — socle | Livré le 29/10/2026 : paquet, profil, vérification de l'installation, tests, CI. Correctifs du 21/11/2026 fusionnés sur `dev` (voir `CHANGELOG.md`). |
-| Lot 1 — moteur | Pas commencé côté code : aucune lecture d'agenda, aucune préparation automatique, aucun export PDF par l'outil. |
+| Lot 1 — moteur | Code fusionné sur `dev` le 30/11/2026 ; démonstration de bout en bout verte sur données fictives. Statut de chaque fonctionnalité dans Notion. |
 | Factures d'octobre et de novembre 2026 | Envoyées en l'état le 25/11/2026, avec l'outil actuel ; les mentions de l'ADR030 (F-24) s'appliquent à partir des factures de décembre. |
-| Aperçus pour toutes les écoles du lot 1 | Dès que la lecture de l'agenda (F-10) est prête, sans date fixe. |
+| Recette sur une copie des vraies données (30/11/2026) | Sans règles au MASTER, aucune séance de novembre reconnue ; avec les règles prouvées, 10 sur 27. Restent à compléter le MASTER (F-21) et à traiter les constats (F-26 à F-29). |
 
 Ce qui est disponible aujourd'hui, et ce qui ne l'est pas : `README.md`, section « Ce que l'outil fait aujourd'hui ».
 
@@ -72,6 +72,36 @@ Priorités : **Indispensable**, **Important**, **Souhaitable**. « Mis à jour l
 | F-23 | Séances modifiées après émission et avoirs (mis à jour le 23/11) | Important | D'abord : une séance supprimée ou modifiée après émission est signalée avec la facture et la séance concernées. Ensuite : elle donne un avoir correct ; la facture d'origine reste intacte. |
 | F-24 | Mentions légales et échéance (nouveau, 23/11) | Indispensable | Sur une facture fictive : émetteur suivi de « EI » ; client sous sa dénomination juridique ; n° de contrat et n° de bon de commande sur des lignes distinctes du n° de facture ; échéance datée ; « Total HT », mention 293 B, « Net à payer » ; pénalités exigibles dès le lendemain de l'échéance ; indemnité de 40 € ; « Pas d'escompte » ; n° de déclaration d'activité ; ni « Montant non assujetti à la TVA » ni « À payer TTC » ; une valeur manquante bloque l'émission (ADR030). |
 | F-25 | Suivi d'envoi et de paiement (nouveau, 23/11) | Important | Le registre des factures (onglet `Factures`) porte, pour chaque facture, son échéance, sa date d'envoi et sa date de paiement ; une facture échue et non payée est signalée (ADR031). |
+| F-26 | Alertes et messages justes (nouveau, 30/11) | Indispensable | `💡 [proposé — à valider]` Sur des données fictives qui reproduisent chaque constat de la recette du 30/11 : une ligne facturée dont la séance est dans l'agenda mais non reconnue est dite « non reconnue », jamais « supprimée » ni « facturée absente de l'agenda », et ne déclenche pas « ne pas envoyer en l'état » ; une école dont tous les créneaux sont à classer n'est pas dite « sans séance » ; l'aperçu et le plan d'émission annoncent le même N° probable ; l'émission avertit, sans bloquer, quand une ligne de `Cours` aurait plus d'heures facturées que dispensées ; un blocage par verrou Excel nomme le fichier et sa date, et dit comment vérifier qu'il est orphelin ; aucune adresse de l'aperçu n'a de ponctuation doublée. |
+| F-27 | Gabarit fidèle aux factures envoyées (nouveau, 30/11) | Indispensable | `💡 [proposé — à valider]` Une facture fictive émise par l'outil reprend les retouches du 25/11/2026, adaptées aux mentions de F-24 : zone d'impression et cadre de page sur les colonnes B à S de toute la facture, une page, Calibri partout, hauteur de l'en-tête du tableau et largeurs de colonnes des factures envoyées, IBAN réduit pour tenir dans sa cellule ; le n° de commande et la colonne « École » suivent le libellé choisi par Adrian ; les images de référence de F-18 sont mises à jour et vertes. |
+| F-28 | Lancement sur les vraies données (nouveau, 30/11) | Indispensable | `💡 [proposé — à valider]` Sur une racine fictive qui reproduit les cas de la recette du 30/11 : le classeur existant d'une école est retrouvé même quand son dossier ne porte pas son code, et aucun second classeur n'est créé pour une école qui en a déjà un ; un mode d'heures « tranches », lues au MASTER, compte chaque tranche couverte pour sa valeur, quelle que soit la durée d'agenda ; après la reprise du registre, les factures déjà envoyées ou payées se marquent en une commande et ne déclenchent plus « ne pas envoyer en l'état ». |
+| F-29 | Optimisation des temps de traitement (nouveau, 30/11) | Important | `💡 [proposé — à valider]` Chaque étape d'`emettre` et de `recontroler` journalise sa durée ; sur un classeur d'école fictif de 30 onglets, l'émission de deux factures prend au plus la moitié du temps mesuré avant correctif, sur la même machine ; classeurs, MASTER et PDF produits identiques, cellule pour cellule ; aucune garde retirée (sauvegarde, verrou, contrôle de fidélité, contrôle après écriture). |
+
+#### Constats de la recette du 30/11/2026 (F-26 à F-29)
+
+Recette faite sur une copie locale des vraies données, avec le code de `dev` du 30/11/2026 : rapprochement de novembre, rejeu d'une facture réelle de novembre, préparation de décembre. Le compte rendu, qui contient des données réelles, reste sur le poste d'Adrian, hors du dépôt. La facture rejouée ressort avec le même numéro, les mêmes séances et le même total que la vraie ; les écarts ci-dessous sont ceux qui restent à traiter dans le code.
+
+**F-26 — Alertes et messages**
+- `recontroler` et `audit` : une facture historique dont les séances sont dans l'agenda, mais non reconnues faute de règle, a donné 15 alertes « supprimée », avec « ne pas envoyer en l'état ». Piste : rapprocher les lignes historiques de toutes les séances de l'agenda, reconnues ou non (`apres_emission.py`, `audit.apparier`).
+- `preparer` range dans « Écoles sans séance » des écoles dont les créneaux attendent dans la file à classer.
+- « N° probable » : l'aperçu (`preparation.py`) ne lit que le MASTER ; le plan d'émission (`emission.numeros_connus`) lit aussi le journal, les pièces et les classeurs. Après la reprise du registre, l'aperçu annonçait un numéro et le plan d'émission le suivant.
+- `Cours` : après une facture, une ligne est passée à plus d'heures facturées que dispensées (l'outil ne tient pas « Heures dispensées ») ; seul `scripts/check_coherence.py` l'a vu.
+- Un verrou Excel (`~$…xlsx`) resté d'une session fermée bloque l'émission avec « classeur ouvert dans Excel », sans dire comment le lever.
+- L'aperçu joint les deux lignes d'adresse par une virgule (`facture.apercu`) : une ligne qui finit déjà par une virgule, ou une ligne vide, donne une ponctuation doublée.
+
+**F-27 — Gabarit**
+- Retouches validées par Adrian le 25/11/2026 sur ses factures envoyées, jamais reportées dans `pcf_format` : cadre en B et S sur toute la hauteur (le gabarit n'a pas de trait en B ni en S des lignes 27 à 79), zone d'impression B1:S95 au lieu de A1:R94, une page ; Calibri partout ; ligne 19 (en-tête du tableau) à 75 pt ; largeurs de colonnes ; IBAN (D88) en « réduire pour ajuster » ; pénalités fusionnées sur la largeur de la facture (C93:R93).
+- N° de commande : les factures envoyées portent « N° de commande : <réf> » dans une seule cellule (C14) ; le gabarit de F-24 imprime « Bon de commande : » en C14 et la référence en D14. Libellé à choisir par Adrian.
+- Colonne « École » du tableau des séances : les factures envoyées portent le code suivi du nom usuel de l'école ; l'outil n'imprime que le code. Libellé à choisir par Adrian.
+
+**F-28 — Lancement sur les vraies données**
+- Plusieurs dossiers d'école portent le nom de l'école (avec une ville ou un programme), pas son code : `chemins.classeur_ecole` cherche `<ENTITE>/<CODE>/<ENTITE>_<CODE>.xlsx`, ne le trouve pas, et l'émission a créé un second classeur à côté du vrai. La numérotation ne lit alors pas les onglets du vrai classeur. Piste : un dossier lu au MASTER (onglet `Écoles`), et un refus quand un autre classeur de l'entité porte déjà des factures de l'école.
+- Une école facture par tranches horaires fixes (chaque tranche compte pour sa valeur, quelle que soit sa durée réelle) : aucun mode d'heures ne le fait (agenda, coefficient, forfait).
+- `registre initialiser --reprendre-historique` marque les factures reprises « émise », sans date ; `recontroler` dit alors « ne pas envoyer en l'état » pour des factures envoyées et payées depuis longtemps. `registre envoyee` et `registre payee` ne prennent qu'un N° à la fois.
+
+**F-29 — Temps de traitement**
+- `emettre` pour deux factures : 337 s, dont environ 120 s avant la première écriture journalisée (contrôles préalables), 99 s pour l'étape « classeur » d'une école dont le classeur a 30 onglets, et environ 41 s de rendu PDF. Pour comparaison, chaque autre commande prend 1 à 3 s, `recontroler` compris : la relecture de l'agenda n'explique pas les 120 s.
+- Pistes, à confirmer par un profilage : nombre d'ouvertures complètes du classeur d'école par facture (numéros connus, contrôle de fidélité, enregistrement atomique, contrôle après écriture), alors qu'une lecture des seuls noms d'onglets et de la cellule du N° pourrait suffire à certaines étapes.
 
 ### Lot 2 — Appli
 
@@ -111,5 +141,7 @@ Priorités : **Indispensable**, **Important**, **Souhaitable**. « Mis à jour l
 | Mention de franchise | Le libellé après le passage de la TVA au CIBS ; la citation du CGI reste admise jusqu'au 30/06/2028 (ADR030) | Avant le 30/06/2028 |
 | Mentions de TVA | Si la franchise cesse ou si l'attestation d'exonération formation est accordée | Adrian, avec un expert-comptable |
 | Rendu PDF (Q7) | LibreOffice suffit-il, ou faut-il Excel ? | Après le premier essai complet sur le PC habituel |
+| Racine de données dans un dépôt git | La vraie racine contient un dossier `.git`, et l'outil refuse toute racine placée dans un dépôt (recette du 30/11/2026) : retirer ce dépôt de la racine, ou n'y refuser que le dépôt de l'outil ? | Adrian |
+| Libellés de la facture (F-27) | « N° de commande » ou « Bon de commande » ; colonne « École » : code seul, ou code et nom usuel | Adrian |
 | Lot 3 | École et mois de test, facture de référence de Parv (Q10), rapprochement des anciennes factures | À vérifier |
 | Lot 4 | Premier parcours d'émission électronique ; plateforme imposée par une école ou non | À vérifier |
