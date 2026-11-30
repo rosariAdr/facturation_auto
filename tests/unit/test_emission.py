@@ -95,6 +95,7 @@ def test_t_emi_24_constantes_et_types():
     ]
     assert [f.name for f in fields(e.RapportEmission)] == [
         "execution", "emises", "deja_emises", "sautees", "bloquees", "en_echec", "non_conformes",
+        "avertissements",  # F-17b : suivi Cours à mettre à jour à la main (code 3)
     ]
 
 

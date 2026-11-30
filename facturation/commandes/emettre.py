@@ -349,6 +349,7 @@ def _afficher_rapport(rapport) -> None:
     lignes += [f"  bloquée       : {i} — {motif}" for i, motif in rapport.bloquees]
     lignes += [f"  en échec      : {i} — étape {etape} : {motif}" for i, etape, motif in rapport.en_echec]
     lignes += [f"  sautée        : {i} — {motif}" for i, motif in rapport.sautees]
+    lignes += [f"  Cours         : {n} — {detail}" for n, detail in rapport.avertissements]
     print("\n".join(lignes) if lignes else "  Rien à émettre.")
 
 

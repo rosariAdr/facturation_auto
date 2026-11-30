@@ -258,3 +258,9 @@ def rappel_abandon(profil: Profil, n_facture: str) -> str | None:
         return None
     return (f"Suivi Cours : retirez {n_facture} de l'onglet « {ONGLET} » à la main (ligne(s) "
             f"{', '.join(map(str, rangs))}), et corrigez-y « {COL_FACTUREES} » et « {COL_A_FACTURER} ».")
+
+
+def action_requise(statut: str, detail: str) -> bool:
+    """Vrai si l'étape `cours` laisse une mise à jour de l'onglet `Cours` à faire à la main : étape
+    « sans objet » alors que l'onglet existe. Un MASTER sans onglet `Cours` ne demande rien."""
+    return statut == SANS_OBJET and not detail.startswith(f"onglet « {ONGLET} » absent")
