@@ -578,6 +578,28 @@ def test_t_crs_27_master_qui_perdrait_une_partie_n_est_pas_ecrit(tmp_path):
     assert sha256(p.master) == avant
 
 
+def test_f26b_plus_d_heures_facturees_que_dispensees_avertit_sans_bloquer(tmp_path):
+    """F-26b (D6b) — l'outil ne tient pas « Heures dispensées » : quand l'inscription donne à une ligne plus
+    d'heures facturées que dispensées (9 h facturées, 6 h dispensées), l'étape `cours` est faite (rien n'est
+    bloqué) et avertit, en nommant la ligne et les deux colonnes ; `action_requise` le remonte à l'émission.
+    Avec 30 h dispensées, aucun avertissement (garde cassée une fois)."""
+    from facturation import cours as cours_
+
+    p, prep = scenario(tmp_path / "depasse", valides=(ABC,), cours=cours_fictif())
+    statut, detail = cours_.etape_cours(p, aide.brouillon(prep, ABC), N_ABC, pertes=[])
+    assert statut == "faite", (statut, detail)
+    assert cours(p)[0]["Heures facturées (h)"] == 9  # garde : la ligne est bien inscrite
+    assert "Heures dispensées" in detail and "ligne 2" in detail, detail
+    assert cours_.action_requise(statut, detail), detail
+
+    lignes = cours_fictif()
+    lignes[0]["Heures dispensées (h)"] = 30
+    p, prep = scenario(tmp_path / "dans_le_volume", valides=(ABC,), cours=lignes)
+    statut, detail = cours_.etape_cours(p, aide.brouillon(prep, ABC), N_ABC, pertes=[])
+    assert statut == "faite" and "Heures dispensées" not in detail, (statut, detail)
+    assert not cours_.action_requise(statut, detail), detail
+
+
 @pytest.mark.parametrize(("lignes", "attendu"), [(cours_fictif, "faite"), (_sans_ligne_abc, "sans objet")],
                          ids=["inscrite", "ligne-introuvable"])
 def test_t_crs_28_etat_montre_l_etape_cours(tmp_path, monkeypatch, lignes, attendu):

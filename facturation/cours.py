@@ -10,7 +10,9 @@ historique restant en tête, telle quelle (§ 15). `Heures dispensées` et `Stat
 Sonde : le N° figure dans `N° Facture liée` de chaque ligne retenue ; rien n'est donc compté deux fois.
 
 Aucune ligne, plusieurs lignes, cellule à formule, onglet absent ou invalide (`suivi_invalide`) : rien
-n'est écrit, et l'avertissement « à mettre à jour à la main » nomme la cause. Le suivi ne bloque jamais
+n'est écrit, et l'avertissement « à mettre à jour à la main » nomme la cause. Une ligne inscrite qui porte
+plus d'heures facturées que dispensées donne, sans rien bloquer, le même avertissement sur « Heures
+dispensées », que l'outil ne tient pas (F-26b, D6b). Le suivi ne bloque jamais
 la facture. À l'abandon d'une facture dont le N° figure dans `Cours`, `rappel_abandon` demande de l'en
 retirer à la main : l'outil ne le fait jamais lui-même.
 
@@ -60,6 +62,7 @@ ONGLET = "Cours"
 COLONNES = master.ONGLETS_SUIVI[ONGLET]
 COL_ECOLE, COL_MODULE, COL_CLASSE = "École", "Module / Matière", "Classe / Groupe"
 COL_FACTUREES, COL_A_FACTURER, COL_LIEE = "Heures facturées (h)", "Heures à facturer (h)", "N° Facture liée"
+COL_DISPENSEES = "Heures dispensées (h)"
 CIBLES = (COL_FACTUREES, COL_A_FACTURER, COL_LIEE)
 A_LA_MAIN = "à mettre à jour à la main"
 # Statuts de l'événement `emission` (schéma de P-0b), comme `emission.EV_FAITE` et `EV_SANS_OBJET`.
@@ -124,6 +127,28 @@ def lignes_cours(ws: Worksheet, brouillon: Brouillon, *, ecoles: Sequence[Mappin
         if code is not None and _forme(code) == _forme(brouillon.ecole):
             retenues[cle].append(rang)
     return retenues
+
+
+def _depassements(ws: Worksheet, brouillon: Brouillon, *, ecoles: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Lignes retenues qui portent plus d'heures facturées que dispensées, une phrase par ligne (F-26b, D6b :
+    l'outil ne tient pas « Heures dispensées », il avertit seulement). Une cellule d'heures vide ou qui n'est
+    pas un nombre n'est pas comparée `💡 [proposé — à valider]`."""
+    index = master.index_colonnes(ws, COLONNES, onglet=ONGLET)
+    trouves: list[str] = []
+    for (module, promotion), rangs in lignes_cours(ws, brouillon, ecoles=ecoles).items():
+        for rang in rangs:
+            valeurs = [ws.cell(row=rang, column=index[nom]).value for nom in (COL_DISPENSEES, COL_FACTUREES)]
+            if any(v is None or (isinstance(v, str) and not v.strip()) for v in valeurs):
+                continue
+            try:
+                dispensees, facturees = (_heures(v, nom, rang) for v, nom in zip(valeurs, (COL_DISPENSEES, COL_FACTUREES)))
+            except ValueError:
+                continue
+            if facturees > dispensees:
+                trouves.append(f"cours « {module} / {promotion} » de {brouillon.ecole}, onglet « {ONGLET} » ligne {rang} : "
+                               f"{_nombre(facturees)} h facturées pour {_nombre(dispensees)} h dispensées — "
+                               f"« {COL_DISPENSEES} » {A_LA_MAIN} (l'outil ne la tient pas)")
+    return trouves
 
 
 def cours_a_jour(ws: Worksheet, brouillon: Brouillon, n_facture: str, *, ecoles: Sequence[Mapping[str, Any]]) -> bool:
@@ -233,13 +258,15 @@ def etape_cours(profil: Profil, brouillon: Brouillon, n_facture: str, *, pertes:
             return SANS_OBJET, (f"onglet « {ONGLET} » non écrit : {', '.join(abandonnees)}, abandonnée(s), figure encore "
                                 f"dans « {COL_LIEE} », peut-être avec ses heures : retirez-l'en et corrigez "
                                 f"« {COL_FACTUREES} » et « {COL_A_FACTURER} » — suivi Cours {A_LA_MAIN}")
+        trop = _depassements(ws, brouillon, ecoles=ecoles)
         fichiers.enregistrer_classeur_atomique(wb, profil.master)
     except Exception as exc:  # l'enregistrement atomique laisse le MASTER intact
         return SANS_OBJET, f"onglet « {ONGLET} » non écrit : {exc} — suivi Cours {A_LA_MAIN}"
     finally:
         if wb is not None:
             wb.close()
-    return FAITE, f"{n_facture} inscrit dans l'onglet « {ONGLET} » (heures facturées, heures à facturer, N° Facture liée)"
+    inscrit = f"{n_facture} inscrit dans l'onglet « {ONGLET} » (heures facturées, heures à facturer, N° Facture liée)"
+    return FAITE, inscrit + "".join(f" ; avertissement : {phrase}" for phrase in trop)
 
 
 def rappel_abandon(profil: Profil, n_facture: str) -> str | None:
@@ -262,5 +289,8 @@ def rappel_abandon(profil: Profil, n_facture: str) -> str | None:
 
 def action_requise(statut: str, detail: str) -> bool:
     """Vrai si l'étape `cours` laisse une mise à jour de l'onglet `Cours` à faire à la main : étape
-    « sans objet » alors que l'onglet existe. Un MASTER sans onglet `Cours` ne demande rien."""
+    « sans objet » alors que l'onglet existe, ou étape faite avec un avertissement (plus d'heures facturées
+    que dispensées, F-26b). Un MASTER sans onglet `Cours` ne demande rien."""
+    if statut == FAITE:
+        return A_LA_MAIN in detail
     return statut == SANS_OBJET and not detail.startswith(f"onglet « {ONGLET} » absent")
