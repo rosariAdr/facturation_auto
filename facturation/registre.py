@@ -470,6 +470,15 @@ def _anomalies_de_la_ligne(ligne: LigneRegistre, seances: Sequence[LigneSessions
                 f"{n} : statut « {EN_EMISSION} » (contrôle après écriture pas encore vert) alors qu'{datees} : "
                 f"terminez l'émission, ou corrigez la colonne « {COL_STATUT} »."
             )
+    vides = [colonne for colonne, valeur in ((COL_EMISSION, ligne.date_emission), (COL_ECHEANCE, ligne.echeance))
+             if valeur is None]
+    if vides:
+        pluriel = "s" if len(vides) > 1 else ""
+        suite = " ; sans échéance, la facture n'est jamais dite échue" if COL_ECHEANCE in vides else ""
+        trouvees.append(
+            f"{n} : à compléter : colonne{pluriel} {' et '.join(f'« {c} »' for c in vides)} vide{pluriel} "
+            f"(l'outil ne les invente jamais{suite})."
+        )
     emission = ligne.date_emission
     if emission is not None:
         for valeur, libelle in ((ligne.date_envoi, "date d'envoi"), (ligne.date_paiement, "date de paiement"),
@@ -521,7 +530,8 @@ def anomalies(lignes: Sequence[LigneRegistre], sessions: Sequence[LigneSessions]
       `_total_coherent`), facture sans ligne `Sessions`, ou ligne `Sessions` du N° sans Total HT
       (le message nomme la ligne) ;
     - statut saisi incohérent avec les dates (« payée » sans paiement, « envoyée » sans envoi,
-      « en émission » ou « abandonnée » avec un envoi ou un paiement).
+      « en émission » ou « abandonnée » avec un envoi ou un paiement) ;
+    - date d'émission ou échéance vide : « à compléter » (une facture reprise de `Sessions`, F-26b).
 
     D'une ligne abandonnée, seules les dates d'envoi et de paiement sont contrôlées. Ordre : celui
     du registre, puis les N° absents.

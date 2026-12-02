@@ -1284,3 +1284,45 @@ def test_t_rgf_41_manquant_sans_onglet_sessions(tmp_path, commande):
     assert code == 1, sortie + erreur
     assert "Sessions" in erreur, erreur
     _rien_n_a_ete_ecrit(profil, octets)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# F-26b — messages du registre (recettes du 30/11 et du 01/12/2026)
+# ──────────────────────────────────────────────────────────────────────
+
+
+def test_f26b_trous_sur_registre_vide_le_dit(tmp_path, commande):
+    """F-26b — `registre --trous` sur un registre vide ne rassure plus (« aucun numéro ne manque ») : il dit
+    que le registre est vide, propose la reprise de l'historique, et rend 3 ; sur un registre tenu sans trou,
+    il rassure toujours et rend 0 (garde)."""
+    profil = _installer(tmp_path / "vide", factures=[], sessions=[_session("R_ABC001", 90)])
+    code, sortie, erreur = commande(profil, "registre", "--trous")
+    assert "vide" in sortie.casefold() and "reprendre-historique" in sortie, sortie + erreur
+    assert "Aucun :" not in sortie, sortie
+    assert code == 3, sortie + erreur
+
+    tenu = _installer(tmp_path / "tenu", factures=[
+        _facture("R_ABC001", emission=date(2026, 10, 1), echeance=date(2026, 11, 30), total=90, statut="émise"),
+    ], sessions=[_session("R_ABC001", 90)])
+    code, sortie, erreur = commande(tenu, "registre", "--trous")
+    assert code == 0 and "Aucun :" in sortie and "vide" not in sortie.casefold(), sortie + erreur
+
+
+def test_f26b_facture_sans_date_d_emission_ni_echeance_a_completer(tmp_path, commande):
+    """F-26b — après la reprise, `registre` annonçait « 0 anomalie » pour des factures sans date d'émission
+    ni échéance : il les signale « à compléter », colonnes nommées, et rend 3 ; une facture datée, rien."""
+    reg = _reg()
+    factures = [
+        _facture("R_ABC001", total=90, statut="émise", note="repris de Sessions : dates à compléter"),
+        _facture("R_ABC002", emission=date(2026, 12, 1), echeance=date(2027, 1, 31), total=90, statut="émise"),
+    ]
+    sessions = [_session("R_ABC001", 90), _session("R_ABC002", 90)]
+    profil = _installer(tmp_path, factures=factures, sessions=sessions)
+
+    anomalies = reg.anomalies(list(_lire(profil).values()), _sessions_lues(profil))
+    assert len(anomalies) == 1, anomalies
+    assert "R_ABC001" in anomalies[0] and "à compléter" in anomalies[0], anomalies
+    assert "Date d'émission" in anomalies[0] and "Échéance" in anomalies[0], anomalies
+
+    code, sortie, erreur = commande(profil, "registre")
+    assert code == 3 and "1 anomalie(s)" in sortie, sortie + erreur
