@@ -2,7 +2,7 @@
 
 Factures mensuelles d'un formateur indépendant, à partir de son agenda de cours, des tarifs de chaque école et d'un gabarit de facture XLSX. Un module Python force les invariants du gabarit, et un protocole garde les validations humaines (PCF).
 
-> **État au 27/11/2026** : v0.2 en développement (refonte v2). Le lot 0 (socle) est livré. Le lot 1 est en cours : l'outil lit l'agenda, prépare les brouillons et les aperçus du mois, audite l'agenda contre le facturé et tient le registre des factures ; la validation et l'émission ne sont pas encore outillées, les factures s'écrivent toujours avec `scripts/nouvelle_facture.py`. Lots et critères : [references/ROADMAP.md](references/ROADMAP.md). Décisions : [references/ADR.md](references/ADR.md).
+> **État au 02/12/2026** : v0.2 en développement (refonte v2). Le lot 0 (socle) est livré. Le code du lot 1 est fusionné sur `dev` : lecture de l'agenda, préparation et aperçus du mois, validation et émission avec reprise, audit, registre, signalements, tâche planifiée. Avant un premier mois réel restent les règles du MASTER (F-21) et les correctifs issus des recettes sur copie (F-13b, F-26 à F-29). Lots et critères : [references/ROADMAP.md](references/ROADMAP.md). Ordre de travail : [references/PLAN_ATTAQUE.md](references/PLAN_ATTAQUE.md). Décisions : [references/ADR.md](references/ADR.md).
 
 ## Ce que l'outil fait aujourd'hui
 
@@ -185,8 +185,9 @@ Tous les tests tournent sur des données fictives créées à la volée. Un déf
 
 | Fichier | Contenu |
 |---|---|
-| [references/ADR.md](references/ADR.md) | Toutes les décisions, ADR001 à 033 |
+| [references/ADR.md](references/ADR.md) | Toutes les décisions, ADR001 à 036 |
 | [references/ROADMAP.md](references/ROADMAP.md) | Lots, critères de sortie, fonctionnalités et critères d'acceptation |
+| [references/PLAN_ATTAQUE.md](references/PLAN_ATTAQUE.md) | Ordre, dépendances, fichiers et effort des fonctionnalités restantes, décisions attendues |
 | [references/PROC00_pcf.md](references/PROC00_pcf.md) | Le protocole : aujourd'hui, puis la cible du lot 1 |
 | [references/FORMAT.md](references/FORMAT.md) | Gabarit, mentions, invariants, API du module |
 | [references/MASTER_SCHEMA.md](references/MASTER_SCHEMA.md) | Structure du MASTER : onglets et colonnes, ce que l'outil lit et écrit, onglets encore prévus |
