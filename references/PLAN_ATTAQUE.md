@@ -1,10 +1,10 @@
 # PLAN D'ATTAQUE — Du lot 1 au lot 4
 
-**Dernière mise à jour** : 2026-12-02
+**Dernière mise à jour** : 2026-12-02 (directives d'Adrian intégrées)
 
 > Ce fichier donne l'**ordre**, les **dépendances**, les **fichiers possédés** et l'**effort** de chaque fonctionnalité restante. Les critères d'acceptation sont dans `references/ROADMAP.md`, qui fait foi ; les statuts sont dans Notion (ADR025).
 >
-> `💡 [proposé — à valider]` : l'ordre des lots 2 à 4, les découpages en fichiers et toutes les estimations, tant qu'Adrian n'a pas rendu ses directives. Les estimations ne sont pas des mesures : elles supposent un agent par ticket et une porte de 2 à 4 min sur machine calme.
+> Adrian a rendu ses directives le 02/12/2026 (ADR037) : décisions D1 à D8, critères acceptés, ordre des lots confirmé. Les estimations ne sont pas des mesures : elles supposent un agent par ticket et une porte de 2 à 4 min sur machine calme. Les découpages en fichiers des lots 2 à 4 se reverront à l'entrée de chaque lot.
 >
 > Aucune donnée réelle ici : les décisions d'Adrian qui portent des valeurs (taux, écoles, dates) sont recueillies hors du dépôt, puis écrites dans le MASTER (ADR026).
 
@@ -12,40 +12,36 @@
 
 ## 1. Le but
 
-**Un mois facturé correctement avec l'outil**, décembre 2026 si possible, sinon le premier mois où tout est prêt : préparation, aperçus validés par Adrian, émission, PDF, MASTER à jour, aucun envoi automatique.
+**Un mois facturé correctement avec l'outil**, le premier mois où tout est prêt, sans date fixe (ADR037) : préparation le 20, aperçus validés par Adrian, émission, PDF, MASTER à jour, aucun envoi automatique. Référence de gain : environ 6 h de facturation à la main par mois.
 
 Chemin critique :
 
 ```
-Décisions D1–D7 ──┬─> Vague 1 : F-26 ‖ F-26b
-                  ├─> Vague 2 : F-27 ‖ F-28
-                  ├─> Vague 3 : F-29          ─┐
-                  └─> F-13b (dès D3)           ├─> Recette n° 3 sur copie ─> Lancement réel
-Données du MASTER (F-21) + poste prêt (§4) ───┘
+Vague 1 : F-26 ‖ F-26b ─> Vague 2 : F-27 ‖ F-28 ─> Vague 3 : F-13b ‖ F-26c ─> Vague 4 : F-29 ─┐
+                                                                                               ├─> Recette n° 3 sur copie ─> Lancement réel
+Données du MASTER (F-21) + poste prêt (§4) ────────────────────────────────────────────────────┘
 ```
 
 Ce qui ne dépend d'aucun code : F-21 et la préparation du poste. Sans règles au MASTER, l'outil ne reconnaît aucune séance, quel que soit l'état du code (recette du 30/11/2026). C'est le premier préalable.
 
 ---
 
-## 2. Décisions attendues
+## 2. Décisions (rendues le 02/12/2026, ADR037)
 
-| # | Décision | Bloque | Sans réponse |
+| # | Décision | Réponse | Ticket |
 |---|---|---|---|
-| D1 | Cadre de page : revenir sur le choix de F-18 (cadre B:S retiré) | F-27 | F-27 ne démarre pas |
-| D2 | Libellé du n° de commande ; colonne « École » (libellé du MASTER, ou code + nom usuel) ; horaires dans le tableau des séances | F-27 | libellés actuels gardés |
-| D3 | Tranches horaires : bornes, valeur, où les saisir, séance à cheval ou plus courte | F-13b | F-13b ne démarre pas |
-| D4 | Dossiers d'école : colonne « dossier » dans `Écoles`, ou dossiers renommés au code | F-28 (1re moitié) | seul le refus d'un second classeur est fait |
-| D5 | Racine dans un dépôt git : retirer le `.git` de la racine, ou ne refuser que le dépôt de l'outil | lancement réel | F-26b le signale, rien de plus |
-| D6 | Email de contact (deux sources), tenue de `Cours`, masquage de l'IBAN, du BIC et du SIRET à la console | rien | rien ne change |
-| D7 | Critères `💡` de F-13b, F-26, F-26b, F-27, F-28, F-29 | fermeture des tickets | les tickets avancent, restent « proposés » |
-| D8 | Date d'émission des écoles à cycle ; mention de TVA lue au MASTER (restés ouverts le 28/11) | rien au lot 1 | comportement actuel |
-| D9 | Lot 2 : dates et outil de la phase de design ; NiceGUI ou FastAPI + HTMX (ADR020, ADR032) | lot 2 | lot 2 non planifié |
-| D10 | Gmail : accepter ou non la connexion de l'outil (brouillons seulement) | F-32 | F-32 reste en attente |
-| D11 | Lot 3 : école et mois de test de Parv, facture de référence (Q10) | lot 3 | lot 3 non planifié |
-| D12 | Lot 4 : date du test de réception sur Tiime ; plateforme d'émission | F-51 | rien avant l'été 2027 |
-
-Peuvent partir sans décision : **F-26**, **F-26b**, **F-29**, la moitié « registre » de F-28, et le test de réception sur Tiime (hors code).
+| D1 | Cadre de page | Cadre B:S des factures du 25/11 repris (retour sur F-18) | F-27 |
+| D2 | Libellés et tableau | « N° de commande : <réf> » dans une cellule ; colonne « École » = libellé de `Écoles` ; horaires ajoutés ; une seule écriture de l'euro | F-27 |
+| D3 | Tranches horaires | Colonne de `Règles_facturation` ; chaque tranche couverte compte ; séance courte ou hors tranche → file à classer | F-13b |
+| D4 | Dossiers d'école | Colonne « Dossier » dans `Écoles` | F-28 |
+| D5 | Racine dans un dépôt git | Adrian retire le `.git` ; l'outil le signale toujours | F-26b, §4 |
+| D6 | Email, `Cours`, coordonnées bancaires | Une seule source (`Écoles`) ; avertissement seulement ; masquage partiel | F-26b, F-26c |
+| D7 | Critères des six tickets | Acceptés | tous |
+| D8 | TVA ; date d'émission des écoles à cycle | Mention en constante ; date d'émission **encore ouverte** | — |
+| D9 | Lot 2 | Design quand le lot 1 est fini et les fonctionnalités choisies, avec ChatGPT et Claude ; techno après le design | lot 2 |
+| D10 | Gmail | Accepté, brouillons seulement | F-32 |
+| D11 | Lot 3 : école, mois et facture de référence de Parv | **encore ouvert** | lot 3 |
+| D12 | Lot 4 | Tiime pour l'émission ; date du test de réception **encore ouverte** | F-51 |
 
 ---
 
@@ -53,12 +49,14 @@ Peuvent partir sans décision : **F-26**, **F-26b**, **F-29**, la moitié « reg
 
 ### Vagues
 
+Au plus deux sessions en parallèle (ADR037). Ordre de priorité confirmé : F-26b, F-26, F-28, F-27, F-13b, F-29, F-22.
+
 | Vague | Tickets (en parallèle) | Condition de départ |
 |---|---|---|
-| 1 | F-26 ‖ F-26b | aucune |
-| 2 | F-27 ‖ F-28 | D1, D2 (F-27) ; D4 (F-28) ; vague 1 fusionnée (fichiers communs) |
-| 3 | F-29 seul | F-28 et F-26b fusionnés (fichiers communs) |
-| libre | F-13b | D3 ; ne touche aucun fichier des vagues |
+| 1 | F-26 ‖ F-26b | aucune — lancée le 02/12/2026 |
+| 2 | F-27 ‖ F-28 | vague 1 fusionnée (fichiers communs) |
+| 3 | F-13b ‖ F-26c | vague 2 fusionnée (F-26c touche `facture.py`, comme F-26b) |
+| 4 | F-29 seul | F-28, F-26b et F-26c fusionnés (fichiers communs) |
 | après | F-22 (non bloquante) | après le premier mois réel ; pertinence à réévaluer |
 
 ### Fichiers possédés
@@ -69,10 +67,11 @@ Règle (AGENTS.md §0) : un agent, une branche, un worktree, un port de test par
 |---|---|---|---|
 | F-26 | `apres_emission.py`, `audit.py`, `preparation.py` (« sans séance », file à classer, N° probable) | `emission.py`, `registre.py`, `verification.py` | — |
 | F-26b | `verification.py`, `registre.py` et `commandes/registre.py` (messages), `planification.py` (`tache etat`), `facture.py` (adresse), `master.py` (message de verrou), `cours.py` (avertissement) | `preparation.py`, `audit.py`, `pcf_format.py` | — |
-| F-27 | `pcf_format.py`, `references/FORMAT.md`, `tests/regression/test_gabarit.py`, `test_format.py`, un ADR (ADR037 si libre) | tout le reste | D1, D2 |
-| F-28 | `chemins.py`, `emission.py` (`_classeur`, `numeros_connus`), `preparation.py` (`fichier_sortie`), `registre.py` (marquage groupé), `references/MASTER_SCHEMA.md` | `pcf_format.py`, `heures.py` | D4 ; F-26 et F-26b fusionnés |
-| F-29 | `emission.py`, `master.py` (`fidelite_aller_retour`), `pdf.py`, `journal.py` | `pcf_format.py`, `heures.py` | F-28 et F-26b fusionnés |
-| F-13b | `heures.py`, `classement.py` (modes), `references/MASTER_SCHEMA.md` (une ligne) | `emission.py`, `preparation.py` | D3 |
+| F-27 | `pcf_format.py`, `references/FORMAT.md`, `tests/regression/test_gabarit.py`, `test_format.py` (décisions dans l'ADR037) | tout le reste | — |
+| F-28 | `chemins.py`, `emission.py` (`_classeur`, `numeros_connus`), `preparation.py` (`fichier_sortie`), `registre.py` (marquage groupé), `references/MASTER_SCHEMA.md` | `pcf_format.py`, `heures.py` | F-26 et F-26b fusionnés |
+| F-29 | `emission.py`, `master.py` (`fidelite_aller_retour`), `pdf.py`, `journal.py` | `pcf_format.py`, `heures.py` | F-28, F-26b et F-26c fusionnés |
+| F-13b | `heures.py`, `classement.py` (modes), `regles.py` (lecture de la colonne des tranches), `references/MASTER_SCHEMA.md` (une ligne) | `emission.py`, `preparation.py`, `facture.py` | — |
+| F-26c | `fichiers.py` (masquage, à côté des adresses masquées), `facture.py` (aperçu), sorties console des commandes | `heures.py`, `regles.py`, `classement.py`, `emission.py` | F-26b fusionné |
 
 ### Effort et test rouge de départ
 
@@ -84,10 +83,11 @@ Règle (AGENTS.md §0) : un agent, une branche, un worktree, un port de test par
 | F-28 | 1 h 30 – 2 h | 250 k – 350 k | dossier d'école qui ne porte pas son code : aucun second classeur, PDF au même endroit |
 | F-29 | 1 h – 2 h | 200 k – 300 k | compteur de `load_workbook` sur le classeur d'école pendant une émission : au plus la moitié du compte actuel |
 | F-13b | 45 min – 1 h 15 | 120 k – 200 k | séances fictives de 2 h, 2 h 15, 4 h 15, 4 h 30 : heures attendues selon D3 |
+| F-26c | 45 min – 1 h 30 | 120 k – 250 k | parcours fictif complet : aucun journal ni sortie console ne contient l'IBAN fictif en entier |
 | Revue croisée, par PR | 5 – 10 min | 100 k – 150 k | un seul relecteur, questions fermées |
-| **Total lot 1** | **7 h – 12 h** | **1,5 – 2,5 M** | 2 à 3 jours calendaires avec les décisions |
+| **Total lot 1** | **8 h – 13 h** | **1,6 – 2,8 M** | 2 à 3 jours calendaires |
 
-Si le budget manque : F-26b (évite de lancer à l'aveugle), F-26 (fausses alertes), F-28, F-27, F-13b, puis F-29 (gênant, pas bloquant : 109 s pour deux factures sur machine calme).
+Si le budget manque : F-26b (évite de lancer à l'aveugle), F-26 (fausses alertes), F-28, F-27, F-13b, F-26c, puis F-29 (gênant, pas bloquant : 109 s pour deux factures sur machine calme).
 
 ### Vérification de chaque ticket
 
@@ -106,12 +106,12 @@ Si le budget manque : F-26b (évite de lancer à l'aveugle), F-26 (fausses alert
 | # | Quoi | Vérification |
 |---|---|---|
 | 1 | Chemin de la racine dans le profil (le dossier a changé de nom) | `facturation profil verifier` : « dossier trouvé » |
-| 2 | `.git` dans la racine des données (D5) | `facturation preparer --dry-run` ne refuse plus |
+| 2 | `.git` dans la racine des données : Adrian le retire (D5) | `facturation preparer --dry-run` ne refuse plus |
 | 3 | Verrou Excel resté dans le dossier d'une école | fichier `~$…xlsx` supprimé, Excel fermé partout |
 | 4 | **F-21** : `Correspondances`, `Règles_facturation`, tarifs manquants, coordonnées et contrat d'une école absente du MASTER | `profil verifier` sans alerte ; `preparer --dry-run` reconnaît les séances |
 | 5 | Registre repris : dates d'émission, d'envoi et de paiement | après F-28 (marquage groupé), sinon une par une |
-| 6 | Jour de lancement du profil (20 ou 25) | `profil verifier`, point « Lancement » |
-| 7 | Temps d'un mois fait à la main | sans lui, pas de calcul de gain |
+| 6 | Jour de lancement du profil : passer de 25 à 20 (ADR037) | `profil verifier`, point « Lancement » |
+| 7 | Temps d'un mois fait à la main : environ 6 h (ADR037) | fait |
 
 Toute écriture dans le MASTER passe par un aperçu et une validation explicite d'Adrian (AGENTS.md §7).
 
@@ -125,18 +125,18 @@ Toute écriture dans le MASTER passe par un aperçu et une validation explicite 
 
 ## 5. Lot 2 — L'appli
 
-Condition d'entrée : lot 1 sorti (un mois réel facturé) et phase de design terminée (ADR032).
+Condition d'entrée : lot 1 sorti (un mois réel facturé) et phase de design terminée (ADR032). La phase de design commence quand le lot 1 est fini et les fonctionnalités de l'appli choisies, avec ChatGPT et Claude (ADR037).
 
 | Ordre | Ticket | Dépend de | Possède (proposé) | Effort |
 |---|---|---|---|---|
-| 0 | Phase de design | D9 ; lot 1 sorti | `references/design/` | 2 – 4 h d'agent, plus des séances avec Adrian |
+| 0 | Phase de design | lot 1 sorti ; fonctionnalités choisies | `references/design/` | 2 – 4 h d'agent, plus des séances avec Adrian |
 | 1 | Choix NiceGUI ou FastAPI + HTMX, ADR | phase de design | `references/ADR.md` | 30 min |
 | 2 | F-30 Application locale | choix fait | `facturation/appli/` (nouveau), `pyproject.toml` | 10 – 18 h |
 | 2 ‖ | F-33 Tests Playwright | squelette de F-30 | `tests/e2e/`, `conftest.py` (port `PORT_E2E`, `127.0.0.1`) | 3 – 5 h |
 | 3 | F-31 Classement assisté | F-30 | écran de la file à classer ; `decisions.py` en lecture | 2 – 4 h |
 | 3 ‖ | F-35 Tableau de bord | F-30 ; registre (F-25, fait) | écran du registre ; `registre.py` en lecture | 2 – 4 h |
 | 4 | F-34 Installeur et guide | F-30 | spec PyInstaller, `references/INSTALLATION.md` | 3 – 5 h, plus une recette sur deux postes |
-| 5 | F-32 Brouillons de mail | D10 ; F-30 | module Gmail (brouillons seulement) | 3 – 5 h |
+| 5 | F-32 Brouillons de mail | F-30 (Gmail accepté le 02/12) | module Gmail (brouillons seulement) | 3 – 5 h |
 | **Total** | | | | **25 – 45 h d'agent** |
 
 Règles propres au lot : aucun écran ne contourne l'aperçu et la validation ; un seul poste écrit dans un MASTER à la fois ; aucun envoi de mail.
@@ -159,7 +159,7 @@ Condition d'entrée : D11 ; appli installable (F-34) ou ligne de commande, au ch
 
 | Ordre | Ticket | Dépend de | Effort | Échéance |
 |---|---|---|---|---|
-| 1 | F-51 Conformité facturation électronique | D12 ; test de réception sur Tiime (hors code, faisable dès maintenant) | 4 – 8 h | émission conforme avant septembre 2027 |
+| 1 | F-51 Conformité facturation électronique | test de réception sur Tiime (hors code, faisable dès maintenant, date à fixer) ; émission par Tiime (ADR037) | 4 – 8 h | émission conforme avant septembre 2027 |
 | 2 | F-52 Pont Tiime / Shine | F-51 | 3 – 6 h | — |
 | 3 | F-50 Ouverture à d'autres formateurs | un cycle réussi pour les deux entités, un testeur de plus | 3 – 5 h (documentation) | — |
 

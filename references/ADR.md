@@ -1,6 +1,6 @@
 # ADR — Architecture Decision Records
 
-**Dernière mise à jour** : 2026-11-29
+**Dernière mise à jour** : 2026-12-02
 
 > **Ce fichier fait foi pour toutes les décisions du projet** (ADR025). Il réunit les ADR001 à 011 (v1), les ADR012 à 024 (v2, rapatriés du journal de décisions Notion le 23/11/2026) et les décisions suivantes. Notion n'en garde que l'index.
 >
@@ -49,7 +49,8 @@
 | ADR033 | Facturation électronique : Tiime pour la réception | Acté (23/11/2026) |
 | ADR034 | État d'exécution et émission | Acté (28/11/2026) |
 | ADR035 | Tâche quotidienne et notifications | Acté (28/11/2026) |
-| ADR036 | Valeurs métier du lot 1 validées le 28/11/2026 | Acté (28/11/2026) |
+| ADR036 | Valeurs métier du lot 1 validées le 28/11/2026 | Acté (28/11/2026), point (b) tranché par ADR037 |
+| ADR037 | Directives du 02/12/2026 : gabarit, tranches, dossiers, messages, calendrier | Acté (02/12/2026) |
 
 ---
 
@@ -775,3 +776,36 @@ Points restés ouverts :
 ### Conséquences
 - Les marqueurs de proposition sont retirés de la documentation, du code et des tests le 29/11/2026. Ils ne restent que sur la convention elle-même et les propositions d'outillage non réalisées d'`AGENTS.md`, et sur une question encore ouverte d'un test (T-HRS-03)
 - Les points (a) et (b) restent à trancher par Adrian ; un changement de mention de TVA passera par un nouvel ADR (ADR030)
+
+---
+
+## ADR037 — Directives du 02/12/2026 : gabarit, tranches, dossiers, messages, calendrier
+
+**Date** : 2026-12-02
+**Statut** : Acté ; revient sur un choix de F-18 (cadre de page) ; tranche le point (b) de l'ADR036
+
+### Contexte
+Les recettes sur copie des 30/11 et 01/12/2026 ont laissé des décisions à Adrian (D1 à D12 de `references/PLAN_ATTAQUE.md`). Il les a rendues le 02/12/2026 sur une page de directives privée, hors du dépôt. Les valeurs propres à chaque école (taux, règles, correspondances) vont au MASTER (ADR026) et ne sont pas reprises ici.
+
+### Décision
+- **D1, cadre de page** : la facture reprend le cadre des colonnes B à S et la zone d'impression des factures retouchées le 25/11/2026. Le retrait du cadre décidé par F-18 est abandonné ; `references/FORMAT.md` suit (F-27).
+- **D2, libellés** : le n° de commande s'imprime « N° de commande : <réf> » dans une seule cellule ; la colonne « École » imprime le libellé de l'onglet `Écoles`, réglé au MASTER école par école ; le tableau des séances porte les horaires de chaque créneau ; l'euro ne s'écrit que d'une façon sur la page (F-27).
+- **D3, tranches horaires** : les bornes et la valeur des tranches d'une école se lisent dans une colonne de `Règles_facturation` ; chaque tranche couverte par une séance compte pour sa valeur ; une séance plus courte qu'une tranche, ou hors tranche, va dans la file à classer, jamais à zéro heure (F-13b).
+- **D4, dossiers d'école** : le dossier d'une école se lit dans une nouvelle colonne « Dossier » de l'onglet `Écoles` ; aucun dossier n'est renommé (F-28).
+- **D5, racine dans un dépôt git** : Adrian retire le dépôt de sa racine de données. L'outil continue de refuser toute racine placée dans un dépôt, et `profil verifier` le signale (F-26b).
+- **D6** : l'email de contact se lit dans le seul onglet `Écoles` ; l'outil ne tient ni « Statut » ni « Heures dispensées » de `Cours`, il avertit seulement (F-26b) ; l'IBAN, le BIC et le SIRET sont masqués en partie partout où l'outil les affiche ou les journalise (nouveau ticket F-26c).
+- **D7** : les critères d'acceptation de F-13b, F-26, F-26b, F-27, F-28 et F-29 sont acceptés tels quels.
+- **D8** : la mention de TVA reste imprimée depuis la constante `MENTION_TVA` (point (b) de l'ADR036) ; la bascule vers la mention d'exonération formation passera par un changement de code et un nouvel ADR. La date d'émission des écoles à cycle (point (a)) reste ouverte.
+- **Calendrier** : le premier mois réel se fait dès que tout est prêt, sans date fixe ; préparation le 20 (ADR027 confirmé) ; au plus deux sessions d'agent en parallèle, chacune sur ses propres fichiers. Référence de gain : environ 6 h de facturation à la main par mois.
+- **Lots suivants** : ordre appli, Parv, puis plus tard (ADR018 confirmé). La phase de design (ADR032) commence quand le lot 1 est fini et les fonctionnalités de l'appli choisies ; maquettes avec ChatGPT et Claude ; NiceGUI ou FastAPI + HTMX choisi après la phase de design. La connexion de l'outil à Gmail est acceptée, pour des brouillons seulement (F-32). Tiime est retenue pour l'émission électronique comme pour la réception (ADR033).
+
+### Conséquences
+- Les tags de proposition des six tickets sont retirés de `references/ROADMAP.md` ; les questions tranchées en sortent.
+- Nouveau ticket F-26c (masquage) au lot 1.
+- Le profil d'Adrian, qui fixe encore le 25, passe au 20 (hors dépôt).
+- Restent ouverts : date d'émission des écoles à cycle ; école, mois et facture de référence du lot 3 ; date du test de réception sur Tiime.
+
+### Alternatives écartées
+- Onglet dédié aux tranches (proposé) : écarté au profit d'une colonne de `Règles_facturation`.
+- Renommer les dossiers d'école au code : écarté (colonne « Dossier »).
+- Tenir « Statut » et « Heures dispensées » de `Cours` : écarté.

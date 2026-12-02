@@ -76,6 +76,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Réécrits : `PROC00_pcf.md` (aujourd'hui / cible du lot 1), `MASTER_SCHEMA.md` (v2), `FORMAT.md` (mentions de l'ADR030), `ONBOARDING.md` (MASTER v2, plus de `CONTEXT.md`), `README.md` (ce qui est disponible, prévu ou à l'état d'idée ; où vit quoi ; exemple Python corrigé), `SKILL.md` (aiguillage).
 - `AGENTS.md` §7 : où vit quoi, liste des documents de référence, durée de la porte sur le PC d'Adrian.
 - 02/12/2026 : `references/PLAN_ATTAQUE.md` (ordre, dépendances, fichiers possédés et effort des fonctionnalités restantes des lots 1 à 4, décisions D1 à D12 attendues d'Adrian) ; état du `README.md` mis à jour.
+- 02/12/2026 : ADR037, directives d'Adrian (cadre de page repris, libellés, tranches, colonne « Dossier », messages, masquage, calendrier, Gmail accepté). `ROADMAP.md` : critères de F-13b, F-26 à F-29 acceptés, nouveau ticket F-26c, questions tranchées retirées. `PLAN_ATTAQUE.md` : décisions rendues, vagues 1 à 4.
 
 ### Retiré
 - Données réelles des documents de référence et de l'exemple par bon de commande, renommé `examples/factures_par_bon_de_commande.py` (données fictives, comportement inchangé). Restent à traiter : `examples/spec_exemple.json`, les tests et deux docstrings, liés entre eux (ticket à part).
