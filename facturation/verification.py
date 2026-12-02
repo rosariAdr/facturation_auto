@@ -17,6 +17,13 @@ Un MASTER que `lire_master` refuse (colonne obligatoire manquante, fichier illis
 ERREUR : toute préparation échouerait (revue de P-0b). Un MASTER qui ne s'ouvre pas parce qu'il
 est ouvert dans Excel ou verrouillé reste une ATTENTION, comme le classeur ouvert.
 
+Depuis F-26b (recettes du 30/11 et du 01/12/2026), elle signale aussi : en ERREUR, une racine placée
+dans un dépôt git (que les autres commandes refusent, `chemins.refuser_racine_dans_un_depot`) ; en
+ATTENTION, le fichier de verrou d'Excel ou de LibreOffice laissé à côté du MASTER ou d'un classeur d'école,
+avec sa date (`master.fichier_d_ouverture`), un onglet `Règles_facturation` ou `Correspondances` vide ou
+absent (aucune facture ne serait préparée) et une école à cycle du lot sans `Date limite d'envoi`. Une école
+`Plus tard` ou `Hors facturation` n'est plus dite « sans coordonnées » ni « incomplète ».
+
 Rien n'est écrit : la vérification ne fait que lire.
 """
 
@@ -30,7 +37,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from facturation import config, master
+from facturation import chemins, config, master, regles
 from facturation import pcf_format as fmt
 from facturation.config import Profil
 
@@ -71,6 +78,7 @@ def verifier(profil: Profil) -> list[Constat]:
         Constat(OK, "Profil", f"{profil.chemin} — {profil.nom}, entité {profil.entite}"),
     ]
     constats += _verifier_donnees(profil)
+    constats += _verifier_classeurs_ecoles(profil)
     constats += _verifier_gabarit(profil)
     constats += _verifier_agenda(profil)
     constats += _verifier_pdf(profil)
@@ -86,16 +94,22 @@ def _verifier_donnees(profil: Profil) -> list[Constat]:
             "pour ordinateur, vérifiez que l'application est lancée et la session ouverte.",
         )]
     constats = [Constat(OK, "Données", f"dossier trouvé : {profil.racine}")]
+    try:
+        chemins.refuser_racine_dans_un_depot(profil.racine)
+    except ValueError as exc:  # préparer, émettre, valider, audit, registre et recontrôler la refusent
+        constats.append(Constat(ERREUR, "Données", str(exc)))
 
     if not profil.master.is_file():
         constats.append(Constat(ERREUR, "MASTER", f"fichier introuvable : {profil.master}"))
         return constats
 
-    verrou = profil.master.with_name(f"~${profil.master.name}")
-    if verrou.exists():
+    ouvert = master.fichier_d_ouverture(profil.master)
+    if ouvert is not None:
+        logiciel, presence = ouvert
         constats.append(Constat(
             ATTENTION, "MASTER",
-            "le fichier semble ouvert dans Excel : fermez-le avant toute écriture",
+            f"le fichier semble ouvert dans {logiciel} ({presence}) : fermez-le avant toute écriture ; s'il "
+            "n'est ouvert sur aucun poste, ce fichier est resté après une fermeture brutale : supprimez-le",
         ))
 
     try:
@@ -139,7 +153,13 @@ def _verifier_donnees(profil: Profil) -> list[Constat]:
     except ValueError as exc:
         constats.append(Constat(ERREUR, "Coordonnées", f"{exc} Factures bloquées (ADR030)."))
 
-    incomplets = sorted(code for code, dest in donnees["destinataires"].items() if dest is None)
+    # Une école remise à plus tard ou hors facturation n'est pas facturée : ses coordonnées ne bloquent rien.
+    lues = _regles(profil)
+    hors_lot = {e for statut in regles.STATUTS_HORS_LOT for e in regles.ecoles_du_lot(lues, statut)}
+    hors_lot -= set(regles.ecoles_du_lot(lues))
+    destinataires = {code: dest for code, dest in donnees["destinataires"].items()
+                     if str(code).strip().upper() not in hors_lot}
+    incomplets = sorted(code for code, dest in destinataires.items() if dest is None)
     if incomplets:
         constats.append(Constat(
             ATTENTION, "Coordonnées",
@@ -147,7 +167,7 @@ def _verifier_donnees(profil: Profil) -> list[Constat]:
         ))
     partiels = sorted(
         f"{code} ({', '.join(manquants)})"
-        for code, dest in donnees["destinataires"].items()
+        for code, dest in destinataires.items()
         if dest is not None and (manquants := fmt.champs_destinataire_manquants(dest))
     )
     if partiels:
@@ -173,6 +193,15 @@ def _verifier_lecture_et_fidelite(profil: Profil) -> list[Constat]:
     else:
         for onglet, message in lu.suivi_invalide.items():
             constats.append(Constat(ATTENTION, "MASTER", f"onglet de suivi « {onglet} » ignoré : {message}"))
+        # Première cause de la recette du 30/11 : sans elles, « aucune facture à préparer », sans autre mot.
+        for onglet, lignes, effet in (
+            ("Règles_facturation", lu.regles_facturation, "aucune école n'est au lot 1"),
+            ("Correspondances", lu.correspondances, "aucune séance de l'agenda n'est reconnue"),
+        ):
+            if not lignes:
+                constats.append(Constat(
+                    ATTENTION, onglet, f"onglet vide ou absent du MASTER : {effet}, `preparer` ne préparera aucune facture",
+                ))
     try:
         pertes = master.fidelite_aller_retour(profil.master)
     except (master.MasterInvalide, OSError) as exc:
@@ -180,6 +209,39 @@ def _verifier_lecture_et_fidelite(profil: Profil) -> list[Constat]:
     else:
         for perte in pertes:
             constats.append(Constat(ATTENTION, "MASTER", f"un enregistrement par l'outil changerait le classeur : {perte}"))
+    return constats
+
+
+def _regles(profil: Profil) -> dict:
+    """Règles de facturation du MASTER ; {} si elles ne se lisent pas (signalé ailleurs : ERREUR du MASTER, ou
+    refus à la préparation). Une règle écartée l'est à la préparation, pas ici."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", regles.RegleEcartee)
+            return regles.regles_par_ecole(master.lire_master(profil.master).regles_facturation)
+    except Exception:  # noqa: BLE001 — la vérification ne fait que lire
+        return {}
+
+
+def _verifier_classeurs_ecoles(profil: Profil) -> list[Constat]:
+    """Fichier de verrou d'Excel ou de LibreOffice à côté d'un classeur d'école (`<ENTITE>/<dossier>/*.xlsx`) :
+    sans ce contrôle, il n'apparaissait qu'à l'émission, après la validation."""
+    if not profil.dossier_entite.is_dir():
+        return []
+    ignores = {profil.dossier_sorties, profil.master.parent / master.DOSSIER_SAUVEGARDES}
+    constats: list[Constat] = []
+    for classeur in sorted(profil.dossier_entite.glob("*/*.xlsx")):
+        if classeur.name.startswith("~$") or classeur.parent in ignores:
+            continue
+        ouvert = master.fichier_d_ouverture(classeur)
+        if ouvert is not None:
+            logiciel, presence = ouvert
+            constats.append(Constat(
+                ATTENTION, "Classeur d'école",
+                f"{classeur.parent.name}/{classeur.name} semble ouvert dans {logiciel} ({presence}) : fermez-le "
+                "avant l'émission ; s'il n'est ouvert sur aucun poste, ce fichier est resté après une fermeture "
+                "brutale : supprimez-le",
+            ))
     return constats
 
 
@@ -244,15 +306,17 @@ def _verifier_planification(profil: Profil) -> list[Constat]:
             ATTENTION, "Lancement",
             f"jour = {profil.lancement_jour} dans le profil, [lancement] : ADR027 : mettez jour = 20 (préparation le 20)",
         ))
-    from facturation import planification, regles
+    from facturation import planification
 
-    try:
-        with warnings.catch_warnings():  # une règle écartée est signalée à la préparation, pas ici
-            warnings.simplefilter("ignore", regles.RegleEcartee)
-            illisibles = planification.dates_illisibles(
-                regles.regles_par_ecole(master.lire_master(profil.master).regles_facturation))
-    except Exception:  # noqa: BLE001 — MASTER illisible (ERREUR ci-dessus) ou règles refusées à la préparation
-        illisibles = []
+    lues = _regles(profil)
+    illisibles = planification.dates_illisibles(lues)
+    absentes = planification.dates_absentes(lues)
+    if absentes:
+        constats.append(Constat(
+            ATTENTION, "Règles_facturation",
+            f"école à cycle sans « Date limite d'envoi » : {', '.join(absentes)} : pas de préparation anticipée, "
+            f"préparation le {profil.lancement_jour} avec les autres ; indiquez un jour du mois (« 18 » ou « 18 12:00 »)",
+        ))
     if illisibles:
         constats.append(Constat(
             ATTENTION, "Règles_facturation",
