@@ -94,12 +94,14 @@ def _ligne(ecole, module, classe, *, volume=30, dispensees=6, facturees=0, a_fac
 
 
 def cours_fictif() -> list[dict]:
+    # Heures dispensées au moins égales aux heures facturées après l'émission (9 h chacune) : depuis F-26b (D6b),
+    # une ligne qui facture plus qu'elle ne dispense avertit, et le jeu standard est un parcours sans avertissement.
     return [
-        _ligne("ABC", "Statistiques", "M1", volume=30, dispensees=6, facturees=0, a_facturer=30,
+        _ligne("ABC", "Statistiques", "M1", volume=30, dispensees=9, facturees=0, a_facturer=30,
                devis="DEV-FICTIF-01", statut="En cours"),                                                   # 2
         _ligne("ABC", "Projet", "M2", volume=10, dispensees=0, facturees=0, a_facturer=10, liee="—",
                statut="À planifier"),                                                                       # 3
-        _ligne("ÉCOLE FICTIVE B", "économie", " L3 ", volume=20, dispensees=3, facturees=3, a_facturer=17,
+        _ligne("ÉCOLE FICTIVE B", "économie", " L3 ", volume=20, dispensees=9, facturees=3, a_facturer=17,
                liee="R_ECO000", statut="À facturer"),                                                       # 4
         _ligne("ECO", "Statistiques", "M1", volume=4, dispensees=4, facturees=4, a_facturer=0, liee="R_ECO000",
                statut="Payé"),                                                                              # 5
@@ -209,11 +211,11 @@ def test_t_crs_15_emission_complete_met_cours_a_jour(tmp_path, monkeypatch):
     abc, projet, eco, autre = cours(p)
     assert (abc["Heures facturées (h)"], abc["Heures à facturer (h)"], abc["N° Facture liée"]) == (9, 21, N_ABC)
     assert (abc["Heures dispensées (h)"], abc["Statut"], abc["Volume contractuel (h)"], abc["N° Devis lié"]) == (
-        6, "En cours", 30, "DEV-FICTIF-01")
+        9, "En cours", 30, "DEV-FICTIF-01")
     assert (eco["Heures facturées (h)"], eco["Heures à facturer (h)"]) == (9, 11)
     assert liste_liee(eco["N° Facture liée"]) == ["R_ECO000", N_ECO], eco["N° Facture liée"]
     assert str(eco["N° Facture liée"]).startswith("R_ECO000")
-    assert (eco["Heures dispensées (h)"], eco["Statut"]) == (3, "À facturer")
+    assert (eco["Heures dispensées (h)"], eco["Statut"]) == (9, "À facturer")
     assert projet == cours_fictif()[1] and autre == cours_fictif()[3]
 
     for n in (N_ABC, N_ECO):
@@ -585,7 +587,9 @@ def test_f26b_plus_d_heures_facturees_que_dispensees_avertit_sans_bloquer(tmp_pa
     Avec 30 h dispensées, aucun avertissement (garde cassée une fois)."""
     from facturation import cours as cours_
 
-    p, prep = scenario(tmp_path / "depasse", valides=(ABC,), cours=cours_fictif())
+    lignes = cours_fictif()
+    lignes[0]["Heures dispensées (h)"] = 6
+    p, prep = scenario(tmp_path / "depasse", valides=(ABC,), cours=lignes)
     statut, detail = cours_.etape_cours(p, aide.brouillon(prep, ABC), N_ABC, pertes=[])
     assert statut == "faite", (statut, detail)
     assert cours(p)[0]["Heures facturées (h)"] == 9  # garde : la ligne est bien inscrite
