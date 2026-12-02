@@ -17,7 +17,7 @@ import re
 import shutil
 import unicodedata
 import zipfile
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -635,6 +635,34 @@ def test_t_mst_29_classeur_d_ecole_ouvert(tmp_path, proprietaire, logiciel):
     message = str(erreur.value)
     assert "ROSARI_ABC.xlsx" in message and logiciel in message
     assert "MASTER" not in message
+
+
+@pytest.mark.parametrize("proprietaire", ["~$ROSARI_ABC.xlsx", ".~lock.ROSARI_ABC.xlsx#"])
+def test_f26b_blocage_par_verrou_donne_la_date_du_fichier(tmp_path, proprietaire):
+    """F-26b — le blocage d'émission par un fichier de verrou (classeur d'école) et le refus d'écrire le
+    MASTER ouvert donnent la date de ce fichier : resté après une fermeture brutale, il est daté d'avant."""
+    module = _module()
+    classeur = tmp_path / "ABC" / "ROSARI_ABC.xlsx"
+    classeur.parent.mkdir()
+    Workbook().save(classeur)
+    verrou = classeur.parent / proprietaire
+    verrou.write_bytes(b"")
+    horodatage = datetime(2026, 11, 30, 9, 15).timestamp()
+    os.utime(verrou, (horodatage, horodatage))
+
+    with pytest.raises(_fichiers().ClasseurVerrouille) as erreur:
+        module.verifier_classeur_non_ouvert(classeur)
+    assert "30/11/2026 à 09:15" in str(erreur.value), str(erreur.value)
+
+    master = classeur.with_name("ROSARI_MASTER.xlsx")
+    Workbook().save(master)
+    verrou_master = master.parent / proprietaire.replace("ROSARI_ABC", "ROSARI_MASTER")
+    verrou_master.write_bytes(b"")
+    os.utime(verrou_master, (horodatage, horodatage))
+    with pytest.raises(module.MasterVerrouille) as erreur:
+        with module.ecriture_master(master, poste="POSTE-TEST"):
+            pass
+    assert "30/11/2026 à 09:15" in str(erreur.value), str(erreur.value)
 
 
 def test_t_mst_30_classeur_d_ecole_absent_ou_en_lecture_seule(tmp_path):
