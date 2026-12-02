@@ -50,7 +50,7 @@ Le chemin du MASTER est toujours `<racine>/<ENTITE>/<ENTITE>_MASTER.xlsx`.
 - Un onglet de suivi absent, ou auquel il manque une colonne exigée (ou qui la porte deux fois), est ignoré sans bloquer : `profil verifier` le signale en point d'attention. Colonnes exigées : `Tarifs` : `École`, `Module / Matière`, `Classe / Programme`, `Taux HT/h` ; `Écoles` : `École`, `Code facturation` ; `Cours` : ses dix colonnes.
 - `profil verifier` signale aussi ce qu'un enregistrement du MASTER par l'outil perdrait (graphiques, images, validations, formules dont la valeur se lirait vide…), contrôle fait sur une copie temporaire.
 
-### Ce que l'outil écrit dans le MASTER (27/11/2026)
+### Ce que l'outil écrit dans le MASTER (02/12/2026)
 
 | Commande | Écrit dans le MASTER |
 |---|---|
@@ -60,6 +60,9 @@ Le chemin du MASTER est toujours `<racine>/<ENTITE>/<ENTITE>_MASTER.xlsx`.
 | `facturation registre` (sans action) | Rien : lecture de `Factures` et de `Sessions` |
 | `facturation registre initialiser`, `envoyee`, `payee`, `note`, `manquant` | L'onglet `Factures`, et lui seul |
 | `scripts/nouvelle_facture.py` | Rien : il écrit l'onglet de la facture dans le classeur de l'école |
+| `facturation classer`, `facturation corriger` | Une règle gardée dans `Correspondances`, au choix d'Adrian ; le reste va au journal du mois |
+| `facturation valider`, `facturation recontroler`, `facturation signalements` | Rien : journaux sous `<racine>/<ENTITE>/_sorties/` |
+| `facturation emettre` | `Sessions` et `Factures` (ajout), `Cours` (heures et N° de facture lié, F-17b) ; hors MASTER, l'onglet de la facture dans le classeur de l'école et le PDF |
 
 Une écriture du registre suit toujours ce chemin : l'avant et l'après sont montrés, puis validés par « oui » (ou `--oui`) ; refus si le classeur est ouvert dans Excel ou LibreOffice ; verrou `<ENTITE>_MASTER.verrou` ; copie intacte dans `sauvegardes/<nom>_AAAAMMJJ-HHMMSS.xlsx` ; refus si l'enregistrement perdrait quelque chose (même contrôle que `profil verifier`), ou si le MASTER a changé depuis l'aperçu ; enregistrement atomique, puis relecture : seules les cellules annoncées ont changé ; événement `registre` dans `_sorties/journal.jsonl`. L'outil écrit des valeurs, jamais de formule, et n'écrase jamais une cellule qui en contient une.
 
