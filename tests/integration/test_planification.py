@@ -307,6 +307,11 @@ def sans_systeme(monkeypatch):
 def windows(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(platform, "system", lambda: "Windows")
+    # Windows simulé sur une machine Linux : `shutil.which` de Python 3.12 lit alors `_winapi`, absent hors de
+    # Windows. La recherche de LibreOffice, sans rapport avec la planification, est donc neutralisée.
+    from facturation import verification
+
+    monkeypatch.setattr(verification, "trouver_libreoffice", lambda: None)
 
 
 class _Schtasks:
