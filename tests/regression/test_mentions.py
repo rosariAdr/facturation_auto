@@ -7,7 +7,8 @@ Tests d'acceptation écrits avant l'implémentation. Ils fixent le contrat de
 Plan des cellules visé (gabarit standard, references/FORMAT.md « Mentions et totaux ») :
 O80 Total HT ; C83 Net à payer (E83 = Q80) ; C84 vidée ; C85 mention de TVA ;
 C86 n° de déclaration d'activité ; C91 échéance ; C92 escompte ; C93 pénalités ;
-C94 indemnité forfaitaire ; ligne 15 n° de contrat ; impression jusqu'à la ligne 94.
+C94 indemnité forfaitaire ; ligne 15 n° de contrat ; impression jusqu'à la ligne 94 (95 depuis F-27,
+qui imprime la ligne sous l'indemnité).
 Au-delà de 60 séances, ces lignes descendent d'autant que les lignes insérées.
 
 Données fictives uniquement.
@@ -198,12 +199,16 @@ def test_t_men_08_echeance_donnee_imprimee(racine_fictive):
 
 
 def test_t_men_19_indemnite_fusionnee_c94_k94(racine_fictive):
-    """T-MEN-19 — la ligne de l'indemnité est fusionnée sur C94:K94, comme les pénalités sur C93:K93."""
+    """T-MEN-19 — la ligne de l'indemnité est fusionnée sur C94:R94, comme les pénalités sur C93:R93.
+
+    Depuis F-27 (critère « pénalités sur la largeur de la facture », ROADMAP ; ADR037 D1), ces mentions
+    s'étendent jusqu'à R, bord droit du tableau, au lieu de K : c'est la fusion des factures envoyées.
+    """
     ws = _facture_minimale()
     fmt.apply_mentions(ws, entite=ENTITE, date_emission=EMISSION)
     fusions = [str(plage) for plage in ws.merged_cells.ranges]
-    assert "C94:K94" in fusions, fusions
-    assert "C93:K93" in fusions, fusions
+    assert "C94:R94" in fusions, fusions
+    assert "C93:R93" in fusions, fusions
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -238,11 +243,16 @@ def test_t_men_10_ligne_de_contrat_absente(racine_fictive):
 
 
 def test_t_men_11_zone_d_impression_jusqu_a_la_ligne_94(racine_fictive):
-    """T-MEN-11 — la nouvelle ligne de l'indemnité (94) est imprimée."""
+    """T-MEN-11 — la nouvelle ligne de l'indemnité (94) est imprimée.
+
+    Depuis F-27 (critère « zone d'impression et cadre de page sur les colonnes B à S », ROADMAP ; ADR037 D1),
+    la zone va de B1 à S95 : elle gagne la ligne 95, sous l'indemnité, comme les factures envoyées, pour que
+    le trait du bas du cadre de page, sous la ligne 94, soit imprimé.
+    """
     assert fmt.LAYOUT_STANDARD["derniere_ligne_utile"] == 94
     ws = fmt.clone_template(_classeur(), "R_ECO001 Nov 2026", entite=ENTITE)
     fmt.apply_print_setup(ws, entite=ENTITE)
-    assert ws.print_area.endswith("!$A$1:$R$94"), ws.print_area
+    assert ws.print_area.endswith("!$B$1:$S$95"), ws.print_area
 
 
 SEANCES_62 = [(date(2026, 11, 2) + timedelta(days=i % 28), 1.0, 50.0) for i in range(62)]
@@ -277,11 +287,15 @@ def test_t_men_17_zone_d_impression_suit_le_decalage(racine_fictive):
     """T-MEN-17 — 62 séances : l'impression va jusqu'à la dernière mention décalée (ligne 96).
 
     Ordre d'appel du script : place_sessions, apply_mentions, puis apply_print_setup.
+
+    Depuis F-27 (critère « zone d'impression et cadre de page sur les colonnes B à S », ROADMAP ; ADR037 D1),
+    la zone va de B1 à S97 : elle gagne la ligne 97, sous l'indemnité décalée, comme la ligne 95 sans
+    décalage, pour que le trait du bas du cadre de page soit imprimé.
     """
     ws = _facture_minimale([("M1 S1", "Module A", SEANCES_62)])
     fmt.apply_mentions(ws, entite=ENTITE, date_emission=EMISSION)
     fmt.apply_print_setup(ws, entite=ENTITE)
-    assert ws.print_area.endswith("!$A$1:$R$96"), ws.print_area
+    assert ws.print_area.endswith("!$B$1:$S$97"), ws.print_area
 
 
 # ──────────────────────────────────────────────────────────────────────

@@ -68,7 +68,7 @@ Depuis F-24, les textes du bas de facture sont écrits par le module (`apply_men
 | Pénalités | `C93:R93` | « Pénalités de retard : trois fois le taux d'intérêt légal, exigibles dès le lendemain de l'échéance, sans rappel préalable. » |
 | Frais de recouvrement | `C94:R94` | « Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €. » |
 
-Chaque ligne de mention garde la hauteur des factures envoyées (lignes 84 à 95 : 18, 18, 14,25, 28, 28, 28, 14,25, 22, 18, 30, 14,25 et 14,25 pt), rehaussée si son texte en 15 pt la dépasse : 20,75 pt pour une mention sur une ligne, 39,5 pt pour les pénalités, sur deux. L'IBAN (`D88`) réduit sa police pour tenir dans sa fusion `D88:G88`. Pas de ligne « TVA : 0 € » (ADR030). Une échéance antérieure à la date d'émission est refusée.
+La zone d'impression va de `B1` à la ligne 95 (plus le décalage) : la ligne sous l'indemnité y est comprise, comme sur les factures envoyées, pour imprimer le trait du bas du cadre de page (F-27 ; 94 avant). Chaque ligne de mention garde la hauteur des factures envoyées (lignes 84 à 95 : 18, 18, 14,25, 28, 28, 28, 14,25, 22, 18, 30, 14,25 et 14,25 pt), rehaussée si son texte en 15 pt la dépasse : 20,75 pt pour une mention sur une ligne, 39,5 pt pour les pénalités, sur deux. L'IBAN (`D88`) réduit sa police pour tenir dans sa fusion `D88:G88`. Pas de ligne « TVA : 0 € » (ADR030). Une échéance antérieure à la date d'émission est refusée.
 
 **Une seule écriture de l'euro (F-27, ADR037 D2)** : taux, totaux de ligne, Total HT et net à payer s'écrivent « 60,00 € », le symbole après le nombre comme dans la mention de l'indemnité (« 40 € ») ; le format comptable du gabarit (« € 60,00 ») n'est plus imprimé.
 
@@ -110,9 +110,9 @@ Chaque ligne de mention garde la hauteur des factures envoyées (lignes 84 à 95
 
 **Corrigé par F-18 : au-delà de 60 séances, tout le bas de facture suit le décalage.** Les fusions et hauteurs de ligne sous le tableau sont replacées après l'insertion ; `apply_rib`, `post_mortem` et `verifier_facture` travaillent aux lignes décalées.
 
-**Corrigé par F-18 : gabarit.** Le cadre de page interrompu (lignes 27 à 79) et le bandeau qui débordait de la zone d'impression produisaient des traits parasites. Le papier est fixé en A4 (LibreOffice prenait Letter par défaut).
+**Corrigé par F-18, revu par F-27 : gabarit.** Le cadre de page interrompu (lignes 27 à 79) et le bandeau qui débordait de la zone d'impression `A1:R94` produisaient des traits parasites : F-18 retirait ce cadre et refusionnait le bandeau en `B2:R3`. Depuis F-27, le cadre est retracé en entier et le bandeau garde le `B2:S3` du gabarit (paragraphe suivant). Le papier est fixé en A4 (LibreOffice prenait Letter par défaut).
 
-**F-27 : gabarit fidèle aux factures envoyées (ADR037 D1, D2).** F-18 retirait le cadre de page et refusionnait le bandeau en `B2:R3` ; Adrian a repris l'un et l'autre sur ses factures du 25/11/2026, que le module reproduit désormais :
+**F-27 : gabarit fidèle aux factures envoyées (ADR037 D1, D2).** Adrian a repris le cadre de page et le bandeau sur ses factures du 25/11/2026, que le module reproduit désormais :
 
 - zone d'impression `B1:S95` (plus le décalage), marges de 0,25 pouce à gauche et à droite, 0,5 en haut et en bas, page centrée horizontalement ;
 - cadre de page en trait moyen à gauche de B et à droite de S, du bandeau (ligne 2) à l'indemnité (ligne 94, plus le décalage), fermé en haut et en bas : `_tracer_cadre_de_page` le retrace en entier, lignes insérées comprises ;
