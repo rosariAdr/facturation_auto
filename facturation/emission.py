@@ -82,7 +82,7 @@ from facturation import pcf_format as fmt
 from facturation import pdf as pdf_
 from facturation import preparation as prp
 from facturation.heures import arrondi_centime, ligne_tarif, taux_horaire
-from facturation.numerotation import lire_numeros, prochain_numero
+from facturation.numerotation import _rangs, lire_numeros, prochain_numero
 from facturation.regles import RegleEcole, echeance_selon_regle, regles_par_ecole
 from facturation.regles import blocages as blocages_de_la_regle
 from facturation.sessions import chercher
@@ -500,6 +500,10 @@ def _blocages_sans_agenda(brouillon: prp.Brouillon, entrees: prp.EntreesPreparat
 # ──────────────────────────────────────────────────────────────────────
 
 
+def _numeros_d_un_titre(titre: str) -> set[str]:
+    return {m.group(0) for i in range(len(titre)) if (m := _NUMERO_DANS_UN_TITRE.match(titre, i))}
+
+
 def _numeros_d_un_classeur(chemin: Path, *, cellule_n: tuple[int, int] | None) -> set[str]:
     """Numéros relevés dans les titres d'onglets d'un classeur, et la cellule N° de chaque onglet si demandé.
 
@@ -518,7 +522,7 @@ def _numeros_d_un_classeur(chemin: Path, *, cellule_n: tuple[int, int] | None) -
         ) from exc
     try:
         for titre in wb.sheetnames:
-            numeros.update(m.group(0) for i in range(len(titre)) if (m := _NUMERO_DANS_UN_TITRE.match(titre, i)))
+            numeros |= _numeros_d_un_titre(titre)
             if cellule_n is None:
                 continue
             feuille = wb[titre]
@@ -535,16 +539,62 @@ def _numeros_d_un_classeur(chemin: Path, *, cellule_n: tuple[int, int] | None) -
     return numeros
 
 
+def _autres_classeurs_de_l_ecole(profil: "Profil", ecole: str, cible: Path) -> list[tuple[Path, list[str]]]:
+    """(classeur, titres d'onglets) des classeurs des autres dossiers de l'entité (`<racine>/<E>/<dossier>/
+    *.xlsx`, hors sauvegardes et sorties) dont un titre d'onglet porte un N° de la série de l'école (F-28),
+    où que soit rangé ce classeur : un onglet R_ABC009 dit que R_ABC001 à 009 peuvent exister (ADR029).
+    Ceux du dossier de `cible`, `numeros_connus` les lit déjà : un classeur créé à côté d'eux garde la série
+    (T-EMI-07). Un classeur illisible est passé : l'erreur d'un autre dossier ne retient pas cette école
+    (ADR031, T-PRP-73) ; elle est signalée pour l'école dont c'est le dossier.
+    """
+    autres = []
+    for classeur in sorted(profil.dossier_entite.glob("*/*.xlsx")):
+        if classeur.parent in (cible.parent, profil.dossier_entite / master.DOSSIER_SAUVEGARDES,
+                               chemins.dossier_sorties(profil))                 or classeur.name.startswith(("~$", ".~lock")) or not classeur.is_file():
+            continue
+        try:
+            wb = load_workbook(classeur, read_only=True)
+        except Exception:
+            continue
+        try:
+            onglets = [t for t in wb.sheetnames if _rangs(_numeros_d_un_titre(t), profil.prefixe_facture, ecole)]
+        finally:
+            wb.close()
+        if onglets:
+            autres.append((classeur, onglets))
+    return autres
+
+
+def _refus_second_classeur(profil: "Profil", ecole: str, cible: Path,
+                           autres: Sequence[tuple[Path, Sequence[str]]]) -> str:
+    trouves = " ; ".join(
+        f"onglet{'s' if len(onglets) > 1 else ''} {', '.join(f'« {o} »' for o in onglets)} "
+        f"du classeur {c.parent.name}/{c.name}"
+        for c, onglets in autres
+    )
+    return (
+        f"aucun classeur {cible.name} dans le dossier {cible.parent.name}/, mais un autre classeur de l'entité porte "
+        f"déjà un N° de {ecole} ({trouves}) ; si c'est le classeur de {ecole}, indiquez son dossier dans la colonne "
+        f"« {chemins.COLONNE_DOSSIER} » de l'onglet Écoles du MASTER (le classeur s'y nomme {profil.entite}_{ecole}.xlsx "
+        f"ou {profil.entite}_<dossier>.xlsx) ; si l'onglet est mal rangé, déplacez-le dans "
+        f"{cible.parent.name}/{cible.name} ; puis relancez. Aucun second classeur n'est créé (ADR037) : un N° n'est "
+        "jamais réutilisé (ADR029)"
+    )
+
+
 def numeros_connus(profil: "Profil", ecole: str) -> set[str]:
     """Tous les N° déjà attribués que l'émission doit sauter (ADR029 : un numéro n'est jamais réutilisé).
 
     Réunit : `Sessions` et `Factures` du MASTER ; les N° des événements du journal des écritures ;
     les pièces de `emissions/` et de `emissions/abandonnees/` ; les titres d'onglets de tous les
-    classeurs `*.xlsx` du dossier de l'école (sans descendre dans `sauvegardes/` ; « PAID … »
-    compris) ; la cellule N° des onglets du classeur cible. Lecture seule.
+    classeurs `*.xlsx` du dossier de l'école (`chemins.dossier_ecole`, colonne « Dossier » de
+    `Écoles` ; sans descendre dans `sauvegardes/` ; « PAID … » compris) ; la cellule N° des onglets
+    du classeur cible. Lecture seule.
 
     Raises:
-        FileNotFoundError, ValueError: MASTER introuvable ou illisible, classeur du dossier illisible.
+        FileNotFoundError, ValueError: MASTER introuvable ou illisible, classeur du dossier illisible,
+            dossier de l'école invalide ; classeur cible absent alors qu'un classeur d'un autre dossier
+            de l'entité porte déjà des factures de l'école (F-28 : la numérotation ne les lirait pas).
     """
     try:
         numeros: set[str] = set(lire_numeros(profil.master))
@@ -577,6 +627,8 @@ def numeros_connus(profil: "Profil", ecole: str) -> set[str]:
             if classeur.name.startswith(("~$", ".~lock")) or not classeur.is_file():
                 continue
             numeros |= _numeros_d_un_classeur(classeur, cellule_n=cellule_n if classeur == cible else None)
+    if not cible.is_file() and (autres := _autres_classeurs_de_l_ecole(profil, ecole, cible)):
+        raise ValueError(_refus_second_classeur(profil, ecole, cible, autres))
     return numeros
 
 
@@ -1309,6 +1361,8 @@ class _Emission:
             self.sauvegardes.append(fichiers.sauvegarder_fichier(classeur))
             wb = load_workbook(classeur)
         else:
+            if autres := _autres_classeurs_de_l_ecole(self.profil, b.ecole, classeur):
+                raise EmissionBloquee("classeur", [_refus_second_classeur(self.profil, b.ecole, classeur, autres)])
             classeur.parent.mkdir(parents=True, exist_ok=True)
             wb = Workbook()
             wb.remove(wb.active)

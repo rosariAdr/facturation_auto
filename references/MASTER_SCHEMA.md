@@ -1,6 +1,6 @@
 # MASTER_SCHEMA — Structure du classeur de données
 
-**Dernière mise à jour** : 2026-11-27
+**Dernière mise à jour** : 2026-12-03
 
 > Le module ne contient aucune donnée : tout vient du MASTER de l'entité, lu au moment de l'exécution. Ce document décrit ce que le classeur doit contenir. Le MASTER est la source de vérité (ADR005) et le seul endroit où vivent les règles réelles des écoles (ADR026).
 >
@@ -15,12 +15,15 @@
 ├── ROSARI/
 │   ├── ROSARI_MASTER.xlsx          ← source de vérité de l'entité
 │   ├── ABC/ROSARI_ABC.xlsx         ← un classeur par école, un onglet par facture
-│   └── ECO/ROSARI_ECO.xlsx
+│   ├── ECO/ROSARI_ECO.xlsx
+│   └── Ecole_Exemple_Lyon/ROSARI_Ecole_Exemple_Lyon.xlsx   ← dossier lu dans la colonne « Dossier » de `Écoles`
 └── KAUR/
     └── KAUR_MASTER.xlsx
 ```
 
 Le chemin du MASTER est toujours `<racine>/<ENTITE>/<ENTITE>_MASTER.xlsx`.
+
+Le dossier d'une école est `<racine>/<ENTITE>/<CODE>/`, ou celui que nomme la colonne « Dossier » de l'onglet `Écoles` (ADR037, F-28) : aucun dossier n'est renommé. Le PDF de chaque facture se range à côté du classeur.
 
 **Résolution de la racine**
 - Par les scripts et la commande `facturation` : `--data-root` > `--profil` > variable `PCF_DATA_ROOT` > profil par défaut s'il existe > dossier courant.
@@ -130,11 +133,17 @@ Le **contrat signé fait foi** pour un taux (ADR026) : la colonne `Réf. contrat
 
 ### `Écoles` — existant (suivi)
 
-| A | B | C | D | E | F |
-|---|---|---|---|---|---|
-| École | Code facturation | Entité légale | Contact | Email contact | Statut mission |
+| A | B | C | D | E | F | G *(facultative)* |
+|---|---|---|---|---|---|---|
+| École | Code facturation | Entité légale | Contact | Email contact | Statut mission | Dossier |
 
 Le `Code facturation` relie une école à sa ligne `Destinataire` dans `Coordonnées`. Code d'une nouvelle école : 3 lettres, unique dans l'entité (ADR029).
+
+**`Dossier`** (ADR037, F-28) : nom du dossier de l'école sous `<racine>/<ENTITE>/`, quand il ne porte pas le code (ex. `Ecole_Exemple_Lyon`). Colonne absente ou cellule vide : le dossier est `<CODE>/`. Lecture par l'outil (`chemins.dossier_ecole`) :
+- un seul nom de dossier, sans sous-dossier : une valeur avec `/`, `\`, `:` ou `..` est refusée, comme deux lignes de la même école qui donnent deux dossiers différents ; l'erreur nomme l'école et ne retient que ses factures ;
+- dans ce dossier, le classeur de l'école est `<ENTITE>_<CODE>.xlsx`, ou `<ENTITE>_<Dossier>.xlsx` s'il est le seul des deux à exister ; un classeur à créer prend le nom `<ENTITE>_<CODE>.xlsx` ;
+- l'aperçu (« Fichier »), la numérotation (titres d'onglets des classeurs du dossier), l'onglet écrit et le PDF suivent ce dossier ;
+- l'émission refuse de créer un classeur quand un classeur d'un autre dossier de l'entité porte déjà des factures de l'école (un N° de sa série dans un titre d'onglet), même si ce dossier est celui d'une autre école : un onglet `R_ABC009` dit que `R_ABC001` à `009` peuvent exister (ADR029). Le message nomme le classeur et l'onglet trouvés : si c'est le classeur de l'école, renseigner la colonne `Dossier` ; si l'onglet est mal rangé, le déplacer dans le classeur de l'école. Les autres classeurs du dossier de l'école sont lus par la numérotation, et un classeur peut se créer à côté d'eux ; un classeur illisible d'un autre dossier ne retient pas l'école (il est signalé pour la sienne). Le refus vient avant l'attribution du numéro ; l'aperçu le signale à la place du N° probable.
 
 L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en code, dans `Sessions`, `Tarifs`, `Correspondances` et `Factures` ; un libellé inconnu de `Écoles` (qui n'a pas la forme d'un code école), ou porté par deux codes, donne une erreur qui le cite. Le libellé `École` est aussi celui qui s'imprime sur la facture préparée ; sans lui, le code est imprimé, avec un avertissement.
 
@@ -212,7 +221,7 @@ Une cellule illisible (date qui n'en est pas une, montant, statut inconnu) arrê
 
 **Ce que chaque action écrit** (après l'aperçu et « oui ») :
 - `initialiser` : l'onglet et ses en-têtes. Avec `--reprendre-historique`, une ligne par N° de `Sessions` absent du registre : école, période (`Période_facture`), total (somme des `Total HT`, arrondie une fois), statut `émise`, note « repris de Sessions le JJ/MM/AAAA : dates à compléter ». La date d'émission et l'échéance restent vides : l'outil ne les invente jamais ;
-- `envoyee`, `payee` : la date ; une date d'envoi fait passer `émise` à `envoyée`, une date de paiement fait passer à `payée`. Refusé sur une facture `en émission` ou `abandonnée`, ou pour une date antérieure à l'émission ; une date déjà saisie ne se remplace qu'avec `--remplacer` ;
+- `envoyee`, `payee` : la date ; une date d'envoi fait passer `émise` à `envoyée`, une date de paiement fait passer à `payée`. Refusé sur une facture `en émission` ou `abandonnée`, ou pour une date antérieure à l'émission ; une date déjà saisie ne se remplace qu'avec `--remplacer`. Plusieurs N° se donnent en une commande (`facturation registre envoyee R_ABC001 R_ABC002 --le JJ/MM/AAAA`, F-28) : même date pour tous, un aperçu par facture, une seule validation et une seule écriture ; un refus sur l'un des N° n'écrit rien pour les autres. C'est le chemin des dates d'un registre repris, que l'outil n'invente jamais ;
 - `note` : la note (seule colonne qui change encore sur une facture abandonnée) ; une note déjà saisie ne se remplace qu'avec `--remplacer` ;
 - `manquant` : une ligne avec le N°, l'école déduite du N°, le statut `abandonnée` et la raison en note, sans date ni montant (ADR029). Seulement pour un numéro qui manque à la série (un trou, ou le numéro qui suit le plus grand), jamais pour un N° présent dans `Sessions`.
 
@@ -222,7 +231,7 @@ Une cellule illisible (date qui n'en est pas une, montant, statut inconnu) arrê
 
 ## Classeurs de factures et numérotation
 
-Un classeur par école, un **onglet par facture**, nommé `<N° facture> <Période>` (ex. `R_ABC009 Juil 2026`). Le préfixe `PAID` ajouté au nom d'un onglet réglé est un usage de lecture, sans valeur de preuve (ADR031).
+Un classeur par école, rangé dans le dossier de l'école (colonne `Dossier` de `Écoles`, sinon `<CODE>/`), un **onglet par facture**, nommé `<N° facture> <Période>` (ex. `R_ABC009 Juil 2026`). Le préfixe `PAID` ajouté au nom d'un onglet réglé est un usage de lecture, sans valeur de preuve (ADR031).
 
 Numérotation : `<préfixe d'entité>_<CODE ÉCOLE><NNN>` (ADR002, ADR029), par exemple `R_ABC009`.
 - Le numéro suivant est le plus grand numéro de la série plus un ; il se lit dans `Sessions` (colonne `N°_Facture`) et dans `Factures` (colonne `N° facture`), s'il existe.

@@ -4,6 +4,7 @@ Tous les chemins se calculent sous `<racine>/<ENTITE>/` (ADR001), à partir du p
 
     <racine>/<ENTITE>/
     ├── <ECOLE>/<ENTITE>_<ECOLE>.xlsx · <ECOLE>/<onglet>.pdf
+    │     (ou le dossier de la colonne « Dossier » de `Écoles`, ADR037 ; voir `dossier_ecole`)
     └── _sorties/
         ├── journal.jsonl                 journal des écritures
         ├── <AAAA-MM>/journal.jsonl       journal du mois
@@ -25,6 +26,7 @@ refusé ; la racine est comparée après résolution (« .. », liens et jonctio
 from __future__ import annotations
 
 import calendar
+import functools
 import os
 import re
 from datetime import date
@@ -46,6 +48,7 @@ NOMS_MOIS = (
 LONGUEUR_MAX_ONGLET = 31  # limite d'Excel
 CARACTERES_INTERDITS_ONGLET = "[]:*?/\\"
 
+COLONNE_DOSSIER = "Dossier"   # onglet `Écoles` du MASTER (ADR037, F-28)
 DOSSIER_SORTIES = "_sorties"
 NOM_JOURNAL = "journal.jsonl"
 NOM_JOURNAL_TACHE = "journal_tache.jsonl"
@@ -208,17 +211,58 @@ def dossier_abandonnees(profil: "Profil") -> Path:
     return dossier_emissions(profil) / "abandonnees"
 
 
-def classeur_ecole(profil: "Profil", ecole: str) -> Path:
-    """`<racine>/<E>/<ECOLE>/<E>_<ECOLE>.xlsx`."""
+@functools.lru_cache(maxsize=8)
+def _dossiers_lus(chemin_master: Path, _mtime_ns: int, _taille: int) -> tuple[tuple[str, str], ...]:
+    """(code, dossier) de chaque ligne de `Écoles` qui remplit la colonne « Dossier ».
+
+    Relu seulement quand le MASTER change (date et taille dans la clé du cache)."""
+    from facturation import master  # import tardif : `master` charge openpyxl
+
+    return tuple(
+        (str(ligne.get("Code facturation") or "").strip().upper(), str(ligne.get(COLONNE_DOSSIER) or "").strip())
+        for ligne in master.lire_master(chemin_master).ecoles if str(ligne.get(COLONNE_DOSSIER) or "").strip()
+    )
+
+
+def dossier_ecole(profil: "Profil", ecole: str) -> Path:
+    """`<racine>/<E>/<Dossier>/` : le dossier de l'école se lit dans la colonne « Dossier » de l'onglet
+    `Écoles` du MASTER (ADR037, F-28) ; colonne absente ou vide, ou MASTER absent : `<racine>/<E>/<ECOLE>/`.
+
+    Raises:
+        ValueError: « Dossier » qui sortirait du dossier de l'entité (séparateur, « .. », lecteur), ou deux
+            dossiers différents pour la même école ; le message nomme l'école.
+    """
     code = _nom_sur(ecole, "Code école")
-    return profil.dossier_entite / code / f"{profil.entite}_{code}.xlsx"
+    try:
+        etat = profil.master.stat()
+    except FileNotFoundError:
+        return profil.dossier_entite / code
+    dossiers = sorted({d for c, d in _dossiers_lus(profil.master, etat.st_mtime_ns, etat.st_size) if c == code.upper()})
+    if len(dossiers) > 1:
+        raise ValueError(
+            f"École {code} : plusieurs dossiers dans la colonne « {COLONNE_DOSSIER} » de l'onglet Écoles du MASTER "
+            f"({', '.join(f'« {d} »' for d in dossiers)}) : gardez-en un seul ; le dossier n'est jamais deviné."
+        )
+    if not dossiers:
+        return profil.dossier_entite / code
+    return profil.dossier_entite / _nom_sur(dossiers[0], f"École {code} : « {COLONNE_DOSSIER} » de l'onglet Écoles")
+
+
+def classeur_ecole(profil: "Profil", ecole: str) -> Path:
+    """Classeur de l'école dans son dossier (`dossier_ecole`) : `<E>_<ECOLE>.xlsx`, ou `<E>_<Dossier>.xlsx`
+    quand seul ce dernier existe (classeur tenu à la main, nommé d'après son dossier). Un classeur à créer
+    prend le nom `<E>_<ECOLE>.xlsx`."""
+    code = _nom_sur(ecole, "Code école")
+    dossier = dossier_ecole(profil, code)
+    par_code = dossier / f"{profil.entite}_{code}.xlsx"
+    par_dossier = dossier / f"{profil.entite}_{dossier.name}.xlsx"
+    return par_dossier if not par_code.is_file() and par_dossier.is_file() else par_code
 
 
 def pdf_facture(profil: "Profil", ecole: str, onglet: str) -> Path:
-    """`<racine>/<E>/<ECOLE>/<onglet>.pdf`."""
-    code = _nom_sur(ecole, "Code école")
+    """`<dossier de l'école>/<onglet>.pdf`, à côté du classeur."""
     nom = _nom_sur(onglet, "Nom d'onglet")
-    return profil.dossier_entite / code / f"{nom}.pdf"
+    return dossier_ecole(profil, ecole) / f"{nom}.pdf"
 
 
 def dossier_audits(profil: "Profil") -> Path:

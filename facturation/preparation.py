@@ -101,7 +101,11 @@ Constats des recettes du 30/11 et du 01/12/2026 (F-26, `💡 [proposé — à va
   lisent pas pour une école, son N° probable est inconnu, avec un avertissement, comme dans le plan ;
   un brouillon bloqué, que le plan saute, n'a pas de N° probable et n'en retient aucun ; les autres
   brouillons d'une école sont supposés émis dans l'ordre de leurs identifiants, comme dans le plan ;
-  les « numéros manquants » restent ceux du MASTER et des pièces.
+  les « numéros manquants » restent ceux du MASTER et des pièces ;
+- le classeur annoncé (`Brouillon.classeur`, `fichier_sortie` de la spec) est celui que retrouve
+  l'émission (`chemins.classeur_ecole`, colonne « Dossier » de `Écoles`, F-28), lu en même temps que
+  ces N° ; hors empreinte, comme le N° probable ; vide (préparation antérieure à F-28, ou dossier
+  illisible, alors signalé avec le N° probable) : `<ENTITE>/<CODE>/<ENTITE>_<CODE>.xlsx`.
 """
 
 from __future__ import annotations
@@ -243,6 +247,7 @@ class Brouillon:
     blocages: tuple[str, ...]
     avertissements: tuple[str, ...]
     empreinte: str
+    classeur: str = ""               # F-28 : classeur de l'école, relatif à la racine ; hors empreinte
 
     @property
     def statut(self) -> str:
@@ -292,7 +297,7 @@ class Brouillon:
             "entite": entite,
             "ecole": ecole,
             "ecole_label": self.ecole_label or ecole,
-            "fichier_sortie": f"{entite}/{ecole}/{entite}_{ecole}.xlsx",
+            "fichier_sortie": self.classeur or f"{entite}/{ecole}/{entite}_{ecole}.xlsx",
             "onglet": chemins.onglet_facture(n_facture, self.periode_label),
             "n_facture": n_facture,
             "date_emission": self.date_emission.isoformat(),
@@ -371,6 +376,8 @@ class EntreesPreparation:
     # onglets des classeurs de son dossier), et (école, raison) des écoles dont ces N° ne se lisent pas.
     numeros_emission: tuple[tuple[str, str], ...] = ()
     numeros_illisibles: tuple[tuple[str, str], ...] = ()
+    # F-28 : (école, classeur relatif à la racine) que retrouve l'émission (colonne « Dossier » de `Écoles`).
+    classeurs: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -596,11 +603,13 @@ def charger_entrees(profil: "Profil", mois: str, *, contenu_ics: bytes | None = 
     numeros = tuple(sorted(set(lire_numeros(profil.master)) | {p.n_facture for p in pieces}))
     # Les N° que lit le plan d'émission, pour annoncer le même N° probable (F-26) ; import tardif :
     # `emission` importe ce module.
-    # shortcut: `numeros_connus` relit le MASTER une fois par école ; à partager quand F-28 le reprendra.
+    # shortcut: `numeros_connus` relit le MASTER une fois par école ; à partager avec le temps de traitement (F-29).
     numeros_emission: set[tuple[str, str]] = set()
     numeros_illisibles: list[tuple[str, str]] = []
+    classeurs: list[tuple[str, str]] = []
     for code in map(_code, codes if numeros_du_plan else ()):
         try:  # une école illisible ne retient pas les autres (ADR031)
+            classeurs.append((code, chemins.classeur_ecole(profil, code).relative_to(profil.racine).as_posix()))
             numeros_emission |= {(code, n) for n in importlib.import_module("facturation.emission")
                                  .numeros_connus(profil, code) if n not in numeros}
         except (OSError, ValueError) as exc:
@@ -613,6 +622,7 @@ def charger_entrees(profil: "Profil", mois: str, *, contenu_ics: bytes | None = 
         decisions=decisions, engagees=engagees, numeros=numeros, fenetre=fenetre,
         empreinte_agenda=empreinte_agenda, sessions_illisibles=tuple(illisibles),
         numeros_emission=tuple(sorted(numeros_emission)), numeros_illisibles=tuple(numeros_illisibles),
+        classeurs=tuple(classeurs),
     )
 
 
@@ -1497,7 +1507,7 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
                 "(ADR029)"
             )
         b = replace(b, numero_probable=probable, blocages=tuple(_uniques(blocages)),
-                    avertissements=tuple(_uniques(avertissements)))
+                    avertissements=tuple(_uniques(avertissements)), classeur=dict(entrees.classeurs).get(b.ecole, ""))
         finals.append(replace(b, empreinte=empreinte_brouillon(b)))
 
     return Preparation(
@@ -1717,7 +1727,7 @@ def _labels(b: Brouillon, numeros: Mapping[str, str] | None) -> tuple[str, dict[
 
 def _bloc_facture(b: Brouillon) -> list[str]:
     """Aperçu de la facture (PCF étape 6), par `facture.apercu` quand le brouillon est prêt."""
-    fichier = f"{b.entite}/{b.ecole}/{b.entite}_{b.ecole}.xlsx"
+    fichier = b.classeur or f"{b.entite}/{b.ecole}/{b.entite}_{b.ecole}.xlsx"
     numero = f"attribué à l'émission (probable : {b.numero_probable or '—'})"
     infos = [f"SIRET         : {b.info.get('SIRET') or '—'}", f"IBAN          : {b.info.get('IBAN') or '—'}",
              f"BIC           : {b.info.get('BIC') or '—'}"]
@@ -2142,6 +2152,7 @@ def _brouillon_de(d: Mapping[str, Any]) -> Brouillon:
         total_heures=_float(d["total_heures"]), total_ht=_decimal(d["total_ht"]),
         numero_probable=d["numero_probable"], blocages=tuple(str(x) for x in d["blocages"]),
         avertissements=tuple(str(x) for x in d["avertissements"]), empreinte=str(d["empreinte"]),
+        classeur=str(d.get("classeur") or ""),
     )
 
 
