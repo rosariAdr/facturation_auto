@@ -96,6 +96,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - `audit` : une telle ligne n'est plus « facturée absente de l'agenda » ; elle rejoint la « tenue non reconnue » de son créneau, sous l'école de la ligne.
 - `preparer` : une école dont la période contient des créneaux à classer n'est plus « sans séance » (section « Écoles sans séance reconnue ») ; la file à classer compte les créneaux du mois, comme l'avertissement, et range à part ceux qu'ajoute la période d'une école à cycle ; le N° probable de l'aperçu est calculé sur les mêmes sources que le plan d'émission (journal des écritures, onglets des classeurs de l'école), et reste inconnu, avec un avertissement, quand elles ne se lisent pas ; comme dans le plan, un brouillon bloqué n'a pas de N° probable et n'en retient aucun.
 
+### Corrigé (F-28, dossiers d'école et registre repris)
+- Le classeur d'une école est retrouvé même quand son dossier ne porte pas son code : nouvelle colonne facultative « Dossier » de l'onglet `Écoles` du MASTER (`references/MASTER_SCHEMA.md`, ADR037) ; le classeur s'y nomme `<ENTITE>_<CODE>.xlsx` ou `<ENTITE>_<Dossier>.xlsx`. Un « Dossier » qui sortirait du dossier de l'entité, ou deux dossiers pour une même école, sont refusés. Le PDF et le fichier annoncé par l'aperçu vont à côté du classeur retenu, et la numérotation lit ses onglets.
+- Quand le classeur de l'école n'existe pas et qu'un seul classeur d'un autre dossier de l'entité porte déjà un N° de sa série, la facture y entre, à la suite de la série, avec une alerte non bloquante dans l'aperçu et à l'émission : ce qui a été trouvé, ce qui est fait, ce qu'il faut trancher (colonne « Dossier », ou onglet à déplacer) ; décision d'Adrian du 03/12/2026. Plusieurs classeurs portent la série : refus, l'outil ne choisit pas. Aucun second classeur n'est créé. Une émission reprise dont le classeur a changé depuis la réservation du N° est bloquée.
+- `registre envoyee` et `registre payee` prennent plusieurs N°, pour marquer d'un coup les factures d'un registre repris : une même date, un aperçu par facture, une seule question, une seule écriture ; un refus sur l'un des N° n'écrit rien.
+
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 
 ### Ajouté
