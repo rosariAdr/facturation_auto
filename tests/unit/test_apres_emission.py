@@ -1,7 +1,7 @@
 """Séance modifiée après émission : `detecter` (F-23, `facturation/apres_emission.py`, fonction pure ;
 banque de tests : T-SIG-01 à T-SIG-04, T-SIG-07, T-SIG-08, T-SIG-10 à T-SIG-14, et, pour les constats
 de revue, T-SIG-26, T-SIG-30, T-SIG-31, T-SIG-35 et T-SIG-36, et T-SIG-38 (F-26) ; la persistance, la fenêtre et les
-commandes — T-SIG-01, T-SIG-04, T-SIG-07 et T-SIG-26 vus par `lancer_recontrole`, T-SIG-05, T-SIG-06,
+commandes — T-SIG-01, T-SIG-04, T-SIG-07, T-SIG-26 et T-SIG-38 vus par `lancer_recontrole`, T-SIG-05, T-SIG-06,
 T-SIG-09, T-SIG-15 à T-SIG-25, T-SIG-27 à T-SIG-29, T-SIG-32 à T-SIG-34 et T-SIG-37 — sont dans
 tests/integration/test_signalements.py).
 

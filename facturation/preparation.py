@@ -1484,7 +1484,8 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
             blocages.append(f"{exc} (numérotation, ADR029)")
         if b.ecole in illisibles:
             probable = None
-            avertissements.append(f"N° probable inconnu, comme au plan d'émission : {illisibles[b.ecole]}")
+            avertissements.append(
+                f"N° probable inconnu, les N° du plan d'émission ne se lisent pas : {illisibles[b.ecole]}")
         try:
             manquants = numeros_manquants(entrees.numeros, prefixe=prefixe, code_ecole=b.ecole)
         except ValueError:
