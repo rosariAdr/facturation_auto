@@ -52,7 +52,11 @@ def test_t_cli_01_apercu_dry_run(tmp_path):
 
 
 def test_t_cli_02_ecriture_et_post_mortem(tmp_path):
-    """T-CLI-02 — l'écriture produit l'onglet attendu et un post-mortem complet."""
+    """T-CLI-02 — l'écriture produit l'onglet attendu et un post-mortem complet.
+
+    Depuis F-27, la référence du bon de commande est lue en C14, dans « N° de commande : <réf> » : la règle a
+    changé (ADR037, D2 : le libellé et la référence tiennent dans la seule cellule C14, D14 reste vide).
+    """
     racine = tmp_path / "donnees"
     creer_master(racine)
     res = _lancer("scripts/nouvelle_facture.py", str(SPEC_EXEMPLE), "--data-root", str(racine))
@@ -61,7 +65,7 @@ def test_t_cli_02_ecriture_et_post_mortem(tmp_path):
     wb = load_workbook(racine / spec["fichier_sortie"])
     ws = wb[spec["onglet"]]
     assert ws["D17"].value == spec["n_facture"]
-    assert ws["D14"].value == spec["ref_bon_commande"]
+    assert ws["C14"].value == f"N° de commande : {spec['ref_bon_commande']}" and ws["D14"].value is None
     assert ws["M7"].value == "ÉCOLE FICTIVE A"
     post_mortem = {
         ligne.split(":")[0].strip(): ligne for ligne in res.stdout.splitlines() if ligne.startswith("  ")

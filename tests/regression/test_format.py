@@ -90,7 +90,8 @@ def test_t_fmt_05_une_seance(racine_fictive):
 
 
 def test_t_fmt_06_bon_de_commande_et_jour_masque(racine_fictive):
-    """T-FMT-06 — ligne Bon de commande écrite, colonnes Jour masquées à la demande."""
+    """T-FMT-06 — « N° de commande : <réf> » dans la seule cellule C14, sans fusion sur la ligne (F-27,
+    ADR037 D2 ; garde cassée une fois), colonnes Jour masquées à la demande."""
     ws = fmt.clone_template(_classeur(), "TEST_BC", entite="ROSARI")
     fmt.apply_metadata(
         ws, n_facture="R_TEST006", date_emission=date(2026, 7, 31),
@@ -102,8 +103,9 @@ def test_t_fmt_06_bon_de_commande_et_jour_masque(racine_fictive):
         entite="ROSARI", masquer_jour=True,
     )
     fmt.apply_print_setup(ws, entite="ROSARI")
-    assert ws["C14"].value == "Bon de commande :"
-    assert ws["D14"].value == "BC-EXEMPLE-0002"
+    assert ws["C14"].value == "N° de commande : BC-EXEMPLE-0002"
+    assert ws["D14"].value is None
+    assert not [str(p) for p in ws.merged_cells.ranges if p.min_row <= 14 <= p.max_row]
     assert ws.column_dimensions["K"].hidden and ws.column_dimensions["L"].hidden
     assert ws.page_setup.orientation == "portrait"
     assert ws.print_area
@@ -144,7 +146,8 @@ def test_t_fmt_08_clone_fidele_au_gabarit():
 
 def _facture_17_seances(racine):
     """Facture fictive longue, complète comme la facture pilote : 17 séances, 4 modules répartis
-    sur 3 promotions, bon de commande, contrat et mentions légales (ADR030)."""
+    sur 3 promotions, bon de commande, contrat et mentions légales (ADR030) ; deux créneaux par jour
+    pour les modules B, C et D, chacun avec son horaire (F-27)."""
     wb = _classeur()
     ws = fmt.clone_template(wb, "R_ECO999 Sept 2026", entite="ROSARI")
     fmt.apply_emetteur(ws, entite="ROSARI")
@@ -154,11 +157,16 @@ def _facture_17_seances(racine):
         ref_bon_commande="BC-EXEMPLE-0001", ref_contrat="CT-EXEMPLE-0001",
     )
     j = lambda n: date(2026, 9, n)  # noqa: E731
+    matin, apres_midi = "09:00–12:30", "13:30–17:00"
+
+    def deux_par_jour(jours, taux):
+        return [(j(n), 3.5, taux, h) for n in jours for h in (matin, apres_midi)]
+
     groups = [
-        ("M1 S1", "Module A : notions fondamentales du cours", [(j(n), 3.5, 60) for n in (9, 11, 15, 21, 28)]),
-        ("M2 S1", "Module B : remise à niveau et exercices guidés", [(j(n), 3.5, 60) for n in (16, 16, 17, 17)]),
-        ("M2 S1", "Module C : atelier de mise en pratique sur cas fictifs", [(j(18), 3.5, 60)] * 2),
-        ("M2 S2", "Module D : synthèse et évaluation", [(j(n), 3.5, 65) for n in (23, 23, 24, 24, 25, 25)]),
+        ("M1 S1", "Module A : notions fondamentales du cours", [(j(n), 3.5, 60, matin) for n in (9, 11, 15, 21, 28)]),
+        ("M2 S1", "Module B : remise à niveau et exercices guidés", deux_par_jour((16, 17), 60)),
+        ("M2 S1", "Module C : atelier de mise en pratique sur cas fictifs", deux_par_jour((18,), 60)),
+        ("M2 S2", "Module D : synthèse et évaluation", deux_par_jour((23, 24, 25), 65)),
     ]
     fmt.place_sessions(ws, ecole_name="ÉCOLE FICTIVE B", groups=groups, entite="ROSARI")
     fmt.apply_mentions(ws, entite="ROSARI", date_emission=date(2026, 10, 1))
@@ -179,7 +187,8 @@ def test_t_fmt_07a_formats_homogenes_sur_toutes_les_lignes(racine_fictive):
 
 @pytest.mark.skipif(trouver_libreoffice() is None, reason="LibreOffice absent")
 def test_t_fmt_07b_rendu_pdf_sur_une_page(racine_fictive, tmp_path):
-    """T-FMT-07b — la facture de 17 séances tient sur une page, mentions légales comprises."""
+    """T-FMT-07b — la facture de 17 séances tient sur une page, mentions légales et horaires des créneaux
+    sous la date compris (F-27 ; leur transmission depuis l'agenda est F-27b)."""
     wb, _ = _facture_17_seances(racine_fictive)
     xlsx = tmp_path / "R_ECO999.xlsx"
     wb.save(xlsx)

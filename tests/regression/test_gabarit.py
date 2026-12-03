@@ -1,5 +1,6 @@
-"""Fiabilisation du gabarit (F-18 ; banque de tests : T-FMT-09 à T-FMT-23) et contrôles ajoutés par
-F-17 (T-FMT-24 à T-FMT-28, T-PDF-05 ; T-FMT-28 vient de la revue croisée de F-17).
+"""Fiabilisation du gabarit (F-18 ; banque de tests : T-FMT-09 à T-FMT-23), contrôles ajoutés par
+F-17 (T-FMT-24 à T-FMT-28, T-PDF-05 ; T-FMT-28 vient de la revue croisée de F-17) et gabarit fidèle aux
+factures envoyées (F-27 : T-FMT-29 à T-FMT-36).
 
 Tests d'acceptation écrits avant l'implémentation, avec T-FMT-07a et 07b (`test_format.py`),
 dont les marqueurs xfail sont retirés. T-FMT-19 à 23 viennent de la revue croisée de F-18
@@ -14,7 +15,8 @@ LibreOffice passent par un profil isolé et temporaire (`-env:UserInstallation`,
 profil par défaut, deux conversions lancées en même temps sur le poste peuvent échouer en silence
 (code 0, aucun PDF), constat des vagues 3 et 4. Lectures retenues (validées par Adrian le 28/11/2026) : les écarts du bon
 de commande, de son libellé et de l'adresse portent les clés `bon_commande`, `bon_commande_libelle` et
-`destinataire_adresse` du relevé ; `montant_total_releve` rend la somme exacte, non arrondie ; les
+`destinataire_adresse` du relevé (depuis F-27, libellé et référence tiennent dans C14 et la seule clé
+`bon_commande`) ; `montant_total_releve` rend la somme exacte, non arrondie ; les
 rendus successifs d'une exécution des tests partagent un profil isolé temporaire, deux rendus
 simultanés ont chacun le leur.
 
@@ -84,9 +86,13 @@ COLS = fmt.LAYOUT_STANDARD["cols_table"]
 SANS_LIBREOFFICE = pytest.mark.skipif(trouver_libreoffice() is None, reason="LibreOffice absent")
 
 
+HORAIRES = ("09:00–12:30", "13:30–17:00")  # créneaux fictifs de 3 h 30, en alternance
+
+
 def _groupes(n: int) -> list:
-    """n séances fictives, en modules de 10 séances au plus, sur deux promotions en alternance."""
-    seances = [(date(2026, 11, 2) + timedelta(days=i % 28), 3.5, 60) for i in range(n)]
+    """n séances fictives, en modules de 10 séances au plus, sur deux promotions en alternance ;
+    chaque séance porte son horaire (F-27)."""
+    seances = [(date(2026, 11, 2) + timedelta(days=i % 28), 3.5, 60, HORAIRES[i % 2]) for i in range(n)]
     return [
         (f"M{1 + k % 2} S1", f"Module {chr(65 + k)}", seances[debut:debut + 10])
         for k, debut in enumerate(range(0, n, 10))
@@ -350,11 +356,11 @@ def test_t_fmt_14_verifier_facture_decalee(racine_fictive, cellule, valeur, cle)
 
 @pytest.mark.parametrize(
     ("coord", "libelle"),
-    [("C14", "Bon de commande :"), ("C15", "N° de contrat :"), ("C16", "N° SIRET :"), ("C17", "N° de Facture :")],
+    [("C14", f"N° de commande : {BON}"), ("C15", "N° de contrat :"), ("C16", "N° SIRET :"), ("C17", "N° de Facture :")],
 )
 def test_t_fmt_15_libelles_de_reference_entiers(racine_fictive, coord, libelle):
-    """T-FMT-15 — les libellés du bon de commande, du contrat, du SIRET et du n° de facture
-    (C14 à C17) sont entièrement visibles."""
+    """T-FMT-15 — les libellés du n° de commande (avec sa référence, dans la seule C14 depuis F-27),
+    du contrat, du SIRET et du n° de facture (C14 à C17) sont entièrement visibles."""
     _, ws, _, _ = _facture(1)
     assert ws[coord].value == libelle
     visible, mesure = _texte_visible(ws, coord)
@@ -726,14 +732,15 @@ def _verifier_avec_bon(ws, dest, groupes, n: int, *, ref_bon_commande: str | Non
     ("cellule", "valeur", "cle"),
     [
         (None, None, None),
-        ("D14", "BC-AUTRE-9999", "bon_commande"),
-        ("C14", "Commande :", "bon_commande_libelle"),
+        ("C14", "N° de commande : BC-AUTRE-9999", "bon_commande"),
+        ("C14", f"Commande : {BON}", "bon_commande"),
     ],
     ids=["conforme", "reference", "libelle"],
 )
 def test_t_fmt_24_bon_de_commande_altere_detecte(racine_fictive, cellule, valeur, cle):
     """T-FMT-24 — bon de commande écrit (BON) : facture conforme, aucun écart ; sa référence ou son
-    libellé altérés : un seul écart, qui nomme la clé (garde cassée)."""
+    libellé altérés dans C14, qui les porte tous deux depuis F-27 : un seul écart, qui nomme la clé
+    (garde cassée)."""
     _, ws, dest, groupes = _facture(7)
     if cellule is not None:
         ws[cellule] = valeur
@@ -746,10 +753,10 @@ def test_t_fmt_24_bon_de_commande_altere_detecte(racine_fictive, cellule, valeur
 
 def test_t_fmt_24_bon_de_commande_sans_reference_ligne_vide_attendue(racine_fictive):
     """T-FMT-24 — sans référence, la ligne du bon de commande doit être vide (comme celle du contrat) :
-    un bon de commande écrit est signalé ; le relevé lit la référence et son libellé."""
+    un bon de commande écrit est signalé ; le relevé lit le libellé et la référence, dans C14 (F-27)."""
     _, ws, dest, groupes = _facture(7)
     pm = fmt.post_mortem(ws, entite=ENTITE)
-    assert (pm["bon_commande"], pm["bon_commande_libelle"]) == (BON, "Bon de commande :")
+    assert pm["bon_commande"] == f"N° de commande : {BON}"
     ecarts = _verifier_avec_bon(ws, dest, groupes, 7, ref_bon_commande=None)
     assert any(e.startswith("ERREUR sur cellule bon_commande :") for e in ecarts), ecarts
     assert all(e.startswith("ERREUR sur cellule bon_commande") for e in ecarts), ecarts
@@ -771,7 +778,7 @@ def test_t_fmt_24_verifier_onglet_controle_le_bon_de_commande(racine_fictive):
     dest = fmt.get_destinataire("ECO", entite=ENTITE)
     ws = facture.ecrire_onglet(wb, spec, dest, entite=ENTITE)
     assert facture.verifier_onglet(ws, spec, dest, entite=ENTITE) == []
-    ws["D14"] = "BC-AUTRE-9999"
+    ws["C14"] = "N° de commande : BC-AUTRE-9999"
     ecarts = facture.verifier_onglet(ws, spec, dest, entite=ENTITE)
     assert len(ecarts) == 1 and ecarts[0].startswith("ERREUR sur cellule bon_commande :"), ecarts
 
@@ -805,7 +812,7 @@ def test_t_fmt_26_montant_total_releve(racine_fictive, n):
     """T-FMT-26 — `montant_total_releve` égale Σ heures × taux (exact, `heures.montant`), y compris au-delà
     de 60 séances (lignes insérées) ; il relit les cellules : une heure modifiée change le montant."""
     _, ws, _, groupes = _facture(n)
-    attendu = sum((montant_exact(h, t) for _, _, seances in groupes for _, h, t in seances), Decimal(0))
+    attendu = sum((montant_exact(h, t) for _, _, seances in groupes for _, h, t, _ in seances), Decimal(0))
     assert fmt.montant_total_releve(ws, entite=ENTITE) == attendu
     ws.cell(row=20, column=COLS["heures"]).value = 4.0  # 3,5 h → 4 h : + 0,5 × 60
     assert fmt.montant_total_releve(ws, entite=ENTITE) == attendu + Decimal(30)
@@ -945,3 +952,166 @@ def test_t_pdf_05_deux_exports_simultanes_reussissent(racine_fictive, tmp_path):
     for fil in fils:
         fil.join(timeout=400)
     assert resultats == {0: 1, 1: 1}, resultats
+
+
+# ──────────────────────────────────────────────────────────────────────
+# 12. F-27 : gabarit fidèle aux factures envoyées le 25/11/2026 (ADR037, D1 et D2)
+# ──────────────────────────────────────────────────────────────────────
+#
+# Valeurs relevées le 03/12/2026 sur la structure des factures retouchées et envoyées le 25/11/2026
+# (largeurs, hauteurs, fusions, cadre, zone d'impression, marges), sans aucune de leurs données.
+
+# Largeurs (unités Excel) : celles d'Adrian en B, D, F, I, J, P et S, portées par le gabarit depuis F-27.
+# C garde la largeur de F-18 : à 19,57, « N° de Facture : » serait coupé (T-FMT-15). L à O : par défaut.
+LARGEURS_ATTENDUES = {
+    "B": 6.3, "C": 29.0, "D": 7.0, "E": 16.29, "F": 4.7, "G": 8.71, "H": 11.43, "I": 4.7, "J": 8.6, "K": 8.71,
+    "P": 10.1, "Q": 9.14, "R": 8.71, "S": 5.6,
+}
+# Hauteurs (pt) des factures envoyées hors lignes de cours ; celles des lignes 14 à 17 sont automatiques.
+HAUTEURS_ENVOYEES = {
+    1: 14.25, 2: 24.0, 3: 24.0, 4: 14.25, 5: 14.25, 6: 14.25, **dict.fromkeys(range(7, 12), 22.0), 12: 14.25,
+    13: 14.25, **dict.fromkeys(range(14, 18)), 18: 14.25, 19: 75.0, 80: 28.0, 81: 14.25, 82: 14.25, 83: 28.0,
+    84: 18.0, 85: 18.0, 86: 14.25, 87: 28.0, 88: 28.0, 89: 28.0, 90: 14.25, 91: 22.0, 92: 18.0, 93: 30.0,
+    94: 14.25, 95: 14.25,
+}
+# Une mention de F-24 en 15 pt (F-18) sur une ligne demande 1,25 × 15 + 2 = 20,75 pt, plus que les 18 et 14,25 pt
+# des mentions en 10 pt des factures envoyées ; celle des pénalités, renvoyée sur deux lignes même sur C:R,
+# 2 × 1,25 × 15 + 2 = 39,5 pt au lieu de 30 : seules ces lignes changent.
+HAUTEURS_ATTENDUES = {**HAUTEURS_ENVOYEES, 85: 20.75, 86: 20.75, 92: 20.75, 93: 39.5, 94: 20.75}
+
+
+@pytest.mark.parametrize("n", [4, 17, 62])
+def test_t_fmt_29_zone_d_impression_et_marges_des_factures_envoyees(racine_fictive, n):
+    """T-FMT-29 — zone d'impression de B1 à S95, cadre de page compris (décalée au-delà de 60 séances),
+    marges de 0,25 po à gauche et à droite et de 0,5 po en haut et en bas, page centrée horizontalement."""
+    _, ws, _, _ = _facture(n)
+    assert _zone(ws) == (2, 1, 19, 95 + max(0, n - 60)), ws.print_area
+    marges = ws.page_margins
+    assert (marges.left, marges.right, marges.top, marges.bottom) == (0.25, 0.25, 0.5, 0.5)
+    assert ws.print_options.horizontalCentered
+
+
+@pytest.mark.parametrize("n", [4, 17, 40, 62])
+def test_t_fmt_30_cadre_de_page_b_s_sur_toute_la_hauteur(racine_fictive, n):
+    """T-FMT-30 — cadre de page en trait moyen : bord gauche en B et bord droit en S sur chaque ligne, de la
+    ligne 2 à la dernière mention (94, décalée au-delà de 60 séances) ; haut de la ligne 2 et bas de la
+    dernière mention, de B à S. 4 et 17 séances (une page), 40 (saut de page), 62 (lignes insérées)."""
+    _, ws, _, _ = _facture(n)
+    derniere = LIGNE_INDEMNITE + max(0, n - 60)
+
+    def moyen(cote) -> bool:
+        return cote is not None and cote.style == "medium"
+
+    manquants = [f"B{r} gauche" for r in range(2, derniere + 1) if not moyen(ws.cell(row=r, column=2).border.left)]
+    manquants += [f"S{r} droite" for r in range(2, derniere + 1) if not moyen(ws.cell(row=r, column=19).border.right)]
+    for c in range(2, 20):
+        lettre = get_column_letter(c)
+        manquants += [f"{lettre}2 haut"] if not moyen(ws.cell(row=2, column=c).border.top) else []
+        manquants += [f"{lettre}{derniere} bas"] if not moyen(ws.cell(row=derniere, column=c).border.bottom) else []
+    assert not manquants, f"{len(manquants)} traits du cadre manquants, dont {manquants[:8]}"
+
+
+def test_t_fmt_31_fusions_des_factures_envoyees(racine_fictive):
+    """T-FMT-31 — fusions des factures envoyées : titre sur B2:S3 ; mention de TVA et pénalités sur la largeur
+    de la facture (C85:R85 et C93:R93 : la mention de TVA de F-24, en 15 pt, ne tiendrait pas sur une ligne
+    dans le C85:E85 d'origine), au lieu des B2:R3, C85:K85 et C93:K93 de F-18. Aucune fusion sur la ligne du
+    n° de commande (plus de D14:H14 ; garde cassée une fois)."""
+    _, ws, _, _ = _facture(4)
+    fusions = {str(p) for p in ws.merged_cells.ranges}
+    assert {"B2:S3", "C85:R85", "C93:R93"} <= fusions, sorted(f for f in fusions if f[1:3] in ("2:", "85", "93"))
+    ligne_14 = [str(p) for p in ws.merged_cells.ranges if p.min_row <= 14 <= p.max_row]
+    assert not ligne_14, f"fusions sur la ligne 14 : {ligne_14}"
+
+
+@pytest.mark.parametrize("n", [4, 17])
+def test_t_fmt_32_hauteurs_des_factures_envoyees(racine_fictive, n):
+    """T-FMT-32 — hors lignes de cours, chaque ligne a la hauteur des factures envoyées, dont l'en-tête du
+    tableau (ligne 19) à 75 pt, renvoyé à la ligne, et l'ancienne ligne de l'astérisque (84) à 18 pt ; seules
+    les mentions en 15 pt qui dépassent leur ligne sont rehaussées (20,75 pt sur une ligne, 39,5 sur deux)."""
+    _, ws, _, _ = _facture(n)
+    ecarts_ = {r: (h, ws.row_dimensions[r].height) for r, h in HAUTEURS_ATTENDUES.items() if ws.row_dimensions[r].height != h}
+    assert not ecarts_, f"ligne : (attendue, obtenue) : {ecarts_}"
+    sans_retour = [
+        get_column_letter(c) for c in range(3, 19)
+        if ws.cell(row=19, column=c).value and not ws.cell(row=19, column=c).alignment.wrap_text
+    ]
+    assert not sans_retour, f"en-têtes du tableau sans retour à la ligne : {sans_retour}"
+
+
+def test_t_fmt_33_largeurs_de_colonnes_des_factures_envoyees(racine_fictive):
+    """T-FMT-33 — largeurs des colonnes imprimées B à S : celles d'Adrian (B, D, F, I, J, P, S), celles du
+    gabarit ailleurs, C à la largeur de F-18 (libellés entiers, T-FMT-15) ; L à O, non déclarées, gardent
+    la largeur par défaut."""
+    _, ws, _, _ = _facture(4)
+    defaut = 7 * (ws.sheet_format.defaultColWidth or 8.43)
+    attendu = {lettre: 7 * largeur for lettre, largeur in LARGEURS_ATTENDUES.items()} | dict.fromkeys("LMNO", defaut)
+    obtenu = {lettre: _largeur_colonne_px(ws, column_index_from_string(lettre)) for lettre in attendu}
+    assert obtenu == pytest.approx(attendu), {k: (attendu[k], v) for k, v in obtenu.items() if v != pytest.approx(attendu[k])}
+
+
+@pytest.mark.parametrize(("n", "cellule"), [(4, "D88"), (62, "D90")])
+def test_t_fmt_34_iban_reduit_pour_tenir(racine_fictive, n, cellule):
+    """T-FMT-34 — l'IBAN est en « réduire pour ajuster », sans retour à la ligne, comme sur les factures
+    envoyées (D88, décalée au-delà de 60 séances)."""
+    _, ws, _, _ = _facture(n)
+    assert ws[cellule].value == IBAN
+    assert ws[cellule].alignment.shrink_to_fit and not ws[cellule].alignment.wrap_text
+
+
+def test_t_fmt_35_horaires_des_creneaux_sous_la_date(racine_fictive):
+    """T-FMT-35 — chaque séance porte son horaire sous sa date, dans la colonne Jour (D2, « 14:00–16:15 ») :
+    deux créneaux du même jour ne ressemblent plus à un doublon. Le texte est entier, et le contrôle après
+    écriture le relit : un horaire altéré donne un écart sur sa cellule (garde cassée)."""
+    _, ws, dest, groupes = _facture(4)
+    jours = [ws.cell(row=r, column=COLS["date"]).value for r in range(20, 24)]
+    assert jours == [
+        "02/11/2026\n09:00–12:30", "03/11/2026\n13:30–17:00", "04/11/2026\n09:00–12:30", "05/11/2026\n13:30–17:00",
+    ]
+    visible, mesure = _texte_visible(ws, "K20")
+    assert visible, f"K20 coupé : {mesure}"
+    assert _verifier(ws, dest, groupes, 4) == []
+    ws["K21"] = "03/11/2026\n13:30–16:00"
+    ecarts_ = _verifier(ws, dest, groupes, 4)
+    assert len(ecarts_) == 1 and "K21" in ecarts_[0], ecarts_
+
+
+def _ecritures_de_l_euro(ws) -> dict[str, list[str]]:
+    """Cellules de la zone d'impression qui montrent l'euro, par écriture : « préfixe » (€ 60,00) ou
+    « suffixe » (60,00 €), lue dans le format de nombre d'une cellule remplie ou dans un texte."""
+    cmin, rmin, cmax, rmax = _zone(ws)
+    ecritures: dict[str, list[str]] = {}
+    for ligne in ws.iter_rows(min_row=rmin, max_row=rmax, min_col=cmin, max_col=cmax):
+        for cellule in ligne:
+            if cellule.value is None:
+                continue
+            formule = isinstance(cellule.value, str) and cellule.value.startswith("=")
+            textes = [cellule.value] if isinstance(cellule.value, str) and not formule else []
+            if "€" in cellule.number_format and not textes:  # nombre ou formule : son format s'imprime
+                textes.append(cellule.number_format.split(";")[0])
+            for texte in textes:
+                if re.search(r"€[^0#\d]*[0#\d]", texte):
+                    ecritures.setdefault("préfixe", []).append(cellule.coordinate)
+                if re.search(r"[0#\d][^€0#\d]*€", texte):
+                    ecritures.setdefault("suffixe", []).append(cellule.coordinate)
+    return ecritures
+
+
+def test_t_fmt_36a_une_seule_ecriture_de_l_euro(racine_fictive):
+    """T-FMT-36a — l'euro s'écrit d'une seule façon sur la page (D2) : après le nombre, comme dans la
+    mention de l'indemnité forfaitaire (« 40 € », texte de l'ADR030), y compris dans les formats des taux,
+    des totaux et du net à payer (garde cassée : le format comptable du gabarit écrit « € 60,00 »)."""
+    _, ws, _, _ = _facture(4)
+    ecritures = _ecritures_de_l_euro(ws)
+    assert set(ecritures) == {"suffixe"}, ecritures
+    assert {"O20", "Q20", "Q80", "E83", "C94"} <= set(ecritures["suffixe"]), ecritures
+
+
+@SANS_LIBREOFFICE
+def test_t_fmt_36b_une_seule_ecriture_de_l_euro_dans_le_pdf(rendu_17):
+    """T-FMT-36b — dans le PDF de la facture de 17 séances, chaque « € » suit un nombre : aucun « € » isolé
+    ni placé devant le montant, comme l'imprime le format comptable du gabarit."""
+    _, _, fragments = rendu_17
+    euros = [texte for _, _, texte in fragments if "€" in texte]
+    assert euros, "aucun euro dans le PDF"
+    autres = [texte for texte in euros if not re.search(r"\d\s?€", texte)]
+    assert not autres, f"{len(autres)} euros hors de la forme « 60,00 € », dont {autres[:6]}"
