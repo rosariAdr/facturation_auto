@@ -1337,3 +1337,106 @@ def test_f26b_facture_sans_date_d_emission_ni_echeance_a_completer(tmp_path, com
 
     code, sortie, erreur = commande(profil, "registre")
     assert code == 3 and "1 anomalie(s)" in sortie, sortie + erreur
+
+
+# ──────────────────────────────────────────────────────────────────────
+# F-28 — registre repris : marquage groupé (recettes du 30/11 et du 01/12/2026)
+# ──────────────────────────────────────────────────────────────────────
+
+
+def _repris(tmp_path: Path, commande):
+    """MASTER sans registre, trois factures dans `Sessions`, repris par la commande (dates vides)."""
+    sessions = [_session("R_ABC001", 90), _session("R_ABC002", 135), _session("R_ECO001", 45, ecole="ECO")]
+    profil = _installer(tmp_path, sessions=sessions)
+    code, sortie, erreur = commande(profil, "registre", "initialiser", "--reprendre-historique", "--oui")
+    assert code == 0, sortie + erreur
+    return profil
+
+
+def test_f28_marquage_groupe_apres_la_reprise(tmp_path, commande):
+    """F-28 — après `registre initialiser --reprendre-historique`, `registre envoyee` marque plusieurs
+    factures en une commande : aperçu de chacune, une seule question, une seule sauvegarde, un événement
+    par facture ; puis `registre payee` de même. Les dates sont celles données (jamais inventées)."""
+    profil = _repris(tmp_path, commande)
+    reprise = len(_sauvegardes(profil))
+
+    code, sortie, erreur = commande(profil, "registre", "envoyee", "R_ABC001", "R_ABC002", "R_ECO001",
+                                    "--le", "05/12/2026", entree="oui\n")
+
+    assert code == 0, sortie + erreur
+    for numero in ("R_ABC001", "R_ABC002", "R_ECO001"):
+        assert numero in sortie, sortie
+    assert sortie.count("05/12/2026") >= 3 and sortie.count("oui") == 1, sortie
+    lignes = _lire(profil)
+    assert all((lignes[n].date_envoi, lignes[n].statut_saisi) == (date(2026, 12, 5), "envoyée")
+               for n in ("R_ABC001", "R_ABC002", "R_ECO001")), lignes
+    assert len(_sauvegardes(profil)) == reprise + 1
+    marques = [e["n_facture"] for e in _evenements(profil)][-3:]
+    assert marques == ["R_ABC001", "R_ABC002", "R_ECO001"]
+
+    code, sortie, erreur = commande(profil, "registre", "payee", "R_ABC001", "R_ECO001", "--le", "2026-12-20", "--oui")
+
+    assert code == 0, sortie + erreur
+    lignes = _lire(profil)
+    assert lignes["R_ABC001"].date_paiement == lignes["R_ECO001"].date_paiement == date(2026, 12, 20)
+    assert lignes["R_ABC002"].date_paiement is None and lignes["R_ABC002"].statut_saisi == "envoyée"
+
+
+def test_f28_marquage_groupe_tout_ou_rien(tmp_path, commande):
+    """F-28 — un marquage groupé est validé d'un bloc : « non » n'écrit rien ; un N° refusé (absent du
+    registre) refuse tout le groupe, avec un message qui le nomme ; rien n'est écrit
+    pour les autres (garde cassée une fois : AGENTS.md §5)."""
+    profil = _repris(tmp_path, commande)
+    octets = profil.master.read_bytes()
+    evenements = len(_evenements(profil))
+
+    code, sortie, _ = commande(profil, "registre", "envoyee", "R_ABC001", "R_ABC002", "--le", "05/12/2026",
+                               entree="non\n")
+    assert "Rien n'a été écrit" in sortie and profil.master.read_bytes() == octets
+
+    code, sortie, erreur = commande(profil, "registre", "envoyee", "R_ABC001", "R_ABC009", "--le", "05/12/2026",
+                                    "--oui")
+    assert code == 1 and "R_ABC009" in erreur, sortie + erreur
+    assert profil.master.read_bytes() == octets and len(_evenements(profil)) == evenements
+    assert _lire(profil)["R_ABC001"].date_envoi is None
+
+
+def test_f28_une_facture_marquee_ne_dit_plus_ne_pas_envoyer(tmp_path, commande):
+    """F-28 — sur un registre repris, toute facture signalée dit « ne pas envoyer en l'état »
+    (`apres_emission.a_ne_pas_envoyer`) ; après le marquage groupé, plus aucune des factures marquées ;
+    la facture non marquée, toujours."""
+    from types import SimpleNamespace
+
+    from facturation import apres_emission
+
+    profil = _repris(tmp_path, commande)
+    signalements = [SimpleNamespace(id=f"s-{n}", n_facture=n) for n in ("R_ABC001", "R_ABC002", "R_ECO001")]
+    assert apres_emission.a_ne_pas_envoyer(profil, signalements) == {"s-R_ABC001", "s-R_ABC002", "s-R_ECO001"}
+
+    code, sortie, erreur = commande(profil, "registre", "envoyee", "R_ABC001", "--le", "05/12/2026", "--oui")
+    assert code == 0, sortie + erreur
+    code, sortie, erreur = commande(profil, "registre", "payee", "R_ECO001", "R_ABC002", "--le", "20/12/2026", "--oui")
+    assert code == 0, sortie + erreur
+
+    assert apres_emission.a_ne_pas_envoyer(profil, signalements) == set()
+    signalements.append(SimpleNamespace(id="s-R_ABC003", n_facture="R_ABC003"))
+    assert apres_emission.a_ne_pas_envoyer(profil, signalements) == {"s-R_ABC003"}
+
+
+def test_f28_apercu_et_ecriture_groupes_par_l_api(tmp_path, commande):
+    """F-28 — `apercu_mises_a_jour` rend un aperçu par N°, dans l'ordre donné (vide pour un N° qui ne change
+    pas) ; `mettre_a_jour_factures` exige la validation et refuse une écriture dont l'aperçu a changé."""
+    reg = _reg()
+    profil = _repris(tmp_path, commande)
+    commande(profil, "registre", "envoyee", "R_ABC002", "--le", "05/12/2026", "--oui")
+
+    apercu = reg.apercu_mises_a_jour(profil, ["R_ABC001", "R_ABC002"], date_envoi=date(2026, 12, 5))
+
+    assert [set(changements) for changements in apercu] == [{"Date d'envoi", "Statut"}, set()]
+    with pytest.raises(ValueError, match="validation explicite"):
+        reg.mettre_a_jour_factures(profil, ["R_ABC001", "R_ABC002"], date_envoi=date(2026, 12, 5), confirme=False)
+    commande(profil, "registre", "envoyee", "R_ABC001", "--le", "06/12/2026", "--oui")
+    with pytest.raises(reg.RegistreInvalide):
+        reg.mettre_a_jour_factures(profil, ["R_ABC001", "R_ABC002"], date_envoi=date(2026, 12, 5), remplacer=True,
+                                   confirme=True, apercu_valide=apercu)
+    assert _lire(profil)["R_ABC001"].date_envoi == date(2026, 12, 6)

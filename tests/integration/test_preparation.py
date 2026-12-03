@@ -745,9 +745,17 @@ def test_t_prp_73_classeur_illisible_numero_probable_inconnu(tmp_path):
 
 
 def test_t_prp_73_onglet_d_une_autre_ecole_ignore(tmp_path):
-    """T-PRP-73 (F-26, constat de revue) — Un classeur rangé dans le dossier d'ECO porte un onglet
-    « R_ABC009 » : le plan d'émission d'ABC ne lit que le dossier d'ABC et annonce R_ABC001 ; l'aperçu
-    aussi, pas R_ABC010. Garde : `numeros_connus` d'ECO voit bien cet onglet."""
+    """T-PRP-73 (F-26, constat de revue ; attente changée par F-28) — Un classeur rangé dans le dossier
+    d'ECO porte un onglet « R_ABC009 », et ABC n'a pas de classeur. Le plan d'émission et l'aperçu disent
+    la même chose : la facture d'ABC ira dans ce classeur, N° probable R_ABC010, avec un avertissement
+    qui nomme le classeur et l'onglet trouvés et dit quoi trancher.
+
+    Avant F-28, ils annonçaient R_ABC001 : le plan ne lisait que le dossier d'ABC. Un onglet R_ABC009, où
+    qu'il soit, dit que R_ABC001 à 009 peuvent exister (ADR029). Une première version de F-28 refusait
+    alors de créer le classeur d'ABC (option A). La décision d'Adrian du 03/12/2026 la remplace : la
+    facture d'ABC entre dans le classeur qui porte déjà sa série, à la suite (R_ABC010), et une alerte non
+    bloquante dit de renseigner la colonne « Dossier » d'ABC si ce classeur est aussi le sien, ou de
+    déplacer l'onglet s'il est mal rangé. Garde : `numeros_connus` d'ECO voit bien cet onglet."""
     from openpyxl import Workbook
 
     from facturation import emission
@@ -761,10 +769,17 @@ def test_t_prp_73_onglet_d_une_autre_ecole_ignore(tmp_path):
     wb.save(classeur)
     assert prochain_numero(emission.numeros_connus(p, "ECO"), prefixe=p.prefixe_facture, code_ecole="ABC") == "R_ABC010"
     attendu = prochain_numero(emission.numeros_connus(p, "ABC"), prefixe=p.prefixe_facture, code_ecole="ABC")
-    assert attendu == "R_ABC001"  # garde du jeu
+    assert attendu == "R_ABC010"  # garde du jeu
 
-    assert brouillon(_lancer(p), "ABC-2026-12").numero_probable == attendu
-
+    abc = brouillon(_lancer(p), "ABC-2026-12")
+    assert abc.numero_probable == attendu
+    assert abc.spec(attendu)["fichier_sortie"] == "ROSARI/ECO/ROSARI_ECO.xlsx"
+    avertissement = textes(abc.avertissements)
+    assert "ECO/ROSARI_ECO.xlsx" in avertissement and "« R_ABC009 Nov 2026 »" in avertissement, abc.avertissements
+    assert "Dossier" in avertissement and "mal rangé" in avertissement, abc.avertissements
+    apercu = (_dossier(p) / "apercu.txt").read_text(encoding="utf-8")
+    assert "probable : R_ABC010" in apercu and "Fichier       : ROSARI/ECO/ROSARI_ECO.xlsx" in apercu, apercu
+    assert "R_ABC001" not in apercu, apercu
 
 def test_t_prp_73_erreur_imprevue_d_un_classeur_numero_probable_inconnu(tmp_path, monkeypatch):
     """T-PRP-73 (F-26, constat de revue) — Un onglet abîmé du classeur d'ECO fait lever à la lecture
