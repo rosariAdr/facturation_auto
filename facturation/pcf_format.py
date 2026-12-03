@@ -361,7 +361,7 @@ LAYOUT_STANDARD = {
     # 60 séances, elles descendent d'autant que les lignes insérées par place_sessions.
     "mentions_col": 3,  # C
     "mentions_fin_courte": 7,  # G : échéance, escompte (fusion C:G du gabarit)
-    "mentions_fin_longue": 11,  # K : TVA, pénalités, indemnité (fusion C:K)
+    "mentions_fin_longue": 18,  # R : TVA, pénalités, indemnité, sur la largeur de la facture (F-27)
     "net_a_payer_row": 83,  # libellé C83:D83, montant E83:F83
     "ancienne_asterisque_row": 84,  # « *Montant non assujetti… », vidée
     "tva_row": 85,
@@ -372,8 +372,11 @@ LAYOUT_STANDARD = {
     "indemnite_row": 94,
     "rib_iban_cell": "D88",
     "rib_bic_cell": "D89",
-    "derniere_ligne_utile": 94,  # dernière mention légale → borne du print_area
+    "derniere_ligne_utile": 94,  # dernière mention légale, bas du cadre de page
     "hauteur_ligne_cours": 46.5,  # lignes insérées au-delà de 60 séances
+    # Cadre de page et zone d'impression des factures envoyées le 25/11/2026 (F-27, ADR037) : colonnes
+    # B à S, de la ligne 1 à la ligne sous la dernière mention.
+    "cadre_cols": (2, 19),  # B:S
 }
 
 LAYOUT_ROSARI = LAYOUT_STANDARD  # nom historique, conservé pour les scripts existants
@@ -396,23 +399,31 @@ MENTION_INDEMNITE = (
     "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €."
 )
 LIBELLE_CONTRAT = "N° de contrat :"
-LIBELLE_BON_COMMANDE = "Bon de commande :"
+# Suivi de la référence, dans la seule cellule C14, comme sur les factures envoyées (F-27, ADR037 D2).
+LIBELLE_BON_COMMANDE = "N° de commande :"
 
-# Mise en page (F-18).
+# Mise en page (F-18, F-27).
 # Police du gabarit, nommée sur toute police posée par le module : une police sans nom sort
 # dans la police par défaut de LibreOffice (Cambria sous Windows), pas en Calibri.
 POLICE = "Calibri"
-# Colonne des libellés C14 à C17 : « Bon de commande : », le plus long, tient en Calibri 18 pt gras
-# sans déborder sur sa valeur en D (largeur du gabarit : 19,57, qui le coupait).
+# Colonne des libellés C14 à C17 : « N° de Facture : » et « N° de contrat : » tiennent en Calibri 18 pt
+# gras sans déborder sur leur valeur en D (largeur du gabarit et des factures envoyées : 19,57, qui les
+# coupait).
 LARGEUR_COLONNE_LIBELLES = 29.0
-# Colonnes de marge A et B (8,86 et 8,71 dans le gabarit), vides : réduites d'autant que C est
-# élargie, pour que la largeur imprimée, donc l'échelle de toute la facture, reste celle du gabarit.
-LARGEUR_COLONNES_MARGE = 4.0
+# Largeurs d'Adrian, reprises de ses factures envoyées le 25/11/2026 (F-27) ; les autres colonnes gardent
+# celles du gabarit.
+LARGEURS_COLONNES = {"B": 6.3, "D": 7.0, "F": 4.7, "I": 4.7, "J": 8.6, "P": 10.1, "S": 5.6}
+# En-tête du tableau (ligne 19) renvoyé à la ligne : « Taux Horaire HT » y tient sur trois lignes.
+HAUTEUR_ENTETE_TABLEAU = 75.0
+# Marges des factures envoyées (pouces), page centrée horizontalement.
+MARGES_LATERALES, MARGES_HAUT_BAS = 0.25, 0.5
+TRAIT_CADRE = Side(style="medium", color="000000")  # cadre de page B:S
+# Une seule écriture de l'euro sur la page (ADR037 D2) : après le nombre, comme dans la mention de
+# l'indemnité forfaitaire (« 40 € », texte de l'ADR030) ; le gabarit écrit « € 60,00 » (format comptable).
+FORMAT_EUROS = '#,##0.00\\ "€"'
 # Corps des mentions du bas de facture (TVA, déclaration d'activité, escompte, pénalités,
-# indemnité) : 15 pt à l'échelle d'environ 0,44 d'une page ajustée en largeur, soit 6,6 pt
-# imprimés (10 pt dans le gabarit, 4,2 pt imprimés).
+# indemnité) : 15 pt, pour 6 pt imprimés au moins (10 pt dans le gabarit, 4,2 pt imprimés).
 CORPS_MENTIONS = 15
-HAUTEUR_LIGNE_VIDE_MENTIONS = 8.0  # ancienne ligne de l'astérisque, vidée
 # Papier A4, portrait : sans format déclaré, LibreOffice prend celui de la machine (Letter en
 # anglais américain), et la longueur d'une page changerait d'un poste à l'autre.
 PAPIER_A4 = 9
@@ -421,14 +432,20 @@ A4_POINTS = (595.28, 841.89)  # largeur, hauteur
 # une colonne sans largeur déclarée ; 1 px = 0,75 pt.
 _PX_PAR_UNITE_DE_LARGEUR = 7
 _PX_COLONNE_PAR_DEFAUT = 64
+# Échelle d'impression la plus petite (F-27) : celle des factures de F-18, ajustées en largeur sur
+# les colonnes A à R (0,44 à 0,46) ; les mentions de 15 pt y restent à 6,6 pt imprimés. La largeur
+# des factures envoyées (B à S) donne une échelle d'environ 0,6 ajustée en largeur, qui ferait passer
+# la facture pilote sur deux pages.
+# - Une facture qui tient sur une page à cette échelle ou plus grande est ajustée à une page, en
+#   largeur et en hauteur : LibreOffice la réduit en hauteur au besoin.
+# - Au-delà, elle s'imprime à cette échelle fixe, centrée, un peu plus étroite que la page :
+#   ajustée en largeur, 40 séances prendraient trois pages (deux en F-18, T-FMT-11).
+ECHELLE_MIN = 0.44
 # Hauteur d'une page estimée par le module : elle sous-estime d'environ 5 % la page réelle de
 # LibreOffice (mesuré le 25/11/2026), et les hauteurs automatiques (en-tête du tableau,
-# références) ne sont qu'estimées.
-# - Une facture estimée à 105 % d'une page au plus est ajustée à une page : en pratique sans
-#   réduction, et LibreOffice la réduit légèrement si l'estimation était trop basse.
-# - Au-delà, chaque page n'est remplie qu'à 95 % de l'estimation : une marge d'environ 10 % sur
-#   la page réelle, pour qu'aucun saut automatique ne s'ajoute aux sauts manuels.
-HAUTEUR_MAX_UNE_PAGE = 1.05
+# références) ne sont qu'estimées. Au-delà d'une page, chaque page n'est remplie qu'à 95 % de
+# l'estimation : une marge d'environ 10 % sur la page réelle, pour qu'aucun saut automatique ne
+# s'ajoute aux sauts manuels.
 REMPLISSAGE_MAX_PAGE = 0.95
 # Au-delà d'une page, la dernière garde au moins ces lignes de cours au-dessus du total.
 MIN_LIGNES_AVEC_TOTAL = 3
@@ -813,6 +830,14 @@ def _titre_facture(date_emission: date) -> str:
     return f"FACTURE\nDate d'émission: {date_emission.strftime('%d/%m/%Y')}"
 
 
+def _texte_jour(seance: tuple):
+    """Colonne Jour d'une séance (date, heures, taux[, horaire]) : sa date ; avec un horaire, le texte
+    « JJ/MM/AAAA » et l'horaire à la ligne (F-27, ADR037 D2). Écrit par place_sessions et contrôlé par
+    verifier_facture."""
+    horaire = seance[3] if len(seance) > 3 else None
+    return f"{seance[0]:%d/%m/%Y}\n{horaire}" if horaire else seance[0]
+
+
 def _texte_echeance(echeance: date) -> str:
     """Ligne d'échéance, écrite par apply_mentions et contrôlée par verifier_facture."""
     return f"Échéance : {echeance.strftime('%d/%m/%Y')}"
@@ -869,10 +894,11 @@ def _ecrire_reference(ws: Worksheet, layout: dict, row: int, libelle: str, valeu
 
 
 def _zone_impression(ws: Worksheet, layout: dict):
-    """Zone d'impression : de A1 à la dernière mention légale, décalage compris."""
-    derniere_col = get_column_letter(layout["cols_table"]["total"] + 1)
-    derniere_ligne = layout["derniere_ligne_utile"] + _decalage(ws, layout)
-    ws.print_area = f"A1:{derniere_col}{derniere_ligne}"
+    """Zone d'impression des factures envoyées : colonnes du cadre (B:S), de la ligne 1 à la ligne sous
+    la dernière mention légale, décalage compris."""
+    cmin, cmax = (get_column_letter(c) for c in layout["cadre_cols"])
+    derniere_ligne = layout["derniere_ligne_utile"] + _decalage(ws, layout) + 1
+    ws.print_area = f"{cmin}1:{cmax}{derniere_ligne}"
 
 
 def _modifier_bordure(cell, **cotes):
@@ -977,46 +1003,38 @@ def _largeurs_colonnes_px(ws: Worksheet, derniere_col: int) -> list:
     return largeurs
 
 
-def _capacite_page(ws: Worksheet, layout: dict) -> float:
-    """Hauteur de feuille (pt) qu'une page A4 peut recevoir quand l'impression est ajustée en largeur.
-
-    L'ajustement à une page de large fixe l'échelle : largeur utile du papier / largeur des
-    colonnes imprimées (les colonnes masquées ne comptent pas). Une page reçoit alors sa
-    hauteur utile divisée par cette échelle.
-    """
-    largeur_pt = sum(_largeurs_colonnes_px(ws, layout["cols_table"]["total"] + 1)) * 0.75
+def _capacite_page(ws: Worksheet) -> float:
+    """Hauteur de feuille (pt) qu'une page A4 reçoit à l'échelle ECHELLE_MIN : sa hauteur utile
+    divisée par l'échelle."""
     marges = ws.page_margins
-    utile_l = A4_POINTS[0] - 72 * ((marges.left or 0) + (marges.right or 0))
-    utile_h = A4_POINTS[1] - 72 * ((marges.top or 0) + (marges.bottom or 0))
-    echelle = min(1.0, utile_l / largeur_pt)
-    return utile_h / echelle
+    return (A4_POINTS[1] - 72 * ((marges.top or 0) + (marges.bottom or 0))) / ECHELLE_MIN
 
 
 def _plan_de_pages(ws: Worksheet, layout: dict, decalage: int) -> list:
     """Lignes après lesquelles placer un saut de page manuel ; liste vide si tout tient sur une page.
 
-    Une page : la facture estimée à HAUTEUR_MAX_UNE_PAGE d'une page au plus. Sinon, les pages
-    sont remplies à REMPLISSAGE_MAX_PAGE et les sauts ne tombent qu'entre deux lignes de cours :
-    le haut de facture reste sur la première page, le bloc du bas (de « Total HT » à
-    l'indemnité) reste entier sur la dernière, avec au moins MIN_LIGNES_AVEC_TOTAL lignes de
-    cours au-dessus de lui. Les pages suivantes répètent l'en-tête du tableau
-    (apply_print_setup), compté dans leur hauteur.
+    Une page : la facture estimée tient sur une page à l'échelle ECHELLE_MIN. Sinon, les pages,
+    imprimées à cette échelle, sont remplies à REMPLISSAGE_MAX_PAGE et les sauts ne tombent
+    qu'entre deux lignes de cours : le haut de facture reste sur la première page, le bloc du bas
+    (de « Total HT » à l'indemnité) reste entier sur la dernière, avec au moins
+    MIN_LIGNES_AVEC_TOTAL lignes de cours au-dessus de lui. Les pages suivantes répètent l'en-tête
+    du tableau (apply_print_setup), compté dans leur hauteur.
     """
-    hauteur_page = _capacite_page(ws, layout)
+    hauteur_page = _capacite_page(ws)
     entete = layout["table_header_row"]
     total_row = layout["total_row"] + decalage
     haut = sum(_hauteur_ligne(ws, r) for r in range(1, entete + 1))
     titre = _hauteur_ligne(ws, entete)
-    bas = sum(
+    bas = sum(  # jusqu'à la ligne sous la dernière mention, bas de la zone d'impression
         _hauteur_ligne(ws, r)
-        for r in range(total_row, layout["derniere_ligne_utile"] + decalage + 1)
+        for r in range(total_row, layout["derniere_ligne_utile"] + decalage + 2)
     )
     lignes = [
         (r, h)
         for r in range(layout["cours_first_row"], total_row)
         if (h := _hauteur_ligne(ws, r)) > 0
     ]
-    if haut + sum(h for _, h in lignes) + bas <= hauteur_page * HAUTEUR_MAX_UNE_PAGE:
+    if haut + sum(h for _, h in lignes) + bas <= hauteur_page:
         return []
 
     capacite = hauteur_page * REMPLISSAGE_MAX_PAGE
@@ -1073,31 +1091,24 @@ def _scinder_fusions(ws: Worksheet, layout: dict, saut: int, decalage: int):
         _modifier_bordure(ws.cell(row=saut + 1, column=c), top=THIN)
 
 
-def _aligner_cadre_sur_la_zone_imprimee(ws: Worksheet, layout: dict, decalage: int):
-    """Retire le cadre de page résiduel du gabarit et ramène le bandeau dans la zone d'impression.
+def _tracer_cadre_de_page(ws: Worksheet, layout: dict, decalage: int):
+    """Cadre de page des factures envoyées (F-27, ADR037 D1) : trait moyen à gauche de B et à droite de
+    S sur toute la hauteur, du bandeau à la dernière mention, en haut du bandeau et sous la dernière
+    mention.
 
-    Le gabarit hérite d'un cadre B:S (bord gauche en B, bord droit en S, trait sous la dernière
-    mention) que l'extension à 60 lignes a interrompu, et dont la colonne S sort de la zone
-    d'impression A:R : imprimé, il laissait des traits isolés à gauche et en bas. Le bandeau,
-    fusionné sur B2:S3, débordait de la zone : il est refusionné sur B2:R3 et fermé à droite.
+    Le gabarit porte ce cadre, mais interrompu des lignes 27 à 79 depuis son extension à 60 lignes de
+    cours, et absent des lignes insérées au-delà de 60 séances : il est retracé en entier. F-18 le
+    retirait ; Adrian l'a repris sur ses factures du 25/11/2026.
     """
-    col_fin = layout["cols_table"]["total"] + 1  # R, dernière colonne imprimée
-    col_hors_zone = col_fin + 1  # S
-    bandeau = layout["bandeau_row"]
-    derniere = layout["derniere_ligne_utile"] + decalage
-
-    for mr in list(ws.merged_cells.ranges):
-        if mr.min_row == bandeau and mr.min_col == 2 and mr.max_col > col_fin:
-            ws.unmerge_cells(str(mr))
-            ws.merge_cells(start_row=mr.min_row, start_column=2, end_row=mr.max_row, end_column=col_fin)
-            for r in range(mr.min_row, mr.max_row + 1):
-                _modifier_bordure(ws.cell(row=r, column=col_fin), right=Side(style="medium", color="000000"))
-    for r in range(bandeau, derniere + 1):
-        if r > bandeau + 1:  # B2:B3 porte le bord gauche du bandeau
-            _modifier_bordure(ws.cell(row=r, column=2), left=None)
-        ws.cell(row=r, column=col_hors_zone).border = Border()
-    for c in range(2, col_hors_zone + 1):
-        _modifier_bordure(ws.cell(row=derniere, column=c), bottom=None)
+    cmin, cmax = layout["cadre_cols"]
+    haut = layout["bandeau_row"]
+    bas = layout["derniere_ligne_utile"] + decalage
+    for r in range(haut, bas + 1):
+        _modifier_bordure(ws.cell(row=r, column=cmin), left=TRAIT_CADRE)
+        _modifier_bordure(ws.cell(row=r, column=cmax), right=TRAIT_CADRE)
+    for c in range(cmin, cmax + 1):
+        _modifier_bordure(ws.cell(row=haut, column=c), top=TRAIT_CADRE)
+        _modifier_bordure(ws.cell(row=bas, column=c), bottom=TRAIT_CADRE)
 
 
 # Clés du relevé situées sous le tableau, donc décalées au-delà de 60 séances.
@@ -1145,11 +1156,9 @@ def _releve(ws: Worksheet, layout: dict, decalage: int) -> dict:
         "contrat_libelle": ws.cell(
             row=layout["contrat_row"], column=layout["bon_commande_label_col"]
         ).value,
-        # F-17 (§ 8.1) : bon de commande, son libellé, et les lignes d'adresse sous le nom du destinataire.
+        # F-17 (§ 8.1) : bon de commande, et les lignes d'adresse sous le nom du destinataire.
+        # « N° de commande : <réf> » dans la seule cellule du libellé depuis F-27 (ADR037 D2).
         "bon_commande": ws.cell(
-            row=layout["bon_commande_row"], column=layout["bon_commande_value_cols"][0]
-        ).value,
-        "bon_commande_libelle": ws.cell(
             row=layout["bon_commande_row"], column=layout["bon_commande_label_col"]
         ).value,
         "destinataire_adresse": [
@@ -1367,14 +1376,22 @@ def apply_metadata(
 
     _set_if_not_merged(ws, layout["bandeau_row"], 2, _titre_facture(date_emission))
 
-    # Les libellés C14 à C17 tiennent entiers dans leur colonne, sans déborder sur la valeur ; les
-    # colonnes de marge, à gauche, rendent la largeur gagnée par C (F-18).
+    # Largeurs des factures envoyées (F-27), posées avant place_sessions qui en dépend (hauteurs des
+    # libellés, colonnes Jour masquées) ; les libellés C14 à C17 tiennent entiers dans C (F-18).
     label_col = layout["bon_commande_label_col"]
     dim = ws.column_dimensions[get_column_letter(label_col)]
     dim.width = max(dim.width or 0, LARGEUR_COLONNE_LIBELLES)
-    for col in range(1, label_col):
-        dim = ws.column_dimensions[get_column_letter(col)]
-        dim.width = min(dim.width or LARGEUR_COLONNES_MARGE, LARGEUR_COLONNES_MARGE)
+    for lettre, largeur in LARGEURS_COLONNES.items():
+        ws.column_dimensions[lettre].width = largeur
+    # En-tête du tableau renvoyé à la ligne, sur la hauteur des factures envoyées.
+    entete = layout["table_header_row"]
+    ws.row_dimensions[entete].height = HAUTEUR_ENTETE_TABLEAU
+    for c in range(layout["cols_table"]["ecole"], layout["cols_table"]["total"] + 2):
+        cell = ws.cell(row=entete, column=c)
+        if not isinstance(cell, MergedCell):
+            alignement = _copy(cell.alignment)
+            alignement.wrap_text = True
+            cell.alignment = alignement
 
     ws[layout["siret_label_cell"]] = "N° SIRET :"
     ws[layout["siret_cell"]] = siret
@@ -1383,7 +1400,13 @@ def apply_metadata(
     ws[layout["n_facture_cell"]] = n_facture
 
     if ref_bon_commande:
-        _ecrire_reference(ws, layout, layout["bon_commande_row"], LIBELLE_BON_COMMANDE, ref_bon_commande)
+        # « N° de commande : <réf> » dans la seule cellule du libellé, sans fusion (F-27, ADR037 D2) : le
+        # texte déborde sur les cellules vides à sa droite.
+        cell = ws.cell(row=layout["bon_commande_row"], column=label_col)
+        cell.value = f"{LIBELLE_BON_COMMANDE} {ref_bon_commande}"
+        cell.font = _copy(ws[layout["n_facture_label_cell"]].font)
+        cell.alignment = _copy(ws[layout["n_facture_label_cell"]].alignment)
+        ws.row_dimensions[layout["bon_commande_row"]].height = None  # 14,25 pt dans le gabarit : texte en 18 pt
     if ref_contrat:
         _ecrire_reference(ws, layout, layout["contrat_row"], LIBELLE_CONTRAT, ref_contrat)
 
@@ -1440,7 +1463,8 @@ def place_sessions(
         ws: worksheet cible (template cloné).
         ecole_name: nom de l'école pour la colonne ECOLE (ex. "ÉCOLE FICTIVE B").
         groups: list of (promotion: str, libelle: str, sessions: list).
-            Chaque session = (date: date | datetime, heures: float, taux: float).
+            Chaque session = (date: date | datetime, heures: float, taux: float), suivie de son
+            horaire facultatif (str, ex. "14:00–16:15"), imprimé sous la date (F-27, ADR037 D2).
         entite: "ROSARI" ou "KAUR".
         masquer_jour: masque les colonnes Jour (K:L). À activer quand la facture
             agrège un volume horaire sans séance datée (ex. une école facturée à
@@ -1472,8 +1496,7 @@ def place_sessions(
     for promo, libelle, sessions in groups:
         libelle_start = cur_row
         for sess in sessions:
-            d, heures, taux = sess
-            flat.append((promo, libelle, d, heures, taux))
+            flat.append((promo, libelle, _texte_jour(sess), *sess[1:3]))
             cur_row += 1
         libelle_end = cur_row - 1
         libelle_subranges.append((libelle, libelle_start, libelle_end))
@@ -1489,11 +1512,12 @@ def place_sessions(
 
     n_sessions = len(flat)
     last_session_row = first_row + n_sessions - 1
-    # Formats de nombre de la première ligne de cours, appliqués ensuite à toutes (F-18) : le
-    # gabarit ne les porte que sur les 7 premières lignes.
+    # Formats de nombre appliqués à toutes les lignes de cours (F-18) : le gabarit ne les porte que sur
+    # les 7 premières. Heures : celui de la première ligne ; taux et totaux : l'euro après le nombre (F-27).
     formats = {
-        c: ws.cell(row=first_row, column=c).number_format
-        for c in (cols["heures"], cols["taux"], cols["total"])
+        cols["heures"]: ws.cell(row=first_row, column=cols["heures"]).number_format,
+        cols["taux"]: FORMAT_EUROS,
+        cols["total"]: FORMAT_EUROS,
     }
 
     # Extension dynamique si > capacity
@@ -1540,12 +1564,12 @@ def place_sessions(
     for i, (promo, libelle, d, heures, taux) in enumerate(flat):
         r = first_row + i
 
-        # Date col K (mergée K:L)
+        # Date col K (mergée K:L), avec l'horaire du créneau en dessous s'il est donné (texte)
         cd = ws.cell(row=r, column=cols["date"])
         cd.value = d
         cd.number_format = "DD/MM/YYYY"
         cd.font = _police(size=14)
-        cd.alignment = Alignment(horizontal="center", vertical="center")
+        cd.alignment = Alignment(horizontal="center", vertical="center", wrap_text=isinstance(d, str))
 
         # Heures col M (mergée M:N)
         ch = ws.cell(row=r, column=cols["heures"])
@@ -1654,6 +1678,10 @@ def place_sessions(
         groupes_fusionnes = [(first_row, last_session_row, cols["ecole"], cols["ecole"] + 1)]
         groupes_fusionnes += [(ps, pe, cols["promo"], cols["promo"] + 1) for _, ps, pe in promo_ranges]
         groupes_fusionnes += [(ls, le, cols["libelle"], cols["libelle"] + 3) for _, ls, le in libelle_subranges]
+        groupes_fusionnes += [
+            (first_row + i, first_row + i, cols["date"], cols["date"] + 1)
+            for i, (_, _, jour, _, _) in enumerate(flat) if isinstance(jour, str)  # date et horaire(s)
+        ]
         for rmin, rmax, cmin, cmax in groupes_fusionnes:
             _rehausser_pour_le_texte(ws, rmin, rmax, cmin, cmax)
 
@@ -1705,20 +1733,21 @@ def apply_mentions(
     _fusionner_ligne(ws, net, col + 2, col + 3)
     ws.cell(row=net, column=col).value = MENTION_NET_A_PAYER
     ws.cell(row=net, column=col + 2).value = f"={get_column_letter(cols['total'])}{total_row}"
+    for montant in (ws.cell(row=total_row, column=cols["total"]), ws.cell(row=net, column=col + 2)):
+        montant.number_format = FORMAT_EUROS  # une seule écriture de l'euro (F-27)
 
-    vide = ligne("ancienne_asterisque_row")
-    ws.cell(row=vide, column=col).value = None
-    ws.row_dimensions[vide].height = HAUTEUR_LIGNE_VIDE_MENTIONS
+    # Vidée ; sa ligne garde la hauteur des factures envoyées (F-27).
+    ws.cell(row=ligne("ancienne_asterisque_row"), column=col).value = None
 
     # L'échéance garde la police du gabarit (18 pt gras).
     r = ligne("echeance_row")
     _fusionner_ligne(ws, r, col, courte)
     ws.cell(row=r, column=col).value = texte_echeance
 
-    # Les autres mentions s'impriment en CORPS_MENTIONS (F-18) ; chaque ligne prend la hauteur de
-    # son texte, renvoyé à la ligne s'il ne tient pas sur une seule. Le NDA n'est pas fusionné :
-    # un texte officiel déborde jusqu'au bord de la zone d'impression, et n'est fusionné sur toute
-    # la largeur, pour passer à la ligne, que s'il est plus long qu'elle.
+    # Les autres mentions s'impriment en CORPS_MENTIONS (F-18) ; chaque ligne garde la hauteur des
+    # factures envoyées, rehaussée si son texte, renvoyé à la ligne s'il ne tient pas sur une seule, la
+    # dépasse (F-27). Le NDA n'est pas fusionné : un texte officiel déborde jusqu'au bord du tableau,
+    # et n'est fusionné sur toute la largeur, pour passer à la ligne, que s'il est plus long qu'elle.
     bord_droit = cols["total"] + 1
     largeurs = _largeurs_colonnes_px(ws, bord_droit)
     for cle, texte, col_fin in (
@@ -1738,23 +1767,27 @@ def apply_mentions(
         cell.value = texte
         cell.font = _police(size=CORPS_MENTIONS)
         cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=n_lignes > 1)
-        ws.row_dimensions[r].height = n_lignes * CORPS_MENTIONS * _INTERLIGNE + 2
+        dim = ws.row_dimensions[r]
+        dim.height = max(dim.height or 0, n_lignes * CORPS_MENTIONS * _INTERLIGNE + 2)
 
     _zone_impression(ws, layout)
 
 
 def apply_print_setup(ws: Worksheet, *, entite: str):
-    """Fige la mise en page : A4 portrait, ajusté à 1 page de large, pagination maîtrisée (F-18).
+    """Fige la mise en page : A4 portrait, pagination maîtrisée (F-18), cadre, marges et zone
+    d'impression des factures envoyées (F-27).
 
-    Le template fait 18 colonnes ; sans ajustement, l'export PDF coupe les
-    colonnes Taux/Total sur une 2e page. La zone d'impression va jusqu'à la
-    dernière mention légale, décalée comme elle au-delà de 60 séances.
+    La zone d'impression couvre les colonnes B à S, de la ligne 1 à la ligne sous la dernière
+    mention légale, décalée comme elle au-delà de 60 séances ; marges de 0,25 pouce à gauche et à
+    droite, 0,5 en haut et en bas, page centrée horizontalement. Le cadre de page B:S est retracé
+    sur toute la hauteur.
 
-    Pagination : une facture qui tient sur une page (la facture pilote) est ajustée à une page,
-    en largeur comme en hauteur. Au-delà, l'impression reste ajustée en largeur et des sauts de
-    page manuels (`ws.row_breaks`) sont posés entre deux lignes de cours, jamais dans le bloc
-    du bas ; chaque page suivante répète l'en-tête du tableau, et les fusions coupées par un saut
-    (école, promotion, libellé) sont scindées pour que leur texte figure sur chaque page.
+    Pagination : une facture qui tient sur une page à l'échelle ECHELLE_MIN ou plus (la facture
+    pilote) est ajustée à une page, en largeur comme en hauteur. Au-delà, elle s'imprime à
+    l'échelle ECHELLE_MIN et des sauts de page manuels (`ws.row_breaks`) sont posés entre deux
+    lignes de cours, jamais dans le bloc du bas ; chaque page suivante répète l'en-tête du
+    tableau, et les fusions coupées par un saut (école, promotion, libellé) sont scindées pour
+    que leur texte figure sur chaque page.
 
     À appeler en dernier, après place_sessions et apply_mentions.
 
@@ -1767,15 +1800,22 @@ def apply_print_setup(ws: Worksheet, *, entite: str):
     ws.page_setup.orientation = "portrait"
     ws.page_setup.paperSize = PAPIER_A4
     ws.page_setup.fitToWidth = 1
-    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    # Marges et centrage des factures envoyées (F-27).
+    marges = ws.page_margins
+    marges.left = marges.right = MARGES_LATERALES
+    marges.top = marges.bottom = MARGES_HAUT_BAS
+    ws.print_options.horizontalCentered = True
     _zone_impression(ws, layout)
-    _aligner_cadre_sur_la_zone_imprimee(ws, layout, decalage)
+    _tracer_cadre_de_page(ws, layout, decalage)
 
     ws.row_breaks = RowBreak()
     sauts = _plan_de_pages(ws, layout, decalage)
-    # Ajusté à une page de haut s'il n'y a pas de saut ; sinon hauteur libre, car un ajustement
-    # à N pages fait ignorer les sauts manuels (LibreOffice comme Excel).
+    # Ajusté à une page de large et de haut s'il n'y a pas de saut ; sinon à l'échelle fixe
+    # ECHELLE_MIN, car un ajustement à N pages fait ignorer les sauts manuels (LibreOffice comme
+    # Excel), et l'ajustement en largeur ajouterait des pages (F-27).
     ws.page_setup.fitToHeight = 0 if sauts else 1
+    ws.sheet_properties.pageSetUpPr.fitToPage = not sauts
+    ws.page_setup.scale = round(100 * ECHELLE_MIN) if sauts else None
     for saut in sauts:
         _scinder_fusions(ws, layout, saut, decalage)
         ws.row_breaks.append(Break(id=saut))
@@ -1798,7 +1838,13 @@ def apply_rib(ws: Worksheet, *, entite: str):
     decalage = _decalage(ws, layout)
     for cle, valeur in (("rib_iban_cell", rib["IBAN"]), ("rib_bic_cell", rib["BIC"])):
         r, c = coordinate_to_tuple(layout[cle])
-        ws.cell(row=r + decalage, column=c).value = valeur
+        cell = ws.cell(row=r + decalage, column=c)
+        cell.value = valeur
+        if cle == "rib_iban_cell":
+            # L'IBAN réduit sa police pour tenir dans sa fusion, comme sur les factures envoyées (F-27).
+            alignement = _copy(cell.alignment)
+            alignement.shrink_to_fit, alignement.wrap_text = True, False
+            cell.alignment = alignement
 
 
 def post_mortem(ws: Worksheet, *, entite: str) -> dict:
@@ -1818,7 +1864,7 @@ def post_mortem(ws: Worksheet, *, entite: str) -> dict:
                     ecole, premier_libelle, total_formule, iban, bic,
                     echeance (texte de la ligne), nda, contrat, bon_commande,
                     destinataire_adresse (lignes sous le nom, liste), et les textes fixes :
-                    contrat_libelle, bon_commande_libelle, total_libelle,
+                    contrat_libelle, total_libelle,
                     net_a_payer_libelle, net_a_payer_formule, tva, escompte, penalites,
                     indemnite.
     """
@@ -1910,8 +1956,8 @@ def verifier_facture(
         "nda": get_nda(entite=entite),
         "contrat": ref_contrat or None,  # apply_metadata n'écrit pas de contrat vide
         "contrat_libelle": LIBELLE_CONTRAT if ref_contrat else None,
-        "bon_commande": ref_bon_commande or None,  # apply_metadata n'écrit pas de bon de commande vide
-        "bon_commande_libelle": LIBELLE_BON_COMMANDE if ref_bon_commande else None,
+        # apply_metadata n'écrit pas de bon de commande vide
+        "bon_commande": f"{LIBELLE_BON_COMMANDE} {ref_bon_commande}" if ref_bon_commande else None,
         "destinataire_adresse": adresse,
         "total_libelle": MENTION_TOTAL_HT,
         "net_a_payer_libelle": MENTION_NET_A_PAYER,
@@ -1927,7 +1973,8 @@ def verifier_facture(
         if pm[cle] != valeur
     ]
 
-    for i, (jour, heures, taux) in enumerate(seances):
+    for i, seance in enumerate(seances):
+        jour, (heures, taux) = _texte_jour(seance), seance[1:3]
         ligne = layout["cours_first_row"] + i
         # Le total de ligne est la formule de `place_sessions` : LibreOffice la recalcule (T-FMT-28).
         total = f"={get_column_letter(cols['taux'])}{ligne}*{get_column_letter(cols['heures'])}{ligne}"
