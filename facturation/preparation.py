@@ -102,10 +102,12 @@ Constats des recettes du 30/11 et du 01/12/2026 (F-26, `💡 [proposé — à va
   un brouillon bloqué, que le plan saute, n'a pas de N° probable et n'en retient aucun ; les autres
   brouillons d'une école sont supposés émis dans l'ordre de leurs identifiants, comme dans le plan ;
   les « numéros manquants » restent ceux du MASTER et des pièces ;
-- le classeur annoncé (`Brouillon.classeur`, `fichier_sortie` de la spec) est celui que retrouve
+- le classeur annoncé (`Brouillon.classeur`, `fichier_sortie` de la spec) est celui que retient
   l'émission (`chemins.classeur_ecole`, colonne « Dossier » de `Écoles`, F-28), lu en même temps que
   ces N° ; hors empreinte, comme le N° probable ; vide (préparation antérieure à F-28, ou dossier
-  illisible, alors signalé avec le N° probable) : `<ENTITE>/<CODE>/<ENTITE>_<CODE>.xlsx`.
+  illisible, alors signalé avec le N° probable) : `<ENTITE>/<CODE>/<ENTITE>_<CODE>.xlsx` ; quand c'est
+  le classeur d'un autre dossier qui porte déjà la série de l'école, son alerte (F-28, décision du
+  03/12/2026) est un avertissement du brouillon.
 """
 
 from __future__ import annotations
@@ -376,8 +378,9 @@ class EntreesPreparation:
     # onglets des classeurs de son dossier), et (école, raison) des écoles dont ces N° ne se lisent pas.
     numeros_emission: tuple[tuple[str, str], ...] = ()
     numeros_illisibles: tuple[tuple[str, str], ...] = ()
-    # F-28 : (école, classeur relatif à la racine) que retrouve l'émission (colonne « Dossier » de `Écoles`).
-    classeurs: tuple[tuple[str, str], ...] = ()
+    # F-28 : (école, classeur relatif à la racine, alerte) : le classeur que retient l'émission
+    # (`chemins.classeur_ecole`), et l'alerte quand c'est celui d'un autre dossier (`emission.alerte_classeur`).
+    classeurs: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -606,12 +609,13 @@ def charger_entrees(profil: "Profil", mois: str, *, contenu_ics: bytes | None = 
     # shortcut: `numeros_connus` relit le MASTER une fois par école ; à partager avec le temps de traitement (F-29).
     numeros_emission: set[tuple[str, str]] = set()
     numeros_illisibles: list[tuple[str, str]] = []
-    classeurs: list[tuple[str, str]] = []
+    classeurs: list[tuple[str, str, str]] = []
     for code in map(_code, codes if numeros_du_plan else ()):
         try:  # une école illisible ne retient pas les autres (ADR031)
-            classeurs.append((code, chemins.classeur_ecole(profil, code).relative_to(profil.racine).as_posix()))
-            numeros_emission |= {(code, n) for n in importlib.import_module("facturation.emission")
-                                 .numeros_connus(profil, code) if n not in numeros}
+            emission = importlib.import_module("facturation.emission")
+            classeurs.append((code, chemins.classeur_ecole(profil, code).relative_to(profil.racine).as_posix(),
+                              emission.alerte_classeur(profil, code)))
+            numeros_emission |= {(code, n) for n in emission.numeros_connus(profil, code) if n not in numeros}
         except (OSError, ValueError) as exc:
             numeros_illisibles.append((code, str(exc)))
         except Exception as exc:  # onglet abîmé (KeyError, BadZipFile…) : un avertissement, jamais une trace
@@ -1479,6 +1483,7 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
     # Numéros probables, empreintes
     numeros = list(entrees.numeros)
     illisibles = dict(entrees.numeros_illisibles)
+    classeurs = {ecole: (classeur, alerte) for ecole, classeur, alerte in entrees.classeurs}
     finals: list[Brouillon] = []
     for b in sorted(brouillons, key=lambda b: b.identifiant):
         blocages, avertissements = list(b.blocages), list(b.avertissements)
@@ -1506,8 +1511,11 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
                 f"{', '.join(manquants)} — notez leur raison dans l'onglet Factures ; ils ne sont jamais réutilisés "
                 "(ADR029)"
             )
+        classeur, alerte = classeurs.get(b.ecole, ("", ""))
+        if alerte:
+            avertissements.append(alerte)
         b = replace(b, numero_probable=probable, blocages=tuple(_uniques(blocages)),
-                    avertissements=tuple(_uniques(avertissements)), classeur=dict(entrees.classeurs).get(b.ecole, ""))
+                    avertissements=tuple(_uniques(avertissements)), classeur=classeur)
         finals.append(replace(b, empreinte=empreinte_brouillon(b)))
 
     return Preparation(

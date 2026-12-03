@@ -565,20 +565,55 @@ def _autres_classeurs_de_l_ecole(profil: "Profil", ecole: str, cible: Path) -> l
     return autres
 
 
-def _refus_second_classeur(profil: "Profil", ecole: str, cible: Path,
-                           autres: Sequence[tuple[Path, Sequence[str]]]) -> str:
-    trouves = " ; ".join(
+def _onglets_trouves(autres: Sequence[tuple[Path, Sequence[str]]]) -> str:
+    return " ; ".join(
         f"onglet{'s' if len(onglets) > 1 else ''} {', '.join(f'« {o} »' for o in onglets)} "
         f"du classeur {c.parent.name}/{c.name}"
         for c, onglets in autres
     )
+
+
+def classeur_d_un_autre_dossier(profil: "Profil", ecole: str, attendu: Path) -> Path | None:
+    """Le classeur attendu de l'école n'existe pas : le seul classeur d'un autre dossier de l'entité qui porte
+    déjà un N° de sa série, où la facture entre (F-28, décision d'Adrian du 03/12/2026) ; None s'il n'y en a
+    aucun (le classeur attendu sera créé). Appelée par `chemins.classeur_ecole`.
+
+    Raises:
+        ValueError: plusieurs classeurs portent la série : l'outil ne choisit pas (`💡 [proposé — à valider]`).
+    """
+    autres = _autres_classeurs_de_l_ecole(profil, ecole, attendu)
+    if len(autres) > 1:
+        raise ValueError(
+            f"aucun classeur {attendu.name} dans le dossier {attendu.parent.name}/, et plusieurs classeurs d'autres "
+            f"dossiers de l'entité portent déjà un N° de {ecole} ({_onglets_trouves(autres)}) : l'outil ne choisit pas ; "
+            f"indiquez le dossier de {ecole} dans la colonne « {chemins.COLONNE_DOSSIER} » de l'onglet Écoles du MASTER, "
+            f"ou déplacez les onglets mal rangés dans le classeur de {ecole}, puis relancez. Aucun classeur n'est créé "
+            "(ADR037) : un N° n'est jamais réutilisé (ADR029)"
+        )
+    return autres[0][0] if autres else None
+
+
+def alerte_classeur(profil: "Profil", ecole: str) -> str:
+    """Alerte non bloquante (F-28) quand les factures de l'école vont dans le classeur d'un autre dossier
+    (`chemins.classeur_ecole`) : ce qui a été trouvé, ce qui est fait, ce qu'il faut trancher ; "" sinon.
+
+    Raises:
+        ValueError: comme `chemins.classeur_ecole`.
+    """
+    attendu = chemins.classeur_attendu(profil, ecole)
+    if attendu.is_file():
+        return ""
+    autres = _autres_classeurs_de_l_ecole(profil, ecole, attendu)
+    if len(autres) != 1:
+        return ""  # aucun : le classeur attendu sera créé ; plusieurs : `classeur_d_un_autre_dossier` refuse
+    classeur = autres[0][0]
+    ici = f"{classeur.parent.name}/{classeur.name}"
     return (
-        f"aucun classeur {cible.name} dans le dossier {cible.parent.name}/, mais un autre classeur de l'entité porte "
-        f"déjà un N° de {ecole} ({trouves}) ; si c'est le classeur de {ecole}, indiquez son dossier dans la colonne "
-        f"« {chemins.COLONNE_DOSSIER} » de l'onglet Écoles du MASTER (le classeur s'y nomme {profil.entite}_{ecole}.xlsx "
-        f"ou {profil.entite}_<dossier>.xlsx) ; si l'onglet est mal rangé, déplacez-le dans "
-        f"{cible.parent.name}/{cible.name} ; puis relancez. Aucun second classeur n'est créé (ADR037) : un N° n'est "
-        "jamais réutilisé (ADR029)"
+        f"ALERTE classeur : aucun classeur {attendu.name} dans le dossier {attendu.parent.name}/, mais "
+        f"{_onglets_trouves(autres)} porte déjà un N° de {ecole} ; la facture de {ecole} est écrite dans {ici}, à la "
+        f"suite de sa série, et son PDF à côté. À trancher : si {ici} est aussi le classeur de {ecole}, indiquez son "
+        f"dossier dans la colonne « {chemins.COLONNE_DOSSIER} » de l'onglet Écoles du MASTER (l'alerte disparaît) ; "
+        f"si l'onglet est mal rangé, déplacez-le dans {attendu.parent.name}/{attendu.name}"
     )
 
 
@@ -588,13 +623,14 @@ def numeros_connus(profil: "Profil", ecole: str) -> set[str]:
     Réunit : `Sessions` et `Factures` du MASTER ; les N° des événements du journal des écritures ;
     les pièces de `emissions/` et de `emissions/abandonnees/` ; les titres d'onglets de tous les
     classeurs `*.xlsx` du dossier de l'école (`chemins.dossier_ecole`, colonne « Dossier » de
-    `Écoles` ; sans descendre dans `sauvegardes/` ; « PAID … » compris) ; la cellule N° des onglets
-    du classeur cible. Lecture seule.
+    `Écoles`) et du dossier du classeur retenu (`chemins.classeur_ecole` : celui d'un autre dossier
+    quand il porte la série, F-28), sans descendre dans `sauvegardes/` (« PAID … » compris) ; la
+    cellule N° des onglets du classeur retenu. Lecture seule.
 
     Raises:
         FileNotFoundError, ValueError: MASTER introuvable ou illisible, classeur du dossier illisible,
-            dossier de l'école invalide ; classeur cible absent alors qu'un classeur d'un autre dossier
-            de l'entité porte déjà des factures de l'école (F-28 : la numérotation ne les lirait pas).
+            dossier de l'école invalide ; plusieurs classeurs d'autres dossiers portent la série de
+            l'école (F-28 : l'outil ne choisit pas).
     """
     try:
         numeros: set[str] = set(lire_numeros(profil.master))
@@ -622,13 +658,13 @@ def numeros_connus(profil: "Profil", ecole: str) -> set[str]:
     cible = chemins.classeur_ecole(profil, ecole)
     plan = fmt.LAYOUTS.get(fmt.valider_entite(profil.entite), fmt.LAYOUT_STANDARD)
     cellule_n = coordinate_to_tuple(plan["n_facture_cell"])
-    if cible.parent.is_dir():
-        for classeur in sorted(cible.parent.glob("*.xlsx")):
+    for dossier in sorted({chemins.dossier_ecole(profil, ecole), cible.parent}):
+        if not dossier.is_dir():
+            continue
+        for classeur in sorted(dossier.glob("*.xlsx")):
             if classeur.name.startswith(("~$", ".~lock")) or not classeur.is_file():
                 continue
             numeros |= _numeros_d_un_classeur(classeur, cellule_n=cellule_n if classeur == cible else None)
-    if not cible.is_file() and (autres := _autres_classeurs_de_l_ecole(profil, ecole, cible)):
-        raise ValueError(_refus_second_classeur(profil, ecole, cible, autres))
     return numeros
 
 
@@ -1142,6 +1178,12 @@ def plan_emission(profil: "Profil", mois: str, *, identifiants: Sequence[str] | 
             probable = f"? ({_message(exc)})"
         lignes.append(f"  - {c.identifiant} ({ecole}) : N° probable {probable}, total HT {_euros(c.brouillon.total_ht)} ; "
                       f"étapes : {', '.join(ETAPES)}")
+        try:
+            alerte = alerte_classeur(profil, ecole)
+        except (OSError, ValueError):
+            alerte = ""  # déjà dit par le N° probable inconnu
+        if alerte:
+            lignes.append(f"    {alerte}")
     if deja:
         lignes.append(f"  Déjà émise(s) : {', '.join(deja)}")
     for identifiant, motif in sautees:
@@ -1292,7 +1334,10 @@ class _Emission:
             if blocages:
                 raise EmissionBloquee("numero", [f"bloquée au recontrôle : {' ; '.join(blocages)}"])
         self._refuser_perte_master("numero")
-        classeur = chemins.classeur_ecole(self.profil, c.brouillon.ecole)
+        try:
+            classeur = chemins.classeur_ecole(self.profil, c.brouillon.ecole)
+        except ValueError as exc:  # dossier invalide, série dans plusieurs classeurs (F-28) : avant tout N°
+            raise EmissionBloquee("numero", [_message(exc)]) from exc
         master.verifier_classeur_non_ouvert(classeur)
         if classeur.is_file():
             self._refuser_perte_classeur(classeur, "numero")
@@ -1353,16 +1398,29 @@ class _Emission:
         if etat == BLOQUEE:
             raise EmissionBloquee("classeur", raisons)
         spec = b.spec(n)
-        classeur = chemins.classeur_ecole(self.profil, b.ecole)
-        self._journaliser(c, n, "classeur", EV_DEBUT, f"écriture de l'onglet « {spec['onglet']} » dans {classeur.name}")
+        try:
+            classeur = chemins.classeur_ecole(self.profil, b.ecole)
+            alerte = alerte_classeur(self.profil, b.ecole)
+        except ValueError as exc:
+            raise EmissionBloquee("classeur", [_message(exc)]) from exc
+        reserve = c.piece.classeur if c.piece is not None else ""
+        if reserve and reserve != _relatif(self.profil, classeur):
+            # F-28 : le N° a été attribué sans lire ce classeur ; il n'est pas écrit à la suite d'une autre série.
+            raise EmissionBloquee("classeur", [
+                f"{n} a été réservé pour le classeur {reserve}, mais les factures de {b.ecole} vont désormais dans "
+                f"{_relatif(self.profil, classeur)} : rien n'est écrit ailleurs que là où le N° a été attribué ; "
+                f"rétablissez le classeur, ou abandonnez la facture (`facturation emettre --abandonner {n} --raison "
+                "…`) puis relancez (ADR029)"
+            ])
+        note = f" ; {alerte}" if alerte else ""
+        self._journaliser(c, n, "classeur", EV_DEBUT,
+                          f"écriture de l'onglet « {spec['onglet']} » dans {classeur.name}{note}")
         master.verifier_classeur_non_ouvert(classeur)
         if classeur.is_file():
             self._refuser_perte_classeur(classeur, "classeur")
             self.sauvegardes.append(fichiers.sauvegarder_fichier(classeur))
             wb = load_workbook(classeur)
         else:
-            if autres := _autres_classeurs_de_l_ecole(self.profil, b.ecole, classeur):
-                raise EmissionBloquee("classeur", [_refus_second_classeur(self.profil, b.ecole, classeur, autres)])
             classeur.parent.mkdir(parents=True, exist_ok=True)
             wb = Workbook()
             wb.remove(wb.active)

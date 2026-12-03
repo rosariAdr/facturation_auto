@@ -4,7 +4,8 @@ Tous les chemins se calculent sous `<racine>/<ENTITE>/` (ADR001), à partir du p
 
     <racine>/<ENTITE>/
     ├── <ECOLE>/<ENTITE>_<ECOLE>.xlsx · <ECOLE>/<onglet>.pdf
-    │     (ou le dossier de la colonne « Dossier » de `Écoles`, ADR037 ; voir `dossier_ecole`)
+    │     (ou le dossier de la colonne « Dossier » de `Écoles`, ADR037 ; voir `dossier_ecole`,
+    │      et `classeur_ecole` pour une série rangée dans le classeur d'un autre dossier, F-28)
     └── _sorties/
         ├── journal.jsonl                 journal des écritures
         ├── <AAAA-MM>/journal.jsonl       journal du mois
@@ -248,7 +249,7 @@ def dossier_ecole(profil: "Profil", ecole: str) -> Path:
     return profil.dossier_entite / _nom_sur(dossiers[0], f"École {code} : « {COLONNE_DOSSIER} » de l'onglet Écoles")
 
 
-def classeur_ecole(profil: "Profil", ecole: str) -> Path:
+def classeur_attendu(profil: "Profil", ecole: str) -> Path:
     """Classeur de l'école dans son dossier (`dossier_ecole`) : `<E>_<ECOLE>.xlsx`, ou `<E>_<Dossier>.xlsx`
     quand seul ce dernier existe (classeur tenu à la main, nommé d'après son dossier). Un classeur à créer
     prend le nom `<E>_<ECOLE>.xlsx`."""
@@ -259,10 +260,28 @@ def classeur_ecole(profil: "Profil", ecole: str) -> Path:
     return par_dossier if not par_code.is_file() and par_dossier.is_file() else par_code
 
 
+def classeur_ecole(profil: "Profil", ecole: str) -> Path:
+    """Classeur où vont les factures de l'école : `classeur_attendu` ; s'il n'existe pas, le seul classeur
+    d'un autre dossier de l'entité qui porte déjà un N° de la série de l'école (F-28, décision d'Adrian du
+    03/12/2026 : la facture y entre, à la suite de la série, avec une alerte, `emission.alerte_classeur`).
+    Seule résolution du classeur : la numérotation, l'aperçu, l'émission et le PDF passent par elle.
+
+    Raises:
+        ValueError: dossier de l'école invalide (`dossier_ecole`) ; plusieurs classeurs d'autres dossiers
+            portent la série de l'école (l'outil ne choisit pas).
+    """
+    attendu = classeur_attendu(profil, ecole)
+    if attendu.is_file():
+        return attendu
+    from facturation import emission  # import tardif : la recherche lit les titres d'onglets des classeurs
+
+    return emission.classeur_d_un_autre_dossier(profil, ecole, attendu) or attendu
+
+
 def pdf_facture(profil: "Profil", ecole: str, onglet: str) -> Path:
-    """`<dossier de l'école>/<onglet>.pdf`, à côté du classeur."""
+    """`<dossier du classeur de l'école>/<onglet>.pdf`, à côté du classeur (`classeur_ecole`)."""
     nom = _nom_sur(onglet, "Nom d'onglet")
-    return dossier_ecole(profil, ecole) / f"{nom}.pdf"
+    return classeur_ecole(profil, ecole).parent / f"{nom}.pdf"
 
 
 def dossier_audits(profil: "Profil") -> Path:

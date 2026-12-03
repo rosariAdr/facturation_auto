@@ -30,6 +30,7 @@ from tests.aide_emission import (
     ECO,
     MOIS,
     cite,
+    contenu_emission,
     emettre,
     emi,
     faux_convertisseur,
@@ -120,39 +121,89 @@ def test_f28_classeur_retrouve_pdf_et_apercu_dans_le_meme_dossier(tmp_path, monk
         ["ROSARI_MASTER.xlsx", f"{DOSSIER_ABC}/ROSARI_{DOSSIER_ABC}.xlsx", f"{DOSSIER_ECO}/ROSARI_ECO.xlsx"])
 
 
-def test_f28_refus_de_creer_un_second_classeur(tmp_path, monkeypatch):
-    """F-28 — sans colonne « Dossier », alors qu'un classeur de l'entité porte déjà des factures de ABC :
-    l'aperçu le signale, l'émission de ABC est bloquée avant tout numéro (motif qui nomme le classeur,
-    l'onglet trouvé, la colonne « Dossier » et l'onglet mal rangé), aucun classeur n'est créé ; ECO, sans
-    autre classeur, est émise (ADR031)."""
+def test_f28_facture_ecrite_dans_le_classeur_d_un_autre_dossier_avec_alerte(tmp_path, monkeypatch, capsys):
+    """F-28, décision d'Adrian du 03/12/2026 (remplace le refus) — ABC n'a pas de classeur, et celui d'ECO
+    porte déjà l'onglet « R_ABC009 Nov 2026 » : la facture d'ABC va dans ce classeur, à la suite de sa
+    série (R_ABC010, jamais R_ABC001), son PDF à côté ; aucun dossier ABC, aucun second classeur. Une
+    alerte non bloquante nomme le classeur et l'onglet, dit ce qui a été fait et ce qu'il faut trancher :
+    dans l'aperçu de la préparation, et de nouveau dans la sortie de `facturation emettre`."""
+    from facturation import cli
+
     faux_convertisseur(monkeypatch)
     p = installer(tmp_path)
-    abc = classeur_existant(p.dossier_entite, DOSSIER_ABC, f"ROSARI_{DOSSIER_ABC}.xlsx", "R_ABC004 Nov 2026")
-    avant = abc.read_bytes()
+    eco = classeur_existant(p.dossier_entite, "ECO", "ROSARI_ECO.xlsx", "R_ABC009 Nov 2026")
 
-    with pytest.raises(ValueError, match="Dossier"):
-        emi().numeros_connus(p, "ABC")
+    assert chemins.classeur_ecole(p, "ABC") == eco
+    assert chemins.pdf_facture(p, "ABC", "R_ABC010 Déc 2026") == eco.parent / "R_ABC010 Déc 2026.pdf"
+    assert _prochain(p, "ABC") == "R_ABC010"
+
     prep = preparer_mois(p)
-    assert any("Dossier" in a for a in brouillon(prep, ABC).avertissements), brouillon(prep, ABC).avertissements
+    abc = brouillon(prep, ABC)
+    assert abc.numero_probable == "R_ABC010", abc
+    assert abc.spec("R_ABC010")["fichier_sortie"] == "ROSARI/ECO/ROSARI_ECO.xlsx"
+    alertes = [a for a in abc.avertissements if "ECO/ROSARI_ECO.xlsx" in a]
+    assert len(alertes) == 1, abc.avertissements
+    assert "« R_ABC009 Nov 2026 »" in alertes[0] and "Dossier" in alertes[0] and "mal rangé" in alertes[0], alertes
+    apercu = (chemins.dossier_mois(p, MOIS) / prp().DOSSIER_APERCUS / f"{ABC}.txt").read_text(encoding="utf-8")
+    assert "Fichier       : ROSARI/ECO/ROSARI_ECO.xlsx" in apercu and "probable : R_ABC010" in apercu, apercu
+    assert "« R_ABC009 Nov 2026 »" in apercu, apercu
+    valider_dans_le_journal(p, prep, ABC, ECO)
+
+    agenda = tmp_path / "agenda_fictif.ics"
+    agenda.write_bytes(contenu_emission())
+    try:
+        cli.main(["emettre", "--mois", MOIS, "--fichier", str(agenda), "--oui", "--profil", str(p.chemin)])
+    except SystemExit:
+        pass
+    sortie = capsys.readouterr().out
+
+    alerte = [ligne for ligne in sortie.splitlines() if "ALERTE" in ligne]
+    assert len(alerte) == 1 and "ECO/ROSARI_ECO.xlsx" in alerte[0] and "« R_ABC009 Nov 2026 »" in alerte[0], sortie
+    assert "Dossier" in alerte[0] and "mal rangé" in alerte[0], alerte
+    assert "émise         : R_ABC010" in sortie and "émise         : R_ECO001" in sortie, sortie
+    assert onglets(eco) == ["Notes", "R_ABC009 Nov 2026", "R_ABC010 Déc 2026", "R_ECO001 Déc 2026"]
+    assert (eco.parent / "R_ABC010 Déc 2026.pdf").is_file()
+    # Ni R_ABC001, ni dossier ABC, ni second classeur (gardes cassées une fois : AGENTS.md §5).
+    assert pieces_du_dossier(p) == ["R_ABC010.json", "R_ECO001.json"]
+    assert not (p.dossier_entite / "ABC").exists()
+    assert classeurs_de_l_entite(p) == ["ECO/ROSARI_ECO.xlsx", "ROSARI_MASTER.xlsx"]
+
+
+def test_f28_plusieurs_classeurs_d_autres_dossiers_refus(tmp_path, monkeypatch):
+    """F-28 (`💡 [proposé — à valider]`) — deux classeurs d'autres dossiers portent la série de ABC : l'outil
+    ne choisit pas. Le refus nomme chaque classeur et chaque onglet, avant tout numéro ; aucun classeur
+    n'est créé, rien n'est écrit dans l'autre classeur ; ECO, qui a son classeur, est émise (ADR031)."""
+    faux_convertisseur(monkeypatch)
+    p = installer(tmp_path)
+    eco = classeur_existant(p.dossier_entite, "ECO", "ROSARI_ECO.xlsx", "R_ABC009 Nov 2026")
+    autre = classeur_existant(p.dossier_entite, DOSSIER_ABC, f"ROSARI_{DOSSIER_ABC}.xlsx", "R_ABC004 Nov 2026")
+    avant = autre.read_bytes()
+
+    with pytest.raises(ValueError, match="R_ABC009 Nov 2026") as refus:
+        emi().numeros_connus(p, "ABC")
+    message = str(refus.value)
+    assert "ECO/ROSARI_ECO.xlsx" in message and f"{DOSSIER_ABC}/ROSARI_{DOSSIER_ABC}.xlsx" in message, message
+    assert "« R_ABC004 Nov 2026 »" in message, message
+    prep = preparer_mois(p)
+    assert brouillon(prep, ABC).numero_probable is None
     valider_dans_le_journal(p, prep, ABC, ECO)
     rapport = emettre(p)
 
     motif = texte_de(rapport.bloquees, ABC)
-    assert "Dossier" in motif and f"{DOSSIER_ABC}/{abc.name}" in motif, rapport.bloquees
-    assert "« R_ABC004 Nov 2026 »" in motif and "mal rangé" in motif, rapport.bloquees
+    assert "« R_ABC009 Nov 2026 »" in motif and "« R_ABC004 Nov 2026 »" in motif, rapport.bloquees
     assert cite(rapport.emises, ECO, "R_ECO001"), rapport
     assert pieces_du_dossier(p) == ["R_ECO001.json"], "aucun numéro consommé par ABC"
-    # Aucun second classeur (garde cassée une fois : AGENTS.md §5).
     assert not (p.dossier_entite / "ABC").exists()
-    assert classeurs_de_l_entite(p) == sorted(
-        ["ROSARI_MASTER.xlsx", f"{DOSSIER_ABC}/ROSARI_{DOSSIER_ABC}.xlsx", "ECO/ROSARI_ECO.xlsx"])
-    assert abc.read_bytes() == avant
+    assert onglets(eco) == ["Notes", "R_ABC009 Nov 2026", "R_ECO001 Déc 2026"]
+    assert autre.read_bytes() == avant
 
 
-def test_f28_reprise_refuse_aussi_de_creer_le_classeur(tmp_path, monkeypatch):
-    """F-28 — un N° déjà réservé (émission interrompue avant le classeur), puis un classeur de l'entité qui
-    porte des factures de ABC apparaît ailleurs : à la reprise, l'étape « classeur » refuse de créer
-    `ABC/ROSARI_ABC.xlsx` ; le N° réservé reste à cette facture."""
+def test_f28_reprise_classeur_change_depuis_la_reservation(tmp_path, monkeypatch):
+    """F-28 (`💡 [proposé — à valider]`) — un N° déjà réservé pour `ABC/ROSARI_ABC.xlsx` (émission
+    interrompue avant le classeur), puis un classeur d'un autre dossier qui porte la série de ABC apparaît :
+    la facture irait désormais dans ce classeur, mais son N° (R_ABC001) a été attribué sans le lire. À la
+    reprise, l'étape « classeur » refuse d'écrire ailleurs que là où le N° a été réservé ; rien n'est créé
+    ni écrit, le N° réservé reste à cette facture."""
 
     class Arret(BaseException):
         pass
@@ -170,14 +221,15 @@ def test_f28_reprise_refuse_aussi_de_creer_le_classeur(tmp_path, monkeypatch):
         with pytest.raises(Arret):
             emettre(p)
     assert pieces_du_dossier(p) == ["R_ABC001.json"]
-    classeur_existant(p.dossier_entite, DOSSIER_ABC, f"ROSARI_{DOSSIER_ABC}.xlsx", "R_ABC004 Nov 2026")
+    autre = classeur_existant(p.dossier_entite, DOSSIER_ABC, f"ROSARI_{DOSSIER_ABC}.xlsx", "R_ABC004 Nov 2026")
+    avant = autre.read_bytes()
 
     rapport = emettre(p)
 
     motif = texte_de(rapport.bloquees, ABC, "R_ABC001")
-    assert "Dossier" in motif and f"ROSARI_{DOSSIER_ABC}.xlsx" in motif, rapport.bloquees
-    assert "« R_ABC004 Nov 2026 »" in motif, rapport.bloquees
-    assert not chemins.classeur_ecole(p, "ABC").exists()
+    assert "ABC/ROSARI_ABC.xlsx" in motif and f"{DOSSIER_ABC}/ROSARI_{DOSSIER_ABC}.xlsx" in motif, rapport.bloquees
+    assert autre.read_bytes() == avant
+    assert not (p.dossier_entite / "ABC").exists()
     assert pieces_du_dossier(p) == ["R_ABC001.json"]
 
 
