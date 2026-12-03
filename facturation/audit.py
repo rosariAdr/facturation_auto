@@ -73,6 +73,11 @@ Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se ta
 - un créneau à classer tenu est signalé même quand l'audit est limité à des écoles : son école
   est inconnue ; une école demandée qui n'existe nulle part (`Règles_facturation`, `Écoles`,
   `Correspondances`, `Sessions`) lève `ValueError` ;
+- F-26 (`💡 [proposé — à valider]`) : une ligne de `Sessions` restée seule qui retrouve un créneau à
+  classer le même jour, au même début et à la même fin (à la minute, sans école) n'est jamais
+  « facturée absente » : elle rejoint la « tenue non reconnue » de ce créneau, sous l'école de la
+  ligne ; un créneau ne couvre qu'une ligne ; un créneau à venir et sa ligne ne donnent rien
+  (facture produite en avance) ;
 - l'écart de volume est daté du dernier jour de la période ; un groupe dont une séance a des
   heures incalculables ou une ligne une `Durée_h` vide n'est pas comparé ;
 - les lignes illisibles de `Sessions` sont toutes rapportées, quelle que soit leur date (elle peut
@@ -968,8 +973,19 @@ def auditer(*, entite: str, du: date, au: date, seances: Sequence[Seance], maste
         ecarts.append(ecart(TENUE_NON_FACTUREE, classee.ecole, seance.date, seance, [],
                             None if isinstance(calcul, ValueError) else calcul, None, detail))
 
+    # F-26 : ligne seule dont le créneau est dans l'agenda, même jour, mêmes heures, mais à classer.
+    lignes_du_creneau: dict[int, LigneSessions] = {}
     for ligne in rapprochement.sessions_seules:
-        if id(ligne) in en_doublon:
+        if id(ligne) in en_doublon or not _a_des_heures(ligne):
+            continue
+        creneau = next((a for a in a_classer_jour.get(ligne.date_seance, []) if id(a) not in lignes_du_creneau
+                        and (_hm(a.seance.debut), _hm(a.seance.fin)) == (_hm(ligne.debut), _hm(ligne.fin))), None)
+        if creneau is not None:
+            lignes_du_creneau[id(creneau)] = ligne
+
+    couvertes = {id(ligne) for ligne in lignes_du_creneau.values()}
+    for ligne in rapprochement.sessions_seules:
+        if id(ligne) in en_doublon or id(ligne) in couvertes:
             continue
         cle_jour = _jour_ligne(ligne)
         toutes = seances_jour.get(cle_jour, [])
@@ -1002,10 +1018,16 @@ def auditer(*, entite: str, du: date, au: date, seances: Sequence[Seance], maste
     for a_ranger in a_classer:
         seance = a_ranger.seance
         if dans_periode(seance.date) and seance.fin <= maintenant:
+            facturee = lignes_du_creneau.get(id(a_ranger))
+            detail = (f"{_desc_seance(seance)} : créneau à classer, "
+                      f"{_RAISONS_A_CLASSER.get(a_ranger.raison, a_ranger.raison)} ; jamais facturé par défaut")
+            if facturee is not None:
+                detail += (f" — déjà journalisé, même jour, mêmes heures : {_desc_ligne(facturee)} ; classez le "
+                           "créneau (Correspondances) pour qu'il soit rapproché")
             ecarts.append(ecart(
-                TENUE_NON_RECONNUE, None, seance.date, seance, [], None, None,
-                f"{_desc_seance(seance)} : créneau à classer, "
-                f"{_RAISONS_A_CLASSER.get(a_ranger.raison, a_ranger.raison)} ; jamais facturé par défaut",
+                TENUE_NON_RECONNUE, facturee.ecole if facturee is not None else None, seance.date, seance,
+                [facturee] if facturee is not None else [], None,
+                facturee.duree_h if facturee is not None else None, detail,
             ))
 
     # Écart de volume des écoles à bon de commande, par (école, promotion).

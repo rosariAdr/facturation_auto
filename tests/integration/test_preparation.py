@@ -1,6 +1,6 @@
 """Préparation multi-écoles : lancement, fichiers produits et commandes `facturation preparer` /
 `facturation apercu` (F-16a ; banque de tests : T-PRP-04, 09, 11, 18, 19, T-PRP-38 à T-PRP-44 et, pour
-les constats de revue de F-16a, T-PRP-61 à T-PRP-70 ; les autres dans `tests/unit/test_preparation.py`).
+les constats de revue de F-16a, T-PRP-61 à T-PRP-70, et T-PRP-73 et T-PRP-75 (F-26) ; les autres dans `tests/unit/test_preparation.py`).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.preparation`
 (ou `facturation.cli`) lui-même, pour que l'absence du module fasse échouer les tests sans bloquer la
@@ -51,6 +51,7 @@ from facturation import pcf_format as fmt
 from tests.aide_preparation import (
     MAINTENANT,
     MOIS,
+    POSTE_TEST,
     SEANCES_STANDARD,
     SeanceFictive,
     arborescence,
@@ -69,6 +70,7 @@ from tests.aide_preparation import (
     regle,
     seances_sauf,
     standard,
+    textes,
 )
 
 pytestmark = pytest.mark.integration
@@ -687,3 +689,129 @@ def test_t_prp_70_code_3_tant_que_a_faire_demande_une_action(tmp_path, capsys, c
     a_faire = bloc(capsys.readouterr().out, "À FAIRE", "FACTURES")
     assert "Rien à faire" not in a_faire, a_faire  # garde : « À FAIRE » demande bien une action
     assert code == 3, a_faire
+
+
+# ──────────────────────────────────────────────────────────────────────
+# T-PRP-73 : F-26 — le N° probable de l'aperçu est celui du plan d'émission
+# ──────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("source", ["journal", "onglet"])
+def test_t_prp_73_numero_probable_celui_du_plan_d_emission(tmp_path, source):
+    """T-PRP-73 (F-26) — R_ABC004 n'est connu que du journal des écritures (événement `emission`), ou
+    que du titre d'un onglet d'un classeur du dossier d'ABC, jamais du MASTER : la préparation et son
+    aperçu annoncent pour ABC le N° probable du plan d'émission (`emission.numeros_connus`), R_ABC005,
+    pas R_ABC001."""
+    from openpyxl import Workbook
+
+    from facturation import emission
+    from facturation.numerotation import prochain_numero
+
+    p = installer(tmp_path)
+    if source == "journal":
+        journal.ajouter_evenement(
+            chemins.journal_ecritures(p), "emission", poste=POSTE_TEST, entite=p.entite,
+            execution="execution-fictive", mois="2026-11", identifiant="ABC-2026-11", empreinte="0" * 64,
+            n_facture="R_ABC004", etape="numero", statut="faite", detail="",
+        )
+    else:
+        classeur = chemins.classeur_ecole(p, "ABC")
+        classeur.parent.mkdir(parents=True)
+        wb = Workbook()
+        wb.active.title = "R_ABC004 Nov 2026"
+        wb.save(classeur)
+    attendu = prochain_numero(emission.numeros_connus(p, "ABC"), prefixe=p.prefixe_facture, code_ecole="ABC")
+    assert attendu == "R_ABC005"  # garde du jeu
+
+    prep = _lancer(p)
+    assert brouillon(prep, "ABC-2026-12").numero_probable == attendu
+    assert "probable : R_ABC005" in (_dossier(p) / "apercu.txt").read_text(encoding="utf-8")
+
+
+def test_t_prp_73_classeur_illisible_numero_probable_inconnu(tmp_path):
+    """T-PRP-73 (F-26) — Le classeur d'ECO ne se lit pas : le plan d'émission n'annonce pas de N° pour
+    ECO, l'aperçu non plus (avertissement qui nomme le classeur) ; ABC garde le sien, R_ABC001 (une
+    erreur propre à une école ne retient pas les autres)."""
+    p = installer(tmp_path)
+    classeur = chemins.classeur_ecole(p, "ECO")
+    classeur.parent.mkdir(parents=True)
+    classeur.write_bytes(b"pas un classeur")
+
+    prep = _lancer(p)
+    eco = brouillon(prep, "ECO-2026-12")
+    assert eco.numero_probable is None
+    assert re.search(r"N° probable.*" + re.escape(classeur.name), textes(eco.avertissements)), eco.avertissements
+    assert brouillon(prep, "ABC-2026-12").numero_probable == "R_ABC001"
+
+
+def test_t_prp_73_onglet_d_une_autre_ecole_ignore(tmp_path):
+    """T-PRP-73 (F-26, constat de revue) — Un classeur rangé dans le dossier d'ECO porte un onglet
+    « R_ABC009 » : le plan d'émission d'ABC ne lit que le dossier d'ABC et annonce R_ABC001 ; l'aperçu
+    aussi, pas R_ABC010. Garde : `numeros_connus` d'ECO voit bien cet onglet."""
+    from openpyxl import Workbook
+
+    from facturation import emission
+    from facturation.numerotation import prochain_numero
+
+    p = installer(tmp_path)
+    classeur = chemins.classeur_ecole(p, "ECO")
+    classeur.parent.mkdir(parents=True)
+    wb = Workbook()
+    wb.active.title = "R_ABC009 Nov 2026"
+    wb.save(classeur)
+    assert prochain_numero(emission.numeros_connus(p, "ECO"), prefixe=p.prefixe_facture, code_ecole="ABC") == "R_ABC010"
+    attendu = prochain_numero(emission.numeros_connus(p, "ABC"), prefixe=p.prefixe_facture, code_ecole="ABC")
+    assert attendu == "R_ABC001"  # garde du jeu
+
+    assert brouillon(_lancer(p), "ABC-2026-12").numero_probable == attendu
+
+
+def test_t_prp_73_erreur_imprevue_d_un_classeur_numero_probable_inconnu(tmp_path, monkeypatch):
+    """T-PRP-73 (F-26, constat de revue) — Un onglet abîmé du classeur d'ECO fait lever à la lecture
+    des N° une erreur qui n'est ni `OSError` ni `ValueError` (`KeyError` d'un membre absent de
+    l'archive) : la préparation aboutit, ECO a un N° probable inconnu et un avertissement qui nomme
+    l'erreur, ABC garde le sien (ADR031)."""
+    from facturation import emission
+
+    origine = emission.numeros_connus
+
+    def numeros_connus(profil, ecole):
+        if ecole == "ECO":
+            raise KeyError("xl/worksheets/sheet1.xml")
+        return origine(profil, ecole)
+
+    monkeypatch.setattr(emission, "numeros_connus", numeros_connus)
+    p = installer(tmp_path)
+    prep = _lancer(p)
+    eco = brouillon(prep, "ECO-2026-12")
+    assert eco.numero_probable is None
+    assert re.search(r"N° probable.*KeyError", textes(eco.avertissements)), eco.avertissements
+    assert brouillon(prep, "ABC-2026-12").numero_probable == "R_ABC001"
+
+
+# ──────────────────────────────────────────────────────────────────────
+# T-PRP-75 : F-26 — file à classer et « sans séance reconnue » dans les fichiers produits
+# ──────────────────────────────────────────────────────────────────────
+
+
+def test_t_prp_75_a_classer_txt_et_relecture_de_sans_seance_reconnue(tmp_path):
+    """T-PRP-75 (F-26, constat de revue) — ABC mensuelle, ECO à cycle (du 16/11 au 15/12) sans séance
+    reconnue ; créneaux à classer le 20/11 (période d'ECO, hors du mois), le 11/12 et le 22/12.
+    `a_classer.txt` range le créneau de novembre sous « HORS DU MOIS », les deux autres avant ;
+    `preparation.json` relu garde ECO « sans séance reconnue », y compris après une préparation de la
+    seule école ABC (`--ecoles`), qui reprend l'état des autres écoles."""
+    regles = [regle("ABC"), regle("ECO", Rythme="cycle", **{"Début de cycle": 16})]
+    novembre = SeanceFictive("inconnu-nov", "2026-11-20", "13:00", "14:00", "Réunion fictive de novembre")
+    fin_annee = SeanceFictive("inconnu-fin", "2026-12-22", "13:00", "14:00", "Réunion fictive de fin d'année")
+    p = installer(tmp_path, regles=regles)
+    agenda = ics([standard("abc-1"), standard("inconnu-1"), novembre, fin_annee])
+
+    _lancer(p, agenda)
+    texte = (_dossier(p) / "a_classer.txt").read_text(encoding="utf-8")
+    avant, hors = texte.split("HORS DU MOIS", 1)
+    assert fin_annee.intitule in avant and novembre.intitule not in avant, texte
+    assert novembre.intitule in hors and fin_annee.intitule not in hors, texte
+    assert prp().lire_preparation(p, MOIS).ecoles_sans_seance_reconnue == ("ECO",)
+
+    _lancer(p, agenda, ecoles=["ABC"])
+    assert prp().lire_preparation(p, MOIS).ecoles_sans_seance_reconnue == ("ECO",)

@@ -1,6 +1,6 @@
 """Séance modifiée après émission : `detecter` (F-23, `facturation/apres_emission.py`, fonction pure ;
 banque de tests : T-SIG-01 à T-SIG-04, T-SIG-07, T-SIG-08, T-SIG-10 à T-SIG-14, et, pour les constats
-de revue, T-SIG-26, T-SIG-30, T-SIG-31, T-SIG-35 et T-SIG-36 ; la persistance, la fenêtre et les
+de revue, T-SIG-26, T-SIG-30, T-SIG-31, T-SIG-35 et T-SIG-36, et T-SIG-38 (F-26) ; la persistance, la fenêtre et les
 commandes — T-SIG-01, T-SIG-04, T-SIG-07 et T-SIG-26 vus par `lancer_recontrole`, T-SIG-05, T-SIG-06,
 T-SIG-09, T-SIG-15 à T-SIG-25, T-SIG-27 à T-SIG-29, T-SIG-32 à T-SIG-34 et T-SIG-37 — sont dans
 tests/integration/test_signalements.py).
@@ -63,9 +63,11 @@ from tests.aide_signalements import (
     DUREE_MODIFIEE,
     HIST_1,
     HIST_2,
+    HIST_2_SANS_REGLE,
     MAINTENANT_RECONTROLE,
     N_HIST,
     NATURES,
+    NON_RECONNUE,
     RECLASSEE,
     SEANCE_ECONO,
     SOURCE_PIECE,
@@ -548,3 +550,77 @@ def test_t_sig_36_ligne_de_piece_mal_formee_refusee_en_nommant_la_piece(etat, ch
     with pytest.raises(ValueError) as refus:
         detecter(p, SEANCES_EMISSION, entrees=dict(entrees, pieces=pieces))
     assert N_ABC in str(refus.value) and champ_abime in str(refus.value), refus.value
+
+
+# ──────────────────────────────────────────────────────────────────────
+# T-SIG-38 — F-26 : séance facturée non reconnue, jamais « supprimée »
+# ──────────────────────────────────────────────────────────────────────
+
+
+def _hist_aux_heures(statut: str = "payée") -> dict:
+    """R_ABC007 (sans pièce) dont les deux lignes `Sessions` portent leurs heures (« 9h »–« 12h »)."""
+    return {"sessions_en_plus": [ligne_historique(HIST_1, debut="9h", fin="12h"),
+                                 ligne_historique(HIST_2, debut="9h", fin="12h")],
+            "factures_en_plus": historique(statut)["factures_en_plus"]}
+
+
+def test_t_sig_38_ligne_historique_dont_la_seance_n_est_pas_reconnue(tmp_path):
+    """T-SIG-38 (F-26) — R_ABC007 (payée, sans pièce) : la ligne « 9h »–« 12h » du 13/10 a sa séance
+    dans l'agenda, même jour, mêmes heures, sous un intitulé qu'aucune ligne de `Correspondances` ne
+    reconnaît. Un seul signalement, « non reconnue », jamais « supprimée » : écarts nuls (rien ne dit
+    que la ligne est fausse), état après « à classer » avec l'intitulé de l'agenda. Garde : la séance
+    vraiment retirée de l'agenda reste « supprimée »."""
+    p = emettre_fictif(tmp_path, **historique("payée"))
+    entrees = entrees_detecter(p)
+    s = un_seul(detecter(p, [*SEANCES_EMISSION, HIST_1, HIST_2_SANS_REGLE], entrees=entrees), N_HIST)
+    assert (s.nature, s.source, s.statut_facture) == (NON_RECONNUE, SOURCE_SESSIONS, "payée")
+    assert (s.delta_heures, s.delta_ht) == (0, 0)
+    assert champ(s.apres, "école") == "à classer"
+    assert champ(s.apres, "intitulé") == HIST_2_SANS_REGLE.intitule
+    assert mentionne_jour(champ(s.avant, "date"), HIST_2.jour), s.avant
+    assert "non reconnue" in ae().decrire(s) and "supprimée" not in ae().decrire(s)
+
+    retiree = un_seul(detecter(p, [*SEANCES_EMISSION, HIST_1], entrees=entrees), N_HIST)
+    assert retiree.nature == SUPPRIMEE
+
+
+def test_t_sig_38_aucune_correspondance_au_master(tmp_path):
+    """T-SIG-38 (F-26, constat de la recette) — `Correspondances` vide : aucune séance n'est reconnue.
+    Les deux lignes de R_ABC007, chacune avec sa séance au même créneau, sont « non reconnues », et
+    aucune n'est « supprimée ». Garde : hist-2 retirée de l'agenda est « supprimée », hist-1 reste
+    « non reconnue »."""
+    p = emettre_fictif(tmp_path, emises=(), correspondances=[], **_hist_aux_heures())
+    entrees = entrees_detecter(p)
+    resultat = detecter(p, [HIST_1, HIST_2], entrees=entrees)
+    assert sorted((s.nature, s.avant["date"]) for s in resultat) == [
+        (NON_RECONNUE, HIST_1.jour), (NON_RECONNUE, HIST_2.jour)], resultat
+
+    resultat = detecter(p, [HIST_1], entrees=entrees)
+    assert sorted((s.nature, s.avant["date"]) for s in resultat) == [
+        (NON_RECONNUE, HIST_1.jour), (SUPPRIMEE, HIST_2.jour)], resultat
+
+
+def test_t_sig_38_une_seance_non_reconnue_ne_couvre_qu_une_ligne(tmp_path):
+    """T-SIG-38 (F-26) — deux factures historiques journalisent le même créneau du 13/10 (R_ABC007 et
+    R_ABC008), et l'agenda n'y porte qu'une séance, non reconnue : une ligne est « non reconnue »,
+    l'autre reste « supprimée » (une séance ne couvre qu'une ligne)."""
+    lignes = [ligne_historique(HIST_2, debut="9h", fin="12h"),
+              ligne_historique(HIST_2, debut="9h", fin="12h", n_facture="R_ABC008")]
+    factures = [*historique("payée")["factures_en_plus"],
+                {**historique("payée")["factures_en_plus"][0], "N° facture": "R_ABC008"}]
+    p = emettre_fictif(tmp_path, emises=(), sessions_en_plus=lignes, factures_en_plus=factures)
+    resultat = detecter(p, [HIST_2_SANS_REGLE])
+    assert sorted(s.nature for s in resultat) == sorted([NON_RECONNUE, SUPPRIMEE]), resultat
+
+
+def test_t_sig_38_seance_rattachee_a_une_piece_ne_couvre_pas_une_ligne_historique(tmp_path):
+    """T-SIG-38 (F-26, constat de revue) — abc-1, facturée par la pièce d'ABC, est déplacée au créneau
+    de hist-2 (13/10, 9 h–12 h) sous un intitulé non reconnu, et hist-2 a quitté l'agenda. abc-1 ne
+    donne qu'un signalement, sur la pièce (« déplacée hors période ») : la ligne de hist-2 ne la
+    retrouve pas au même créneau et reste « supprimée » (une séance ne donne qu'un signalement)."""
+    p = emettre_fictif(tmp_path, **_hist_aux_heures())
+    bougee = deplacee("abc-1", HIST_2.jour, debut=HIST_2.debut, fin=HIST_2.fin)._replace(
+        intitule=HIST_2_SANS_REGLE.intitule, description="")
+    resultat = detecter(p, [*remplacee("abc-1", bougee), HIST_1])
+    assert [s.nature for s in de_la_facture(resultat, N_ABC)] == [DEPLACEE_HORS], resultat
+    assert [s.nature for s in de_la_facture(resultat, N_HIST)] == [SUPPRIMEE], resultat

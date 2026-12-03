@@ -87,6 +87,21 @@ Constats de revue de F-16a (validés par Adrian le 28/11/2026) :
 - `lancer_preparation(…, ecoles=…)` ne recalcule que ces écoles : les autres gardent leur état de
   la préparation précédente ; un échec d'écriture ou du journal remet chaque fichier du mois tel
   qu'il était ; une cellule que JSON ne porte pas (durée) est écrite en texte.
+
+Constats des recettes du 30/11 et du 01/12/2026 (F-26, `💡 [proposé — à valider]`) :
+- une école du lot sans séance reconnue dans sa période, mais dont la période contient des créneaux
+  à classer, n'est pas « sans séance » (un créneau à classer n'a pas d'école : il peut être le sien) ;
+  elle est dans `Preparation.ecoles_sans_seance_reconnue` (champ ajouté, facultatif) ;
+- la file à classer de l'aperçu et de `a_classer.txt` compte les créneaux du mois civil, que
+  l'avertissement d'un brouillon mensuel annonce aussi, et range à part ceux que la période d'une
+  école à cycle ajoute hors du mois (ils relèvent aussi du mois où ils tombent) ;
+  `Preparation.a_classer` les garde tous, pour `facturation classer` ;
+- le N° probable se calcule sur les N° que lit le plan d'émission de l'école (`emission.numeros_connus` :
+  journal des écritures, pièces, onglets des classeurs du dossier de l'école) ; quand ils ne se
+  lisent pas pour une école, son N° probable est inconnu, avec un avertissement, comme dans le plan ;
+  un brouillon bloqué, que le plan saute, n'a pas de N° probable et n'en retient aucun ; les autres
+  brouillons d'une école sont supposés émis dans l'ordre de leurs identifiants, comme dans le plan ;
+  les « numéros manquants » restent ceux du MASTER et des pièces.
 """
 
 from __future__ import annotations
@@ -352,6 +367,10 @@ class EntreesPreparation:
     fenetre: tuple[date, date]
     empreinte_agenda: str
     sessions_illisibles: tuple[tuple[int, str], ...] = ()
+    # F-26 : (école, N°) que seul le plan d'émission de cette école lisait (journal des écritures,
+    # onglets des classeurs de son dossier), et (école, raison) des écoles dont ces N° ne se lisent pas.
+    numeros_emission: tuple[tuple[str, str], ...] = ()
+    numeros_illisibles: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -377,6 +396,7 @@ class Preparation:
     differences: tuple[Difference, ...]
     precedente_le: datetime | None = None
     exclues: tuple[SeanceExclue, ...] = ()
+    ecoles_sans_seance_reconnue: tuple[str, ...] = ()   # F-26 : créneaux à classer dans leur période
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -538,12 +558,15 @@ def _coordonnees(entite: str, lu: Master) -> tuple[dict | None, dict, str | None
 
 
 def charger_entrees(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None,
-                    ecoles: Sequence[str] | None = None) -> EntreesPreparation:
+                    ecoles: Sequence[str] | None = None, numeros_du_plan: bool = False) -> EntreesPreparation:
     """Lit tout ce dont la préparation a besoin ; n'écrit rien et ne prend aucun verrou.
 
     Suppose `fmt.set_data_root(profil.racine)` déjà fait (§ 1.1). Une coordonnée manquante
     (émetteur, SIRET, IBAN, BIC) devient `erreur_coordonnees`, jamais une erreur globale ; un NDA
     absent donne `nda=None`. La fenêtre de lecture couvre les écoles `ecoles`, sinon celles du lot.
+    Avec `numeros_du_plan` (l'aperçu, F-26), lit aussi les N° du plan d'émission de ces écoles
+    (`emission.numeros_connus`) ; l'émission et la validation, qui n'annoncent aucun N° probable, s'en
+    passent.
 
     Raises:
         FileNotFoundError, MasterInvalide, MasterVerrouille: MASTER introuvable, mal formé ou fermé.
@@ -571,11 +594,25 @@ def charger_entrees(profil: "Profil", mois: str, *, contenu_ics: bytes | None = 
     }
     sessions, illisibles = lire_sessions(lu)
     numeros = tuple(sorted(set(lire_numeros(profil.master)) | {p.n_facture for p in pieces}))
+    # Les N° que lit le plan d'émission, pour annoncer le même N° probable (F-26) ; import tardif :
+    # `emission` importe ce module.
+    # shortcut: `numeros_connus` relit le MASTER une fois par école ; à partager quand F-28 le reprendra.
+    numeros_emission: set[tuple[str, str]] = set()
+    numeros_illisibles: list[tuple[str, str]] = []
+    for code in map(_code, codes if numeros_du_plan else ()):
+        try:  # une école illisible ne retient pas les autres (ADR031)
+            numeros_emission |= {(code, n) for n in importlib.import_module("facturation.emission")
+                                 .numeros_connus(profil, code) if n not in numeros}
+        except (OSError, ValueError) as exc:
+            numeros_illisibles.append((code, str(exc)))
+        except Exception as exc:  # onglet abîmé (KeyError, BadZipFile…) : un avertissement, jamais une trace
+            numeros_illisibles.append((code, f"{type(exc).__name__} : {exc}"))
     return EntreesPreparation(
         seances=seances, master=lu, regles=regles, sessions=tuple(sessions),
         emetteur=emetteur, info=info, nda=nda, erreur_coordonnees=erreur, destinataires=destinataires,
         decisions=decisions, engagees=engagees, numeros=numeros, fenetre=fenetre,
         empreinte_agenda=empreinte_agenda, sessions_illisibles=tuple(illisibles),
+        numeros_emission=tuple(sorted(numeros_emission)), numeros_illisibles=tuple(numeros_illisibles),
     )
 
 
@@ -1387,13 +1424,16 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
     deja_emises: list[tuple[str, str, bool]] = []
     non_facturees: list[SeanceClassee] = []
     sans_seance: list[str] = []
+    sans_seance_reconnue: list[str] = []
     for code in sorted(periodes_ecole):
         calculs = [_calculer(c, lu) for c in par_ecole.get(code, [])]
         groupes, contrats_hors_lot = _groupes_de_l_ecole(code, par_code[code], periodes_ecole[code], calculs, mois)
         hors_lot += [c.classee for c in contrats_hors_lot if debut_mois <= c.classee.seance.date <= fin_mois]
         engagees = {i: p for i, p in entrees.engagees.items() if i.split("-")[0] == code}
         if not groupes and not engagees:
-            sans_seance.append(code)
+            # Un créneau à classer de sa période peut être une séance de l'école (F-26).
+            en_attente = any(du <= a.seance.date <= au for a in a_classer for du, au in periodes_ecole[code].values())
+            (sans_seance_reconnue if en_attente else sans_seance).append(code)
             continue
         cles_pieces = {i: _cles_de_la_piece(p) for i, p in engagees.items()}
         toutes_cles = set().union(*cles_pieces.values()) if cles_pieces else set()
@@ -1428,15 +1468,23 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
 
     # Numéros probables, empreintes
     numeros = list(entrees.numeros)
+    illisibles = dict(entrees.numeros_illisibles)
     finals: list[Brouillon] = []
     for b in sorted(brouillons, key=lambda b: b.identifiant):
         blocages, avertissements = list(b.blocages), list(b.avertissements)
         try:
-            probable = prochain_numero(numeros, prefixe=prefixe, code_ecole=b.ecole)
-            numeros.append(probable)
+            du_plan = [n for code, n in entrees.numeros_emission if code == b.ecole]
+            probable = prochain_numero([*numeros, *du_plan], prefixe=prefixe, code_ecole=b.ecole)
+            if blocages:  # le plan d'émission saute un brouillon bloqué : il ne prend aucun N° (F-26)
+                probable = None
+            else:
+                numeros.append(probable)
         except ValueError as exc:
             probable = None
             blocages.append(f"{exc} (numérotation, ADR029)")
+        if b.ecole in illisibles:
+            probable = None
+            avertissements.append(f"N° probable inconnu, comme au plan d'émission : {illisibles[b.ecole]}")
         try:
             manquants = numeros_manquants(entrees.numeros, prefixe=prefixe, code_ecole=b.ecole)
         except ValueError:
@@ -1468,6 +1516,7 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
         ecoles_non_preparees=tuple(non_preparees),
         differences=(),
         exclues=tuple(sorted(exclues, key=lambda e: _cle_chrono(e.cle_seance))),
+        ecoles_sans_seance_reconnue=tuple(sans_seance_reconnue),
     )
 
 
@@ -1812,8 +1861,10 @@ def _a_faire(preparation: Preparation, etats: Mapping[str, str], f_de: Mapping[s
                 autres = f" (+ {_pluriel(len(b.blocages) - 1, 'autre blocage', 'autres blocages')})"
             taches.append(f"Débloquer {designation([b.identifiant])} : {b.blocages[0]}{autres}")
     if preparation.a_classer:
+        _, hors_mois = _file_a_classer(preparation)
+        dont = f" (dont {len(hors_mois)} hors du mois, période d'une école à cycle)" if hors_mois else ""
         taches.append(
-            f"Classer {_pluriel(len(preparation.a_classer), 'créneau', 'créneaux')} : "
+            f"Classer {_pluriel(len(preparation.a_classer), 'créneau', 'créneaux')}{dont} : "
             f"`facturation classer --mois {mois}` (un créneau non classé n'est jamais facturé)"
         )
     for etat, verbe in ((journal.A_REVALIDER, "Revalider"), (journal.A_CORRIGER, "Corriger")):
@@ -1909,11 +1960,11 @@ def apercu_global(preparation: Preparation, *, etats: Mapping[str, str] | None =
         lignes += ["", apercu_facture(b, differences=None if p.precedente_le is None else propres,
                                       etat=etats[b.identifiant], numeros=numeros)]
 
-    lignes += ["", f"FILE À CLASSER ({len(p.a_classer)})"]
-    for a in p.a_classer:
-        s = a.seance
-        lignes.append(f"  {s_de.get(chemins.cle_seance(s), '?'):<5} {_jour_fr(s.date)} {_horaire(s.debut, s.fin)}  "
-                      f"« {s.intitule} » — {a.raison}")
+    du_mois, hors_mois = _file_a_classer(p)
+    lignes += ["", f"FILE À CLASSER ({len(du_mois)})"]
+    lignes += [f"  {_creneau(a, s_de)}" for a in du_mois]
+    if hors_mois:
+        lignes += ["", f"{HORS_DU_MOIS} ({len(hors_mois)})", *(f"  {_creneau(a, s_de)}" for a in hors_mois)]
     if p.a_classer:
         lignes.append(f"  → `facturation classer --mois {p.mois}` : un créneau non classé n'est jamais facturé")
     lignes += ["", f"DÉJÀ FACTURÉES ({len(p.deja_facturees)}) — retrouvées dans Sessions, retirées des brouillons"]
@@ -1942,6 +1993,10 @@ def apercu_global(preparation: Preparation, *, etats: Mapping[str, str] | None =
     lignes += ["", f"ÉCOLES SANS SÉANCE ({len(p.ecoles_sans_seance)})"]
     if p.ecoles_sans_seance:
         lignes.append(f"  {', '.join(p.ecoles_sans_seance)}")
+    if p.ecoles_sans_seance_reconnue:
+        lignes += ["", f"ÉCOLES SANS SÉANCE RECONNUE ({len(p.ecoles_sans_seance_reconnue)}) — des créneaux à classer "
+                       "tombent dans leur période : classez-les avant de conclure",
+                   f"  {', '.join(p.ecoles_sans_seance_reconnue)}"]
     compte = Counter(c.ecole for c in p.hors_lot)
     lignes += ["", f"HORS LOT ({len(compte)})"]
     lignes += [f"  {ecole} : {_pluriel(n, 'séance')}" for ecole, n in sorted(compte.items())]
@@ -1960,13 +2015,30 @@ def _texte_a_classer(preparation: Preparation) -> str:
         f"Pour les classer : facturation classer --mois {preparation.mois}",
         "",
     ]
-    for a in preparation.a_classer:
-        s = a.seance
-        lignes.append(f"{s_de.get(chemins.cle_seance(s), '?'):<5} {_jour_fr(s.date)} {_horaire(s.debut, s.fin)}  "
-                      f"« {s.intitule} » — {a.raison}")
+    du_mois, hors_mois = _file_a_classer(preparation)
+    lignes += [_creneau(a, s_de) for a in du_mois]
+    if hors_mois:
+        lignes += ["", f"{HORS_DU_MOIS} ({len(hors_mois)})", *(_creneau(a, s_de) for a in hors_mois)]
     if not preparation.a_classer:
         lignes.append("Aucun créneau à classer.")
     return "\n".join(lignes) + "\n"
+
+
+HORS_DU_MOIS = ("HORS DU MOIS, PÉRIODE D'UNE ÉCOLE À CYCLE — à classer avec le mois où ils tombent, ou ici s'ils "
+                "relèvent de l'école à cycle")
+
+
+def _file_a_classer(preparation: Preparation) -> tuple[list[SeanceAClasser], list[SeanceAClasser]]:
+    """(créneaux du mois civil, créneaux hors du mois que la période d'une école à cycle ajoute)."""
+    debut, fin = chemins.mois_valide(preparation.mois)
+    du_mois = [a for a in preparation.a_classer if debut <= a.seance.date <= fin]
+    return du_mois, [a for a in preparation.a_classer if not debut <= a.seance.date <= fin]
+
+
+def _creneau(a: SeanceAClasser, s_de: Mapping[str, str]) -> str:
+    s = a.seance
+    return (f"{s_de.get(chemins.cle_seance(s), '?'):<5} {_jour_fr(s.date)} {_horaire(s.debut, s.fin)}  "
+            f"« {s.intitule} » — {a.raison}")
 
 
 def sections_annexes(profil: "Profil", *, aujourd_hui: date) -> list[tuple[str, list[str]]]:
@@ -2103,6 +2175,7 @@ def _preparation_de(d: Mapping[str, Any]) -> Preparation:
                          raison=str(x["raison"]), decision=str(x["decision"]))
             for x in d.get("exclues") or []
         ),
+        ecoles_sans_seance_reconnue=tuple(str(e) for e in d.get("ecoles_sans_seance_reconnue") or []),
     )
 
 
@@ -2310,6 +2383,8 @@ def _fusionner(partielle: Preparation, ancienne: Preparation | None, selection: 
                                            *(e for e in ancienne.ecoles_non_preparees if gardee(e.ecole))],
                                           key=lambda e: e.ecole)),
         exclues=tuple(sorted(exclues, key=lambda e: _cle_chrono(e.cle_seance))),
+        ecoles_sans_seance_reconnue=tuple(sorted({*partielle.ecoles_sans_seance_reconnue,
+                                                  *(e for e in ancienne.ecoles_sans_seance_reconnue if gardee(e))})),
     )
 
 
@@ -2317,7 +2392,7 @@ def _lancer_sous_verrou(profil: "Profil", mois: str, *, contenu_ics: bytes | Non
                         ecoles: Sequence[str] | None, poste: str) -> Preparation:
     chemin_journal = chemins.journal_mois(profil, mois)
     try:
-        entrees = charger_entrees(profil, mois, contenu_ics=contenu_ics, ecoles=ecoles)
+        entrees = charger_entrees(profil, mois, contenu_ics=contenu_ics, ecoles=ecoles, numeros_du_plan=True)
         nouvelle = preparer(entite=profil.entite, mois=mois, entrees=entrees, prefixe=profil.prefixe_facture,
                             maintenant=maintenant, ecoles=ecoles)
         try:

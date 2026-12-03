@@ -56,9 +56,11 @@ MAINTENANT_RECONTROLE = datetime(2027, 1, 15, 10, 0, tzinfo=PARIS)
 DATE_LOG = date(2026, 12, 31)
 EMISES = ((ABC, N_ABC), (ECO, N_ECO))
 
+# Les six natures du contrat, puis « non reconnue » (F-26 : la ligne facturée retrouve, même jour et
+# mêmes heures, une séance que `Correspondances` ne reconnaît pas).
 NATURES = ("supprimée", "déplacée dans la période", "déplacée hors période", "durée modifiée",
-           "reclassée", "ajoutée dans une période facturée")
-SUPPRIMEE, DEPLACEE_DANS, DEPLACEE_HORS, DUREE_MODIFIEE, RECLASSEE, AJOUTEE = NATURES
+           "reclassée", "ajoutée dans une période facturée", "non reconnue")
+SUPPRIMEE, DEPLACEE_DANS, DEPLACEE_HORS, DUREE_MODIFIEE, RECLASSEE, AJOUTEE, NON_RECONNUE = NATURES
 SUITES = ("avoir à faire", "refaite avant envoi", "sans suite")
 SOURCE_PIECE = "pièce d'émission"
 SOURCE_SESSIONS = "Sessions (rapprochement approché)"
@@ -68,6 +70,9 @@ NE_PAS_ENVOYER = "ne pas envoyer en l'état"
 N_HIST = "R_ABC007"
 HIST_1 = SeanceFictive("hist-1", "2026-10-06", "09:00", "12:00", "Statistiques M1", "#ABC-M1-STATS")
 HIST_2 = SeanceFictive("hist-2", "2026-10-13", "09:00", "12:00", "Statistiques M1", "#ABC-M1-STATS")
+# hist-2 au même jour et aux mêmes heures, sous un intitulé qu'aucune ligne de `Correspondances` ne
+# reconnaît (F-26).
+HIST_2_SANS_REGLE = HIST_2._replace(uid="hist-2-sans-regle", intitule="Atelier fictif sans règle", description="")
 
 # Second cours d'ABC (autre clé tarif), pour une séance « reclassée » dans la même école.
 SEANCE_ECONO = "#ABC-M2-ECONO"
