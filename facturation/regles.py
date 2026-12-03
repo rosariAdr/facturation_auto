@@ -34,7 +34,13 @@ Lecture d'une ligne :
 - `Délai de paiement` est contrôlé dès la lecture : vide, « N jours », « N jours fin de mois »
   ou « fin de mois », N au plus 365 ;
 - `Date limite d'envoi` est un texte libre (« 15 à 12 h ») : une date ou une heure qu'Excel a
-  convertie est refusée.
+  convertie est refusée ;
+- `Tranches`, colonne facultative (F-13b, ADR037 D3), porte la grille horaire d'une école au mode
+  d'heures `tranches` : `09:00-11:00=2 ; 11:15-13:15=2`, chaque tranche `début-fin=heures comptées`
+  (heures en 09:00, 9h ou 9h30, tiret court ou long, valeur décimale à virgule ou à point, « h »
+  final toléré), séparées par « ; ». Elle est contrôlée dès la lecture (`lire_tranches`) ; une
+  tranche illisible, à l'envers, à zéro heure ou qui en chevauche une autre est refusée.
+  `tranches_de_l_ecole(lignes, ecole)` rend la grille d'une école, pour le classement.
 Une valeur qui ne se lit pas lève `ValueError`, qui nomme l'école, la colonne et la valeur :
 une règle n'est jamais devinée. Toutes les erreurs de l'onglet sont rapportées dans une seule
 `ValueError`, pour tout corriger en une fois. Seule exception, dans l'esprit d'ADR031 (une
@@ -58,6 +64,7 @@ import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any, Callable
 
 from facturation.master import ONGLETS_PREVUS
@@ -107,6 +114,8 @@ _REGROUPEMENT = "Regroupement"
 _CANAL = "Canal d'envoi"
 _PJ = "Pièces jointes"
 _NOTES = "Notes"
+# Colonne facultative (F-13b, ADR037 D3) : hors de `COLONNES`, donc jamais exigée.
+COLONNE_TRANCHES = "Tranches"
 
 # Formes reconnues du délai de paiement, comparées après `_forme` (minuscules, espaces réduits).
 _DELAI_JOURS_RE = re.compile(r"([0-9]+) jours?")
@@ -116,6 +125,29 @@ _FORMES_DELAI = (
     "vide (date d'émission + 30 jours, ADR030), « N jours », « N jours fin de mois » "
     f"ou « fin de mois », N au plus {DELAI_MAX_JOURS}"
 )
+
+
+# Une tranche : « 09:00-11:00=2 », heures en 09:00, 9h ou 9h30, tiret court ou long, valeur à virgule
+# ou à point, « h » final toléré.
+_HEURE_TRANCHE = r"(\d{1,2})\s*(?:[:hH]\s*(\d{2})|[hH])"
+_TRANCHE_RE = re.compile(rf"{_HEURE_TRANCHE}\s*[-–]\s*{_HEURE_TRANCHE}\s*=\s*(\d+(?:[.,]\d+)?)\s*[hH]?")
+_FORME_TRANCHES = (
+    "Forme attendue : « 09:00-11:00=2 ; 11:15-13:15=2 » (début-fin=heures comptées, tranches séparées "
+    "par « ; »)"
+)
+
+
+@dataclass(frozen=True)
+class Tranche:
+    """Une tranche horaire d'une école : de `debut` à `fin`, comptée `valeur` heures (F-13b)."""
+
+    debut: time
+    fin: time
+    valeur: Decimal
+
+    def __str__(self) -> str:
+        valeur = format(self.valeur.normalize(), "f").replace(".", ",")
+        return f"{self.debut:%H:%M}-{self.fin:%H:%M}={valeur}"
 
 
 class RegleEcartee(UserWarning):
@@ -330,6 +362,105 @@ def _dernier_jour(annee: int, mois: int) -> date:
     return date(annee, mois, calendar.monthrange(annee, mois)[1])
 
 
+def lire_tranches(valeur: Any) -> tuple[Tranche, ...]:
+    """Grille d'une cellule « Tranches », tranches rangées par heure de début ; () si elle est vide.
+
+    Raises:
+        ValueError: valeur qu'Excel a convertie (heure, date, nombre), tranche illisible, heure
+            impossible, tranche qui finit avant de commencer, comptée zéro heure, ou qui en
+            chevauche une autre. Le message cite la valeur ; l'appelant y ajoute l'école.
+    """
+    if _est_vide(valeur):
+        return ()
+    if not isinstance(valeur, str):
+        if isinstance(valeur, (date, time)):  # datetime compris
+            nature = "heure" if isinstance(valeur, time) else "date"
+            lue = f"a été convertie par Excel en {nature} (« {_horodatage_lisible(valeur)} »)"
+        else:
+            lue = f"vaut « {_texte(valeur)} », qui n'est pas une grille"
+        raise ValueError(
+            f"« {COLONNE_TRANCHES} » {lue}. {_FORME_TRANCHES}, dans une cellule au format Texte."
+        )
+    tranches = []
+    for morceau in (m.strip() for m in valeur.split(";")):
+        if not morceau:
+            continue
+        trouve = _TRANCHE_RE.fullmatch(morceau)
+        if trouve is None:
+            raise ValueError(
+                f"« {COLONNE_TRANCHES} » illisible : « {morceau} » (cellule « {valeur.strip()} »). "
+                f"{_FORME_TRANCHES}."
+            )
+        h1, m1, h2, m2, heures = trouve.groups()
+        try:
+            debut, fin = time(int(h1), int(m1 or 0)), time(int(h2), int(m2 or 0))
+        except ValueError:
+            raise ValueError(
+                f"« {COLONNE_TRANCHES} » : heure impossible dans « {morceau} » (de 00:00 à 23:59)."
+            ) from None
+        if fin <= debut:
+            raise ValueError(f"« {COLONNE_TRANCHES} » : la tranche « {morceau} » finit avant de commencer.")
+        tranche = Tranche(debut, fin, Decimal(heures.replace(",", ".")))
+        if tranche.valeur <= 0:
+            raise ValueError(
+                f"« {COLONNE_TRANCHES} » : la tranche « {morceau} » compte zéro heure. Une tranche compte "
+                "des heures strictement positives : aucun volume horaire n'est inventé."
+            )
+        tranches.append(tranche)
+    tranches.sort(key=lambda t: t.debut)
+    for avant, apres in zip(tranches, tranches[1:]):
+        if apres.debut < avant.fin:
+            raise ValueError(
+                f"« {COLONNE_TRANCHES} » : les tranches {avant} et {apres} se chevauchent ; une même heure "
+                "ne compte qu'une fois."
+            )
+    return tuple(tranches)
+
+
+def _ligne_normalisee(brute: Mapping[str, Any]) -> dict[str, Any]:
+    """La ligne, ses en-têtes lus comme le fait `master` (NFC, sans espaces autour)."""
+    return {unicodedata.normalize("NFC", str(cle)).strip(): valeur for cle, valeur in brute.items()}
+
+
+def _ou(ecole: str, ligne: Mapping[str, Any]) -> str:
+    """L'onglet, l'école et, s'il y en a un, le contrat de la ligne : de quoi retrouver la cellule."""
+    contrat = _texte(ligne.get(_CONTRAT))
+    return f"{ONGLET}, école {ecole}{f', contrat « {contrat} »' if contrat else ''}"
+
+
+def tranches_de_l_ecole(lignes: Iterable[Mapping[str, Any]], ecole: str) -> tuple[Tranche, ...]:
+    """Grille de l'école (son code) : la colonne « Tranches » de ses lignes de `Règles_facturation`.
+
+    Les lignes de l'école sans grille sont ignorées ; () si aucune n'en porte. Deux grilles qui ne
+    diffèrent que par l'écriture (« 9h-11h=2 » et « 09:00-11:00=2 ») sont la même.
+
+    Raises:
+        ValueError: cellule illisible (`lire_tranches`), ou contrats de l'école aux grilles
+            différentes ; le message nomme l'école, le contrat et la colonne.
+    """
+    ecole = _texte(ecole).upper()
+    grilles: dict[tuple[Tranche, ...], str] = {}
+    for ligne in map(_ligne_normalisee, lignes):
+        if _texte(ligne.get(_ECOLE)).upper() != ecole:
+            continue
+        try:
+            grille = lire_tranches(ligne.get(COLONNE_TRANCHES))
+        except ValueError as exc:
+            raise ValueError(f"{_ou(ecole, ligne)} : {exc}") from exc
+        if grille:
+            grilles.setdefault(grille, _texte(ligne.get(_CONTRAT)))
+    if len(grilles) > 1:
+        # shortcut: une seule grille par école ; si une école en a une par contrat, la choisir par la
+        # « Réf. contrat » du tarif de la séance.
+        detail = " | ".join(f"contrat « {c or 'sans n°'} » : {' ; '.join(map(str, g))}" for g, c in grilles.items())
+        raise ValueError(
+            f"{ONGLET}, école {ecole} : colonne « {COLONNE_TRANCHES} » différente selon le contrat ({detail}). "
+            "Une seule grille par école est prise en charge : alignez les grilles, ou classez ces séances à "
+            "la main."
+        )
+    return next(iter(grilles), ())
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Règles par école
 # ──────────────────────────────────────────────────────────────────────
@@ -366,6 +497,10 @@ def _lire_regle(ligne: Mapping[str, Any], ecole: str) -> tuple[RegleEcole | None
     except ValueError as exc:
         erreurs.append(f"{ONGLET}, école {ecole} : {exc}")
     date_limite = lire(_date_limite, ligne, ecole)
+    try:
+        lire_tranches(ligne.get(COLONNE_TRANCHES))  # contrôlée dès la lecture, pour que le message nomme l'école
+    except ValueError as exc:
+        erreurs.append(f"{_ou(ecole, ligne)} : {exc}")
     par_contrat = lire(_oui_non, ligne, _PAR_CONTRAT, ecole)
     bc_requis = lire(_oui_non, ligne, _BC, ecole)
     colonne_jour = lire(_valeur_de_liste, ligne, _JOUR, ecole, COLONNE_JOUR, COLONNE_JOUR_DEFAUT)
@@ -396,7 +531,7 @@ def _verifier_colonnes(ligne: Mapping[str, Any]):
     if not manquantes:
         return
     s = _pluriel(len(manquantes))
-    inconnues = [c for c in ligne if c not in COLONNES]
+    inconnues = [c for c in ligne if c not in COLONNES and c != COLONNE_TRANCHES]
     indice = (
         f" Colonne{_pluriel(len(inconnues))} hors du schéma, peut-être mal orthographiée"
         f"{_pluriel(len(inconnues))} : {_liste(inconnues)}."
@@ -493,7 +628,7 @@ def regles_par_ecole(lignes: Iterable[Mapping[str, Any]]) -> dict[tuple[str, str
     contrats: dict[str, list[str]] = {}  # école → n° de contrat de chacune de ses lignes
     precedente = ""
     for brute in lignes:
-        ligne = {unicodedata.normalize("NFC", str(cle)).strip(): valeur for cle, valeur in brute.items()}
+        ligne = _ligne_normalisee(brute)
         if all(_est_vide(v) for v in ligne.values()):
             continue
         _verifier_colonnes(ligne)
