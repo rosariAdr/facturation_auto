@@ -88,7 +88,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - `registre --trous` dit que le registre est vide quand le MASTER porte déjà des N° (`Sessions`), propose la reprise de l'historique, liste toujours les numéros manquants et rend 3 ; `registre` signale « à compléter » une facture sans date d'émission ou sans échéance.
 - `tache etat` répond en français quand la tâche n'est pas installée (la réponse du Planificateur suit la langue de Windows).
 - L'émission avertit, sans bloquer, quand une ligne de `Cours` porte plus d'heures facturées que dispensées (D6b : l'outil ne tient pas « Heures dispensées »).
-- L'aperçu de la facture (`facture.apercu`) n'a plus de virgule doublée ni pendante dans les adresses. Celui d'un brouillon bloqué, dans l'aperçu du mois (`preparation.py`, hors du périmètre de F-26b), garde l'ancienne jonction : à reprendre dans un ticket qui possède ce fichier.
+- L'aperçu de la facture (`facture.apercu`) n'a plus de virgule doublée ni pendante dans les adresses, ni celui d'un brouillon bloqué dans l'aperçu du mois (`preparation.py`, repris après la fusion de F-26).
 
 ### Corrigé (F-26, séances non reconnues : alertes justes)
 - `recontroler` : une ligne facturée sans pièce dont la séance est dans l'agenda, même jour, mêmes heures, mais non reconnue, est « non reconnue » (nouvelle nature, écarts nuls), plus « supprimée » ; une séance vraiment retirée reste « supprimée ».
