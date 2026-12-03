@@ -1,6 +1,6 @@
 # ADR — Architecture Decision Records
 
-**Dernière mise à jour** : 2026-12-02
+**Dernière mise à jour** : 2026-12-03
 
 > **Ce fichier fait foi pour toutes les décisions du projet** (ADR025). Il réunit les ADR001 à 011 (v1), les ADR012 à 024 (v2, rapatriés du journal de décisions Notion le 23/11/2026) et les décisions suivantes. Notion n'en garde que l'index.
 >
@@ -50,7 +50,8 @@
 | ADR034 | État d'exécution et émission | Acté (28/11/2026) |
 | ADR035 | Tâche quotidienne et notifications | Acté (28/11/2026) |
 | ADR036 | Valeurs métier du lot 1 validées le 28/11/2026 | Acté (28/11/2026), point (b) tranché par ADR037 |
-| ADR037 | Directives du 02/12/2026 : gabarit, tranches, dossiers, messages, calendrier | Acté (02/12/2026) |
+| ADR037 | Directives du 02/12/2026 : gabarit, tranches, dossiers, messages, calendrier | Acté (02/12/2026), critère de F-28 précisé par ADR038 |
+| ADR038 | Facture d'une école rangée dans le classeur d'un autre dossier | Acté (03/12/2026) |
 
 ---
 
@@ -809,3 +810,27 @@ Les recettes sur copie des 30/11 et 01/12/2026 ont laissé des décisions à Adr
 - Onglet dédié aux tranches (proposé) : écarté au profit d'une colonne de `Règles_facturation`.
 - Renommer les dossiers d'école au code : écarté (colonne « Dossier »).
 - Tenir « Statut » et « Heures dispensées » de `Cours` : écarté.
+
+---
+
+## ADR038 — Facture d'une école rangée dans le classeur d'un autre dossier
+
+**Date** : 2026-12-03
+**Statut** : Acté ; précise le critère de F-28 accepté par l'ADR037 (D7) ; le refus quand plusieurs classeurs portent la série est `💡 [proposé — à valider]`
+
+### Contexte
+Le critère de F-28 accepté le 02/12/2026 voulait que l'émission refuse de créer un classeur quand un autre classeur de l'entité porte déjà des factures de l'école. Pendant F-28, le cas s'est précisé : une école sans classeur à elle, dont un onglet de sa série (ex. fictif `R_ABC009`) est rangé dans le classeur d'une autre école. Adrian a tranché le 03/12/2026.
+
+### Décision
+- Une facture d'une école ne devrait pas se trouver dans le classeur d'une autre école. Si le cas se présente, la nouvelle facture entre dans le classeur qui porte déjà la série, à la suite (`R_ABC010` après `R_ABC009`), et son PDF à côté. Aucun second classeur n'est créé.
+- Une alerte, non bloquante, s'affiche dans l'aperçu et à l'émission : ce qui a été trouvé, ce qui a été fait, ce qu'il faut trancher (renseigner la colonne « Dossier » de l'école, ou déplacer l'onglet s'il est mal rangé). Elle est notée dans le journal de l'émission.
+- `💡 [proposé — à valider]` Si plusieurs classeurs d'autres dossiers portent la série, l'outil refuse et ne choisit pas.
+
+### Conséquences
+- Critère de F-28 mis à jour dans `references/ROADMAP.md` ; code livré par F-28 (PR n° 35).
+- Le classeur retenu sert partout : aperçu, numérotation, écriture, PDF.
+- Une émission reprise dont le classeur a changé depuis la réservation du N° est bloquée : rien n'est écrit ailleurs.
+
+### Alternatives écartées
+- Refuser l'émission (critère accepté le 02/12/2026) : remplacé par la décision ci-dessus.
+- Créer un nouveau classeur dans un dossier au nom du code : c'est le défaut constaté à la recette (deux classeurs pour une école).
