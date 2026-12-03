@@ -173,6 +173,7 @@ L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en
 | Canal d'envoi | Mail, portail fournisseur, plateforme de l'école, courrier |
 | Pièces jointes | Ex. `PDF`, `PDF + récapitulatif` |
 | Notes | Mentions particulières demandées par l'école |
+| Tranches *(facultative)* | Grille horaire de l'école, lue pour ses lignes de `Correspondances` au mode d'heures `tranches` (ADR037 D3, ADR039, F-13b). Propre à l'école et à l'utilisateur : elle ne se lit que dans ce MASTER, sans valeur par défaut ni table commune ; vide, les heures ne sont pas tranchées. `💡 [proposé — à valider]` Syntaxe : `début-fin=heures comptées`, tranches séparées par « ; » (ex. fictifs `09:00-12:30=3`, `09:00-11:00=2 ; 11:15-13:15=2` ; heures en `09:00`, `9h` ou `9h30`, valeur à virgule ou à point). Une séance compte la valeur de chaque tranche qu'elle couvre (elle commence au plus tard au début de la tranche et finit au plus tôt à sa fin), quelle que soit sa durée d'agenda ; si elle n'en couvre aucune, ou si elle en entame une sans la couvrir, elle va dans la file à classer : jamais à zéro heure, jamais découpée par l'outil (ADR039). Une cellule illisible, une tranche à l'envers, à zéro heure ou qui en chevauche une autre est refusée en nommant l'école et le contrat. Une seule grille par école : deux contrats aux grilles différentes mettent ses séances à classer |
 
 **Lecture par l'outil** (`facturation/regles.py`) : textes lus sans les espaces autour, `Statut lot`, `Rythme`, `Colonne Jour` et `Regroupement` sans tenir compte de la casse ; `oui` / `non` ou un booléen Excel. Une valeur illisible donne une erreur qui nomme l'école, la colonne et la valeur, et toutes les erreurs de l'onglet sont rapportées ensemble : une règle n'est jamais devinée. Seule exception : la ligne illisible d'une école `Plus tard` ou `Hors facturation` est écartée avec un avertissement, sans retenir les autres ; l'audit garde alors cette école hors facturation, en lisant son `Statut lot` sur la ligne telle quelle.
 
@@ -188,7 +189,7 @@ L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en
 | Module | Module ou matière |
 | Promotion | Classe ou groupe |
 | Clé tarif | Ligne de `Tarifs` à appliquer |
-| Mode heures | `agenda` (défaut), `coefficient` ou `forfait` |
+| Mode heures | `agenda` (défaut), `coefficient`, `forfait` ou `tranches` (`💡 [proposé — à valider]` : grille de la colonne `Tranches` de `Règles_facturation`, valeur ignorée) |
 | Valeur | Coefficient (ex. `0.875` pour 7/8) ou nombre d'heures du forfait |
 | Gardée le | Date à laquelle Adrian a gardé cette règle (ADR028) |
 | Notes | Justification |

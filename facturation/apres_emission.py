@@ -233,7 +233,7 @@ def _examinees(pieces: Sequence[PieceEmission], lignes_registre: Sequence[LigneR
 def _classees(seances: Sequence[Seance], lu: Master, par_decision: Mapping[str, Decision]) -> dict[str, SeanceClassee]:
     """Séances classées, par clé de séance, l'école ramenée à son code (§ 15) ; une décision
     `classer` du mois l'emporte sur `Correspondances`, comme à la préparation (F-16b)."""
-    classees, _ = classer(seances, lu.correspondances)
+    classees, _ = classer(seances, lu.correspondances, regles_facturation=lu.regles_facturation, ecoles=lu.ecoles)
     reconnues = {id(c.seance): c for c in classees}
     index: dict[str, SeanceClassee] = {}
     for s in seances:

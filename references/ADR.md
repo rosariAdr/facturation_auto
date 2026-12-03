@@ -50,8 +50,9 @@
 | ADR034 | État d'exécution et émission | Acté (28/11/2026) |
 | ADR035 | Tâche quotidienne et notifications | Acté (28/11/2026) |
 | ADR036 | Valeurs métier du lot 1 validées le 28/11/2026 | Acté (28/11/2026), point (b) tranché par ADR037 |
-| ADR037 | Directives du 02/12/2026 : gabarit, tranches, dossiers, messages, calendrier | Acté (02/12/2026), critère de F-28 précisé par ADR038 |
+| ADR037 | Directives du 02/12/2026 : gabarit, tranches, dossiers, messages, calendrier | Acté (02/12/2026), critère de F-28 précisé par ADR038, D3 précisé par ADR039 |
 | ADR038 | Facture d'une école rangée dans le classeur d'un autre dossier | Acté (03/12/2026) |
+| ADR039 | Tranches horaires : couverture d'une tranche, séance entamée en file à classer | Acté (03/12/2026) |
 
 ---
 
@@ -834,3 +835,29 @@ Le critère de F-28 accepté le 02/12/2026 voulait que l'émission refuse de cr�
 ### Alternatives écartées
 - Refuser l'émission (critère accepté le 02/12/2026) : remplacé par la décision ci-dessus.
 - Créer un nouveau classeur dans un dossier au nom du code : c'est le défaut constaté à la recette (deux classeurs pour une école).
+
+---
+
+## ADR039 — Tranches horaires : couverture d'une tranche, séance entamée en file à classer
+
+**Date** : 2026-12-03
+**Statut** : Acté (03/12/2026), décision d'Adrian ; précise D3 de l'ADR037. La syntaxe de la colonne « Tranches » et sa combinaison avec la colonne « Mode heures » de `Correspondances` restent `💡 [proposé — à valider]`
+
+### Contexte
+D3 (ADR037) veut que les bornes et la valeur des tranches d'une école se lisent dans une colonne de `Règles_facturation`, que chaque tranche couverte compte pour sa valeur, et qu'une séance plus courte qu'une tranche, ou hors tranche, aille dans la file à classer. Pendant F-13b, deux points restaient ouverts : ce que veut dire « couvrir », et le sort d'une séance qui couvre une tranche et en entame une autre sans la couvrir (exemple fictif : séance de 9 h à 12 h, tranches `09:00-11:00=2` et `11:15-13:15=2`). Ce second point change les heures facturées (2 h, ou rien tant qu'Adrian n'a pas classé la séance). Adrian a tranché le 03/12/2026.
+
+### Décision
+- Les tranches sont propres à chaque école et à chaque utilisateur. Elles se lisent dans le seul onglet `Règles_facturation` du MASTER de l'utilisateur (un MASTER par profil et par entité, ADR001, ADR014) : aucune valeur par défaut, aucune table commune, rien en dur dans le code. Deux utilisateurs peuvent avoir des tranches différentes pour la même école.
+- Par défaut, les heures ne sont pas tranchées. C'est l'utilisateur qui décrit, pour une école, chaque tranche par son créneau et sa valeur (exemple fictif : `09:00-12:30=3`, « de 9 h à 12 h 30, 3 heures comptées »). Sans tranches au MASTER pour une école, les modes agenda, coefficient et forfait ne changent pas.
+- Une séance couvre une tranche si elle commence au plus tard au début de la tranche et finit au plus tôt à sa fin, heures de l'agenda. Chaque tranche couverte compte pour sa valeur, quelle que soit la durée d'agenda ; deux tranches couvertes en comptent deux ; le temps d'agenda hors des tranches ne compte pas (avec `09:00-11:00=2 ; 11:15-13:15=2`, des séances de 9 h de 2 h 15 et de 4 h 30 comptent 2 h et 4 h).
+- Une séance qui ne couvre aucune tranche va dans la file à classer, jamais à zéro heure.
+- Une séance qui entame une tranche sans la couvrir va dans la file à classer, même si elle en couvre une autre : l'outil ne découpe jamais une séance de lui-même. Finir à l'heure où une tranche commence, ou commencer à l'heure où elle finit, n'est pas l'entamer.
+
+### Conséquences
+- Code livré par F-13b : `heures.tranches_couvertes` et `heures.tranches_entamees`, raisons « hors tranche » et « tranche entamée » de la file à classer (`classement.py`), lecture de la colonne par `regles.lire_tranches` et `regles.tranches_de_l_ecole`.
+- `references/MASTER_SCHEMA.md` décrit la colonne facultative « Tranches » de `Règles_facturation` et le mode `tranches` de `Correspondances`.
+- La séance mise à classer se classe à la main (`facturation classer`, décision du mois), par exemple au forfait.
+
+### Alternatives écartées
+- Compter les tranches couvertes et ignorer la tranche entamée (lecture littérale du critère de F-13b) : écartée, elle découperait la séance à la place de l'utilisateur.
+- Grille de tranches commune ou par défaut, dans le code ou partagée entre utilisateurs : écartée, les tranches dépendent de l'école et de l'utilisateur.

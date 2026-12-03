@@ -720,7 +720,8 @@ def auditer(*, entite: str, du: date, au: date, seances: Sequence[Seance], maste
     du, au = _controler_periode(du, au)
     _controler_fuseau(maintenant)
     regles = regles_par_ecole(master.regles_facturation)
-    classees_brutes, a_classer = classer(seances, master.correspondances)
+    classees_brutes, a_classer = classer(seances, master.correspondances,
+                                         regles_facturation=master.regles_facturation, ecoles=master.ecoles)
     codes_correspondances = _codes_correspondances(master)
     lignes, illisibles = lire_sessions(master)
     classees = [_avec_code(classee, codes_correspondances) for classee in classees_brutes]

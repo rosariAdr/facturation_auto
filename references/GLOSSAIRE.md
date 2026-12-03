@@ -29,7 +29,7 @@
 | **File à classer** | Créneaux que l'outil ne reconnaît pas ; jamais facturés par défaut. | ADR028 |
 | **Franchise en base** | Régime de TVA de l'émetteur : pas de TVA facturée, mention de l'article 293 B du CGI. | ADR030 |
 | **Gabarit** | Classeur de mise en page sans aucune donnée (`facturation/assets/PCF_facture_standard.xlsx`, onglet `MODELE`). | `FORMAT.md` |
-| **Heures facturables** | Heures retenues sur la facture : celles de l'agenda, ou un calcul (coefficient, forfait) défini dans Correspondances. | F-13 |
+| **Heures facturables** | Heures retenues sur la facture : celles de l'agenda, ou un calcul (coefficient, forfait) défini dans Correspondances, ou les tranches de l'école lues dans Règles_facturation (mode « tranches »). | F-13, F-13b |
 | **Journal Sessions** | Onglet du MASTER qui garde une ligne par séance facturée ; piste d'audit. | ADR003 |
 | **Lot** | Étape de livraison du projet (0 socle, 1 moteur, 2 appli, 3 Parv, 4 plus tard). | `ROADMAP.md` |
 | **MASTER** | Classeur `<ENTITE>_MASTER.xlsx` de chaque entité : source de vérité des données réelles. | ADR005, ADR026 |
