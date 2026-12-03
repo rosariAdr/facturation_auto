@@ -145,6 +145,19 @@ def test_onglet_de_regles_vide_signale(tmp_path, surcharge, onglet):
     assert len(attentions) == 1, _constats(p)
 
 
+def test_correspondances_vides_ne_promettent_pas_zero_facture(tmp_path):
+    """Revue croisée — sans `Correspondances`, une séance classée à la main (décision « classer » du journal)
+    donne encore son brouillon : le constat dit qu'il faudra tout classer, pas qu'aucune facture ne sortira.
+    Sans `Règles_facturation`, aucune école n'est au lot 1 : là, « aucune facture » reste juste."""
+    sans_corr = aide.installer(tmp_path / "corr", correspondances=[])
+    [constat] = [c for c in _constats(sans_corr, verification.ATTENTION) if "Correspondances" in c]
+    assert "aucune facture" not in constat and "facturation classer" in constat, constat
+
+    sans_regles = aide.installer(tmp_path / "regles", regles=[])
+    [constat] = [c for c in _constats(sans_regles, verification.ATTENTION) if "Règles_facturation" in c]
+    assert "ne préparera aucune facture" in constat, constat
+
+
 # ──────────────────────────────────────────────────────────────────────
 # École à cycle du lot sans date limite d'envoi
 # ──────────────────────────────────────────────────────────────────────
@@ -212,6 +225,29 @@ def test_ecole_hors_lot_plus_dite_sans_coordonnees(tmp_path, statut):
     ecartee = aide.regle("VIDE", statut, **{"Rythme": "trimestriel"})
     p = aide.installer(tmp_path / "ecartee", regles=[*aide.regles_standard(), ecartee])
     assert not any("VIDE" in c for c in _sans_coordonnees(p)), _constats(p)
+
+
+def test_ecole_au_lot_par_un_contrat_et_plus_tard_par_un_autre_reste_sans_coordonnees(tmp_path):
+    """Revue croisée — VIDE a deux contrats, C1 au lot 1 et C2 `Plus tard` : C1 sera facturé, donc VIDE reste
+    « sans coordonnées » (une ligne hors lot ne suffit pas à sortir l'école du lot)."""
+    regles = [*aide.regles_standard(), aide.regle("VIDE", **{"N° de contrat": "C1"}),
+              aide.regle("VIDE", "Plus tard", **{"N° de contrat": "C2"})]
+    p = aide.installer(tmp_path, regles=regles)
+    assert any("VIDE" in c for c in _sans_coordonnees(p)), _constats(p)
+
+
+def _incomplets(p) -> list[str]:
+    return [c for c in _constats(p, verification.ATTENTION) if "destinataires incomplets" in c]
+
+
+def test_ecole_hors_lot_au_destinataire_partiel_plus_dite_incomplete(tmp_path):
+    """Revue croisée — ECO, remise à plus tard, a un nom de destinataire mais aucune adresse : elle n'est pas
+    facturée, elle n'est donc pas dite « destinataire incomplet » ; au lot 1, elle l'est toujours (garde)."""
+    for dossier, statut, attendu in (("au_lot", "Lot 1", True), ("plus_tard", "Plus tard", False)):
+        p = aide.installer(tmp_path / dossier, regles=[aide.regle("ABC"), aide.regle("ECO", statut)])
+        for colonne in ("Adresse L1", "Adresse L2"):
+            aide.changer_coordonnee(p.master, "Destinataire", "ECO", colonne, None)
+        assert any("ECO" in c for c in _incomplets(p)) is attendu, (statut, _constats(p))
 
 
 # ──────────────────────────────────────────────────────────────────────

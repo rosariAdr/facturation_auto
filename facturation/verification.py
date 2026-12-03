@@ -21,8 +21,9 @@ Depuis F-26b (recettes du 30/11 et du 01/12/2026), elle signale aussi : en ERREU
 dans un dépôt git (que les autres commandes refusent, `chemins.refuser_racine_dans_un_depot`) ; en
 ATTENTION, le fichier de verrou d'Excel ou de LibreOffice laissé à côté du MASTER ou d'un classeur d'école,
 avec sa date (`master.fichier_d_ouverture`), un onglet `Règles_facturation` ou `Correspondances` vide ou
-absent (aucune facture ne serait préparée) et une école à cycle du lot sans `Date limite d'envoi`. Une école
-`Plus tard` ou `Hors facturation` n'est plus dite « sans coordonnées » ni « incomplète ».
+absent (sans règles, aucune facture ne serait préparée ; sans correspondances, chaque séance serait à classer
+à la main) et une école à cycle du lot sans `Date limite d'envoi`. Une école `Plus tard` ou `Hors facturation`
+n'est plus dite « sans coordonnées » ni « incomplète ».
 
 Rien n'est écrit : la vérification ne fait que lire.
 """
@@ -192,14 +193,16 @@ def _verifier_lecture_et_fidelite(profil: Profil) -> list[Constat]:
         for onglet, message in lu.suivi_invalide.items():
             constats.append(Constat(ATTENTION, "MASTER", f"onglet de suivi « {onglet} » ignoré : {message}"))
         # Première cause de la recette du 30/11 : sans elles, « aucune facture à préparer », sans autre mot.
+        # Sans Correspondances, une séance classée à la main (décision « classer ») donne encore son brouillon.
         for onglet, lignes, effet in (
-            ("Règles_facturation", lu.regles_facturation, "aucune école n'est au lot 1"),
-            ("Correspondances", lu.correspondances, "aucune séance de l'agenda n'est reconnue"),
+            ("Règles_facturation", lu.regles_facturation,
+             "aucune école n'est au lot 1, `preparer` ne préparera aucune facture"),
+            ("Correspondances", lu.correspondances,
+             "aucune séance de l'agenda n'est reconnue d'office, chacune devra être classée à la main "
+             "(`facturation classer`)"),
         ):
             if not lignes:
-                constats.append(Constat(
-                    ATTENTION, onglet, f"onglet vide ou absent du MASTER : {effet}, `preparer` ne préparera aucune facture",
-                ))
+                constats.append(Constat(ATTENTION, onglet, f"onglet vide ou absent du MASTER : {effet}"))
     try:
         pertes = master.fidelite_aller_retour(profil.master)
     except (master.MasterInvalide, OSError) as exc:

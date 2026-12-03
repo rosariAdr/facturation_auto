@@ -1312,6 +1312,12 @@ def test_f26b_trous_sur_registre_vide_le_dit(tmp_path, commande):
     code, sortie, erreur = commande(neuve, "registre", "--trous")
     assert code == 0 and "vide" not in sortie.casefold(), sortie + erreur
 
+    # Revue croisée : le registre vide ne masque pas les trous des N° du MASTER (la reprise ne les comble pas).
+    trou = _installer(tmp_path / "trou", factures=[], sessions=[_session("R_ABC001", 90), _session("R_ABC003", 90)])
+    code, sortie, erreur = commande(trou, "registre", "--trous")
+    assert "vide" in sortie.casefold() and "reprendre-historique" in sortie, sortie + erreur
+    assert "R_ABC002" in sortie and "Aucun :" not in sortie and code == 3, sortie + erreur
+
 
 def test_f26b_facture_sans_date_d_emission_ni_echeance_a_completer(tmp_path, commande):
     """F-26b — après la reprise, `registre` annonçait « 0 anomalie » pour des factures sans date d'émission
