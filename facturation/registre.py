@@ -1252,18 +1252,25 @@ def _ecrire(profil: Profil, operation: Operation, apercu_valide: Any = None) -> 
     return sauvegarde
 
 
-def _operation_mise_a_jour(n_facture: str, champs: Mapping[str, Any], remplacer: bool) -> Operation:
+def _operation_mise_a_jour(n_factures: Sequence[str], champs: Mapping[str, Any], remplacer: bool) -> Operation:
+    """Mêmes champs sur chaque N°, dans l'ordre donné ; l'aperçu est la liste des changements de chacun.
+    Un refus sur l'un des N° lève avant tout enregistrement : rien n'est écrit pour les autres (F-28)."""
     def operation(wb: Workbook) -> _Resultat:
         ws = _onglet(wb)
-        _, numero, changements, ecrites = _modifier(ws, n_facture, remplacer=remplacer, champs=champs)
-        resultat = _Resultat(apercu=changements, rien=f"N° {numero} : rien ne change (valeurs déjà saisies)")
-        resultat.cellules = {(ONGLET, coordonnee): valeur for coordonnee, valeur in ecrites.items()}
-        if changements:
-            resultat.evenements.append((
-                numero,
-                {colonne: avant for colonne, (avant, _) in changements.items()},
-                {colonne: apres for colonne, (_, apres) in changements.items()},
-            ))
+        resultat = _Resultat(apercu=[])
+        numeros = []
+        for n_facture in n_factures:
+            _, numero, changements, ecrites = _modifier(ws, n_facture, remplacer=remplacer, champs=champs)
+            numeros.append(numero)
+            resultat.apercu.append(changements)
+            resultat.cellules.update({(ONGLET, coordonnee): valeur for coordonnee, valeur in ecrites.items()})
+            if changements:
+                resultat.evenements.append((
+                    numero,
+                    {colonne: avant for colonne, (avant, _) in changements.items()},
+                    {colonne: apres for colonne, (_, apres) in changements.items()},
+                ))
+        resultat.rien = f"N° {', '.join(numeros)} : rien ne change (valeurs déjà saisies)"
         return resultat
 
     return operation
@@ -1277,13 +1284,40 @@ def _champs_mise_a_jour(date_envoi: date | None, date_paiement: date | None, not
     return champs
 
 
+def apercu_mises_a_jour(profil: Profil, n_factures: Sequence[str], *, date_envoi: date | None = None,
+                        date_paiement: date | None = None, note: str | None = None,
+                        remplacer: bool = False) -> list[dict[str, tuple[Any, Any]]]:
+    """Ce que ferait `mettre_a_jour_factures`, sans rien écrire : pour chaque N°, dans l'ordre donné,
+    {colonne : (avant, après)} (vide si rien ne change). Mêmes refus que `modifier_ligne`."""
+    champs = _champs_mise_a_jour(date_envoi, date_paiement, note)
+    return _a_blanc(profil, _operation_mise_a_jour(n_factures, champs, remplacer)).apercu
+
+
 def apercu_mise_a_jour(profil: Profil, n_facture: str, *, date_envoi: date | None = None,
                        date_paiement: date | None = None, note: str | None = None,
                        remplacer: bool = False) -> dict[str, tuple[Any, Any]]:
     """Ce que ferait `mettre_a_jour_registre`, sans rien écrire : {colonne : (avant, après)}
     (vide si rien ne change). Mêmes refus que `modifier_ligne`."""
+    return apercu_mises_a_jour(profil, [n_facture], date_envoi=date_envoi, date_paiement=date_paiement, note=note,
+                               remplacer=remplacer)[0]
+
+
+def mettre_a_jour_factures(profil: Profil, n_factures: Sequence[str], *, date_envoi: date | None = None,
+                           date_paiement: date | None = None, note: str | None = None,
+                           remplacer: bool = False, confirme: bool,
+                           apercu_valide: Sequence[Mapping[str, tuple[Any, Any]]] | None = None) -> Path:
+    """`mettre_a_jour_registre` sur plusieurs N° en une écriture (F-28 : registre repris) : un seul
+    verrou, une seule sauvegarde, un événement `registre` par facture qui change. Tout ou rien : un
+    refus sur l'un des N° n'écrit rien pour les autres. `apercu_valide` : ce que `apercu_mises_a_jour`
+    a montré et qui a été validé.
+
+    Raises:
+        ValueError, RegistreInvalide, master.MasterVerrouille, EcritureNonConforme: comme
+            `mettre_a_jour_registre`.
+    """
+    _confirmation(confirme)
     champs = _champs_mise_a_jour(date_envoi, date_paiement, note)
-    return _a_blanc(profil, _operation_mise_a_jour(n_facture, champs, remplacer)).apercu
+    return _ecrire(profil, _operation_mise_a_jour(n_factures, champs, remplacer), apercu_valide)
 
 
 def mettre_a_jour_registre(profil: Profil, n_facture: str, *, date_envoi: date | None = None,
@@ -1309,9 +1343,9 @@ def mettre_a_jour_registre(profil: Profil, n_facture: str, *, date_envoi: date |
         EcritureNonConforme: après l'enregistrement, relecture non conforme ou impossible, ou
             journal qui ne s'écrit pas ; le MASTER est écrit.
     """
-    _confirmation(confirme)
-    champs = _champs_mise_a_jour(date_envoi, date_paiement, note)
-    return _ecrire(profil, _operation_mise_a_jour(n_facture, champs, remplacer), apercu_valide)
+    return mettre_a_jour_factures(profil, [n_facture], date_envoi=date_envoi, date_paiement=date_paiement, note=note,
+                                  remplacer=remplacer, confirme=confirme,
+                                  apercu_valide=None if apercu_valide is None else [apercu_valide])
 
 
 def codes_ecoles(master: Master) -> list[str]:

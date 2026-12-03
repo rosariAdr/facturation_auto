@@ -2,8 +2,8 @@
 
     facturation registre [--ecole X] [--mois AAAA-MM] [--echues] [--trous] [--profil CHEMIN]
     facturation registre initialiser [--reprendre-historique] [--oui] [--profil CHEMIN]
-    facturation registre envoyee N° --le DATE [--remplacer] [--oui] [--profil CHEMIN]
-    facturation registre payee N° --le DATE [--remplacer] [--oui] [--profil CHEMIN]
+    facturation registre envoyee N° [N° …] --le DATE [--remplacer] [--oui] [--profil CHEMIN]
+    facturation registre payee N° [N° …] --le DATE [--remplacer] [--oui] [--profil CHEMIN]
     facturation registre note N° "texte" [--remplacer] [--oui] [--profil CHEMIN]
     facturation registre manquant N° --raison "texte" [--oui] [--profil CHEMIN]
 
@@ -25,6 +25,8 @@ Lectures retenues (validées par Adrian le 28/11/2026) :
   seulement, s'il est donné), et rend 3 s'il y en a (une raison est à noter, ADR029), 0 sinon ; sur un
   registre vide alors que le MASTER porte des N° (Sessions), il le dit, propose la reprise de l'historique,
   liste les numéros manquants comme ailleurs et rend 3 (F-26b) ;
+- `envoyee` et `payee` prennent plusieurs N° (registre repris, F-28) : une même date pour tous, un aperçu
+  par facture, une seule question et une seule écriture ; un refus sur l'un des N° n'écrit rien ;
 - un MASTER ouvert est refusé avant la question ; une réponse autre que « oui » (ou la fin de
   l'entrée) n'écrit rien et rend 1 ; ce qui est écrit est ce qui a été montré (§ 1.3) : un MASTER
   modifié pendant la question refuse l'écriture (code 1) ;
@@ -81,11 +83,12 @@ def ajouter(sous) -> None:
     initialiser.set_defaults(func=_initialiser)
 
     for nom, aide, fonction in (
-        ("envoyee", "Noter la date d'envoi d'une facture", _envoyee),
-        ("payee", "Noter la date de paiement d'une facture", _payee),
+        ("envoyee", "Noter la date d'envoi d'une ou plusieurs factures", _envoyee),
+        ("payee", "Noter la date de paiement d'une ou plusieurs factures", _payee),
     ):
         action = actions.add_parser(nom, help=aide)
-        action.add_argument("numero", metavar="N°", help="N° de la facture, ex. R_ABC001")
+        action.add_argument("numeros", metavar="N°", nargs="+",
+                            help="N° des factures, ex. R_ABC001 R_ABC002 (même date pour toutes)")
         action.add_argument("--le", required=True, type=argument_date, metavar="DATE",
                             help="Date, JJ/MM/AAAA ou AAAA-MM-JJ")
         action.add_argument("--remplacer", action="store_true", help=_AIDE_REMPLACER)
@@ -407,40 +410,45 @@ def _ecrire(ecriture) -> int:
     return 0
 
 
-def _mettre_a_jour(args: argparse.Namespace, **champs: Any) -> int:
+def _mettre_a_jour(args: argparse.Namespace, numeros: Sequence[str], **champs: Any) -> int:
     from facturation import registre
 
     profil = _profil_pour_ecrire(args)
     if profil is None:
         return 1
     try:
-        changements = registre.apercu_mise_a_jour(profil, args.numero, remplacer=args.remplacer, **champs)
+        apercu = registre.apercu_mises_a_jour(profil, numeros, remplacer=args.remplacer, **champs)
     except _erreurs_attendues() as exc:
         _erreur(exc)
         return 1
-    numero = _cle(args.numero)
-    if not changements:
-        print(f"Facture {numero} : rien ne change (valeurs déjà saisies) ; rien n'a été écrit.")
+    cles = [_cle(n) for n in numeros]
+    if not any(apercu):
+        print(f"Facture{'s' if len(cles) > 1 else ''} {', '.join(cles)} : rien ne change (valeurs déjà saisies) ; "
+              "rien n'a été écrit.")
         return 0
-    print(f"Registre — facture {numero} :")
-    for colonne, (avant, apres) in changements.items():
-        print(f"  {colonne} : {_valeur(avant)} → {_valeur(apres)}")
+    for numero, changements in zip(cles, apercu):
+        if not changements:
+            print(f"Registre — facture {numero} : rien ne change (valeurs déjà saisies)")
+            continue
+        print(f"Registre — facture {numero} :")
+        for colonne, (avant, apres) in changements.items():
+            print(f"  {colonne} : {_valeur(avant)} → {_valeur(apres)}")
     if not _valider(args):
         return 1
-    return _ecrire(lambda: registre.mettre_a_jour_registre(
-        profil, args.numero, remplacer=args.remplacer, confirme=True, apercu_valide=changements, **champs))
+    return _ecrire(lambda: registre.mettre_a_jour_factures(
+        profil, numeros, remplacer=args.remplacer, confirme=True, apercu_valide=apercu, **champs))
 
 
 def _envoyee(args: argparse.Namespace) -> int:
-    return _mettre_a_jour(args, date_envoi=args.le)
+    return _mettre_a_jour(args, args.numeros, date_envoi=args.le)
 
 
 def _payee(args: argparse.Namespace) -> int:
-    return _mettre_a_jour(args, date_paiement=args.le)
+    return _mettre_a_jour(args, args.numeros, date_paiement=args.le)
 
 
 def _note(args: argparse.Namespace) -> int:
-    return _mettre_a_jour(args, note=args.texte)
+    return _mettre_a_jour(args, [args.numero], note=args.texte)
 
 
 def _manquant(args: argparse.Namespace) -> int:
