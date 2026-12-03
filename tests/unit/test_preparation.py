@@ -1504,3 +1504,17 @@ def test_t_prp_74_brouillon_bloque_ne_prend_pas_de_numero_probable(tmp_path):
     c1, c2 = brouillon(prep, "ABC-2026-12-CT0001"), brouillon(prep, "ABC-2026-12-CT0002")
     assert (c1.statut, c2.statut) == ("bloqué", "prêt")
     assert (c1.numero_probable, c2.numero_probable) == (None, "R_ABC001")
+
+
+@pytest.mark.parametrize(("donnees", "attendu"), [
+    ({"nom": "ÉCOLE FICTIVE A", "adresse_l1": "1 rue de l'Exemple,", "adresse_l2": "00000 Villefictive"},
+     "ÉCOLE FICTIVE A — 1 rue de l'Exemple, 00000 Villefictive"),
+    ({"nom": "ÉCOLE FICTIVE A", "adresse_l1": "10 avenue Test", "adresse_l2": ""}, "ÉCOLE FICTIVE A — 10 avenue Test"),
+    ({"nom": "ÉCOLE FICTIVE A", "adresse_l1": "", "adresse_l2": None}, "ÉCOLE FICTIVE A"),
+    (None, "— (absent)"),
+], ids=["virgule-en-fin-de-l1", "l2-vide", "sans-adresse", "absent"])
+def test_f26b_adresses_de_l_apercu_d_un_brouillon_bloque(donnees, attendu):
+    """F-26b (suite) — l'aperçu d'un brouillon bloqué, dans l'aperçu du mois, joignait encore les deux lignes
+    d'adresse par une virgule (« Exemple,, 00000 », « Test, ») : il suit maintenant `facture.apercu`."""
+    preparation = importlib.import_module("facturation.preparation")
+    assert preparation._personne(donnees) == attendu

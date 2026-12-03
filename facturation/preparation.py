@@ -1750,7 +1750,7 @@ def _bloc_facture(b: Brouillon) -> list[str]:
 def _personne(donnees: Mapping[str, str] | None) -> str:
     if not donnees:
         return "— (absent)"
-    return f"{donnees.get('nom', '')} — {donnees.get('adresse_l1', '')}, {donnees.get('adresse_l2', '')}"
+    return facture._nom_et_adresse({**donnees, "nom": donnees.get("nom") or ""})  # même jonction (F-26b)
 
 
 def _bloc_facture_bloquee(b: Brouillon, numero: str, fichier: str, infos: list[str]) -> list[str]:
