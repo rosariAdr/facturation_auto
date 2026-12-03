@@ -435,6 +435,14 @@ def _au_centime(montant: Decimal) -> Decimal:
     return montant.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def _nom_et_adresse(personne: dict) -> str:
+    """« Nom — L1, L2 » de l'aperçu : une ligne vide est omise, la virgule qui finit déjà une ligne n'est pas
+    doublée, et sans adresse il reste le nom seul (F-26b)."""
+    lignes = [str(personne.get(c) or "").strip().strip(",").strip() for c in ("adresse_l1", "adresse_l2")]
+    adresse = ", ".join(ligne for ligne in lignes if ligne)
+    return f"{personne['nom']} — {adresse}" if adresse else str(personne["nom"])
+
+
 def apercu(
     spec: dict,
     groupes: list,
@@ -496,11 +504,9 @@ def apercu(
         f"N°            : {spec['n_facture']}",
         f"Date émission : {_parse_date(spec['date_emission']).strftime('%d/%m/%Y')}",
         f"Échéance      : {echeance.strftime('%d/%m/%Y')}",
-        f"Émetteur      : {emetteur['nom']} — {emetteur.get('adresse_l1', '')}, "
-        f"{emetteur.get('adresse_l2', '')}",
+        f"Émetteur      : {_nom_et_adresse(emetteur)}",
         f"NDA           : {nda or '—'}",
-        f"Destinataire  : {dest['nom']} — {dest.get('adresse_l1', '')}, "
-        f"{dest.get('adresse_l2', '')}",
+        f"Destinataire  : {_nom_et_adresse(dest)}",
         f"Bon de commande : {bc}",
         f"Contrat       : {contrat}",
         f"Fichier       : {spec['fichier_sortie']} > onglet '{spec['onglet']}'",

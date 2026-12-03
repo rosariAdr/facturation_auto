@@ -922,6 +922,23 @@ def test_etat_tache_presente_et_absente(tmp_path, windows):
     assert "16:00" not in "\n".join(absente.values())
 
 
+def test_f26b_tache_etat_en_francais_quand_la_tache_n_est_pas_installee(tmp_path, monkeypatch, capsys, windows):
+    """F-26b — `tache etat` affichait tel quel le message du Planificateur, en anglais sur un Windows anglais :
+    la tâche absente est dite en français, avec la commande qui l'installe ; rien de la réponse brute."""
+    p = _installer(tmp_path)
+    anglais = "ERROR: The system cannot find the file specified."
+
+    def absente(*args, **kwargs):
+        commande = list(args[0] if args else kwargs["args"])
+        return subprocess.CompletedProcess(commande, 1, "", anglais)
+
+    _brancher_lancer(monkeypatch, "etat_tache", absente)
+    assert cli().main(["tache", "etat", "--profil", str(p.chemin)]) == 0
+    sortie = capsys.readouterr().out
+    assert "The system" not in sortie and "ERROR" not in sortie, sortie
+    assert "présente : non" in sortie and "facturation tache installer" in sortie, sortie
+
+
 def _constats_tache(p: config.Profil) -> list[str]:
     from facturation import verification
 

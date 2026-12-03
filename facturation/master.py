@@ -15,7 +15,8 @@ colonne exigée manquante, ou une colonne en double, donne une liste vide et un 
 
 Écriture : `ecriture_master(chemin, poste=...)` encadre toute écriture dans le MASTER.
 `verrou_ecriture(chemin, poste=...)` ne pose que le verrou, pour les écritures sous `_sorties/`.
-`verifier_classeur_non_ouvert(chemin)` refuse un classeur d'école ouvert ou en lecture seule.
+`verifier_classeur_non_ouvert(chemin)` refuse un classeur d'école ouvert ou en lecture seule ;
+`fichier_d_ouverture(chemin)` décrit, avec sa date, le fichier qu'Excel ou LibreOffice laisse à côté.
 `fidelite_aller_retour(chemin)` dit ce qu'un enregistrement par openpyxl perdrait.
 À l'entrée du bloc d'`ecriture_master`, dans cet ordre :
 1. refus si le classeur est ouvert (fichier `~$<nom>` d'Excel ou `.~lock.<nom>#` de
@@ -469,14 +470,20 @@ def _depuis_lisible(depuis: str) -> str:
         return depuis or "une heure inconnue"
 
 
-def _proprietaire(chemin: Path) -> tuple[Path, str] | None:
-    """Fichier laissé par Excel ou LibreOffice à côté d'un classeur ouvert, et le logiciel."""
+def fichier_d_ouverture(chemin: str | os.PathLike) -> tuple[str, str] | None:
+    """(logiciel, « fichier « ~$<nom> » présent depuis le JJ/MM/AAAA à HH:MM ») du fichier laissé par Excel
+    ou LibreOffice à côté d'un classeur ouvert ; None s'il n'y en a pas. La date (celle du fichier) dit s'il
+    est resté après une fermeture brutale (F-26b)."""
+    chemin = Path(chemin)
     for proprietaire, logiciel in (
         (chemin.parent / f"~${chemin.name}", "Excel"),
         (chemin.parent / f".~lock.{chemin.name}#", "LibreOffice"),
     ):
-        if proprietaire.exists():
-            return proprietaire, logiciel
+        try:
+            depuis = datetime.fromtimestamp(proprietaire.stat().st_mtime)
+        except OSError:  # absent (ou retiré entre-temps)
+            continue
+        return logiciel, f"fichier « {proprietaire.name} » présent depuis le {depuis:%d/%m/%Y à %H:%M}"
     return None
 
 
@@ -491,13 +498,13 @@ def _modifiable(chemin: Path) -> bool:
 
 def _refuser_si_ouvert(chemin: Path):
     """Refuse si Excel ou LibreOffice ont le classeur ouvert, ou s'il n'est pas modifiable."""
-    ouvert = _proprietaire(chemin)
+    ouvert = fichier_d_ouverture(chemin)
     if ouvert is not None:
-        proprietaire, logiciel = ouvert
+        logiciel, presence = ouvert
         raise MasterVerrouille(
-            f"Le MASTER {chemin.name} est ouvert dans {logiciel} (fichier « {proprietaire.name} » "
-            "présent) : fermez le classeur, puis relancez. S'il n'est ouvert sur aucun poste, ce "
-            f"fichier est resté après une fermeture brutale de {logiciel} : supprimez-le."
+            f"Le MASTER {chemin.name} est ouvert dans {logiciel} ({presence}) : fermez le classeur, "
+            "puis relancez. S'il n'est ouvert sur aucun poste, ce fichier est resté après une fermeture "
+            f"brutale de {logiciel} : supprimez-le."
         )
     if not _modifiable(chemin):
         raise MasterVerrouille(
@@ -517,13 +524,13 @@ def verifier_classeur_non_ouvert(chemin: str | os.PathLike) -> None:
     chemin = Path(chemin)
     if not chemin.exists():
         return None
-    ouvert = _proprietaire(chemin)
+    ouvert = fichier_d_ouverture(chemin)
     if ouvert is not None:
-        proprietaire, logiciel = ouvert
+        logiciel, presence = ouvert
         raise ClasseurVerrouille(
-            f"Le classeur {chemin.name} est ouvert dans {logiciel} (fichier « {proprietaire.name} » "
-            "présent) : fermez-le, puis relancez ; rien n'a été modifié. S'il n'est ouvert sur aucun "
-            f"poste, ce fichier est resté après une fermeture brutale de {logiciel} : supprimez-le."
+            f"Le classeur {chemin.name} est ouvert dans {logiciel} ({presence}) : fermez-le, puis "
+            "relancez ; rien n'a été modifié. S'il n'est ouvert sur aucun poste, ce fichier est resté "
+            f"après une fermeture brutale de {logiciel} : supprimez-le."
         )
     if not _modifiable(chemin):
         raise ClasseurVerrouille(

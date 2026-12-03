@@ -144,6 +144,14 @@ def dates_illisibles(regles: Mapping[Any, RegleEcole]) -> list[str]:
                    if (r.date_limite or "").strip() and _cycle_du_lot(r) and _jour_limite(r) is None})
 
 
+def dates_absentes(regles: Mapping[Any, RegleEcole]) -> list[str]:
+    """Codes (triés) des écoles à cycle du lot 1 dont aucune ligne à cycle du lot ne porte de `Date limite
+    d'envoi` (la seule que lit la tâche, `_jour_limite`) : elles ne sont pas préparées en avance, mais le jour
+    de préparation, avec les autres (F-26b)."""
+    cycles = [r for r in regles.values() if _cycle_du_lot(r)]
+    return sorted({r.ecole for r in cycles} - {r.ecole for r in cycles if (r.date_limite or "").strip()})
+
+
 def actions_du_jour(*, aujourd_hui: date, jour_preparation: int, journal: Sequence[Mapping[str, Any]],
                     regles: Mapping[Any, RegleEcole], en_attente: Callable[[str], int]) -> list[Action]:
     """Actions de la tâche ce jour-là ; le journal de la tâche sert d'état (fonction idempotente).
@@ -593,7 +601,10 @@ def etat_tache(profil: Profil, *, lancer: Callable[..., subprocess.CompletedProc
     nom = _nom(profil)
     code, sortie = _schtasks(lancer, "/Query", "/TN", nom, "/XML")
     if code != 0:
-        return {"tâche": nom, "présente": "non", "détail": sortie or f"code {code}"}
+        # La réponse du Planificateur suit la langue de Windows (anglais sur un poste anglais) : jamais recopiée.
+        return {"tâche": nom, "présente": "non",
+                "détail": f"introuvable dans le Planificateur de tâches (code {code}) : installez-la avec "
+                          "`facturation tache installer`"}
     try:
         racine = ET.fromstring(sortie.strip())
     except ET.ParseError as exc:

@@ -912,6 +912,24 @@ def test_t_fac_18a_apercu_arrondi_au_centime_sur_la_valeur_decimale():
     assert "TOTAL HT     : 50.00 €" in texte.splitlines(), texte
 
 
+@pytest.mark.parametrize(("personne", "attendu"), [
+    (EMETTEUR_FICTIF, "FORMATEUR FICTIF ROSARI EI — 1 rue de l'Exemple, 00000 Villefictive"),
+    ({**DEST_FICTIF, "adresse_l2": ""}, "ÉCOLE FICTIVE A — 10 avenue Test"),
+    ({**DEST_FICTIF, "adresse_l1": " ", "adresse_l2": "00000 TESTVILLE"}, "ÉCOLE FICTIVE A — 00000 TESTVILLE"),
+    ({**DEST_FICTIF, "adresse_l1": "", "adresse_l2": None}, "ÉCOLE FICTIVE A"),
+], ids=["virgule-en-fin-de-l1", "l2-vide", "l1-blanche", "sans-adresse"])
+def test_f26b_adresses_de_l_apercu_sans_ponctuation_doublee_ni_pendante(personne, attendu):
+    """F-26b — l'aperçu joignait les deux lignes d'adresse par une virgule : « Exemple,, 00000 » quand la
+    première finit déjà par une virgule, « Test, » (virgule pendante) quand la seconde est vide. Chaque ligne
+    s'affiche une fois, sans virgule doublée ni pendante, émetteur comme destinataire."""
+    facture = _module()
+    spec, groupes = _spec(), facture.construire_groupes(_spec()["lignes"])
+    texte = facture.apercu(spec, groupes, personne, emetteur=personne, nda="NDA fictif")
+    adresses = [ligne.split(": ", 1)[1] for ligne in texte.splitlines()
+                if ligne.startswith(("Émetteur", "Destinataire"))]
+    assert adresses == [attendu, attendu], texte
+
+
 def test_t_fac_18b_total_ht_arrondi_une_seule_fois():
     """T-FAC-18 — TOTAL HT = arrondi(Σ heures × taux), une seule fois, comme le `=SUM` du gabarit qui additionne des
     produits non arrondis : trois séances de 1 h à 0,005 € donnent 0.01 € par ligne et 0.02 € au total (ni 0.03,
