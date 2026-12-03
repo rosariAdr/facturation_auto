@@ -95,7 +95,7 @@ Si le budget manque : F-26b (évite de lancer à l'aveugle), F-26 (fausses alert
 2. Le correctif ; le test passe au vert.
 3. Assertion négative (« jamais dite supprimée », « aucun second classeur ») : casser le code une fois, constater le rouge, rétablir.
 4. Porte `python -m pytest` verte, lancée seule sur machine calme.
-5. Revue croisée, squash dans `dev`, branche supprimée, statut Notion à jour.
+5. Revue selon `AGENTS.md` §7 (courte par défaut, renforcée si le ticket touche les montants, la numérotation ou l'écriture dans le MASTER ou un classeur), squash dans `dev`, branche supprimée, statut Notion à jour.
 
 ---
 

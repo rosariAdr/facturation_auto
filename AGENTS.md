@@ -146,6 +146,11 @@ Les règles ci-dessus sont du *contexte* qu'un agent peut ne pas suivre. Pour le
 - **E2E** : Playwright via `pytest-playwright`, marqueur `e2e` déjà déclaré — **à partir du lot 2** (l'appli). Rien d'installé avant.
 - **CI** : `.github/workflows/tests.yml` rejoue la banque à chaque PR et à chaque push sur `main`, `dev`, `feat/**`, `fix/**` et `chore/**`, sous Windows et Ubuntu, avec Python 3.11 et 3.12 (rendu PDF sauté si LibreOffice est absent) — c'est déjà l'équivalent de la porte.
 - **Pre-commit** : aucun. `💡 [proposé]` `pre-commit` + `ruff`.
+- **Revue (décidée par Adrian le 03/12/2026)** :
+  - **Chaque PR → `dev`** reçoit une revue courte : un relecteur (ou `/code-review`, niveau moyen) lit le diff au regard du critère du ticket, sans agents de vérification ; l'agent qui fusionne vérifie lui-même chaque constat dans le code.
+  - **Seuls bloquent** une sortie fausse, une régression ou une règle de ce fichier enfreinte. Les tests manquants, formulations et défauts antérieurs à la PR vont dans le journal de bord (Notion), sous « À reprendre à la revue du lot », sans aller-retour avec la session.
+  - **Exception** : une PR qui touche les montants, la numérotation ou l'écriture dans le MASTER ou un classeur d'école a une revue renforcée tout de suite (plusieurs angles, constats vérifiés), car Adrian facture avec le code de `dev`.
+  - **Gate de release** (§4) : en plus de la porte, une revue complète du lot sur tout le diff depuis le dernier tag (plusieurs angles, constats vérifiés), qui reprend aussi la liste « À reprendre à la revue du lot ». Ses défauts deviennent des tickets avant `dev → main`.
 - **Scopes de commit** (relevés dans l'historique et complétés) : `format`, `gabarit`, `profil`, `agenda`, `master`, `cli`, `pdf`, `tests`, `ci`, `git`, et `lotN` pour le livrable d'un lot. Messages **en français**.
 - **Règles non négociables** :
   - **Aucune donnée réelle dans le dépôt** — ni nom d'école, adresse, SIRET, IBAN, montant ou coordonnée —, y compris dans les tests et les exemples (données fictives créées à la volée). Les données métier vivent hors dépôt, dans la *racine de données*.
