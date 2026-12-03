@@ -78,6 +78,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - 02/12/2026 : `references/PLAN_ATTAQUE.md` (ordre, dépendances, fichiers possédés et effort des fonctionnalités restantes des lots 1 à 4, décisions D1 à D12 attendues d'Adrian) ; état du `README.md` mis à jour.
 - 02/12/2026 : ADR037, directives d'Adrian (cadre de page repris, libellés, tranches, colonne « Dossier », messages, masquage, calendrier, Gmail accepté). `ROADMAP.md` : critères de F-13b, F-26 à F-29 acceptés, nouveau ticket F-26c, questions tranchées retirées. `PLAN_ATTAQUE.md` : décisions rendues, vagues 1 à 4.
 - 03/12/2026 : `AGENTS.md` §7, process de revue décidé par Adrian : revue courte par PR (seuls les vrais défauts bloquent), revue renforcée pour les montants, la numérotation et l'écriture dans le MASTER ou un classeur, revue complète du lot au gate de release.
+- 03/12/2026 : nouveau ticket F-27b (horaires dans la facture), découpé de F-27 : le gabarit imprime l'horaire, sa transmission depuis l'agenda touche `preparation.py` et `facture.py`. `PLAN_ATTAQUE.md` : vague 3 = F-13b ‖ F-27b, puis F-26c.
 
 ### Retiré
 - Données réelles des documents de référence et de l'exemple par bon de commande, renommé `examples/factures_par_bon_de_commande.py` (données fictives, comportement inchangé). Restent à traiter : `examples/spec_exemple.json`, les tests et deux docstrings, liés entre eux (ticket à part).
