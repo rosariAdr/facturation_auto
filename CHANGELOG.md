@@ -89,6 +89,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - L'émission avertit, sans bloquer, quand une ligne de `Cours` porte plus d'heures facturées que dispensées (D6b : l'outil ne tient pas « Heures dispensées »).
 - L'aperçu de la facture (`facture.apercu`) n'a plus de virgule doublée ni pendante dans les adresses. Celui d'un brouillon bloqué, dans l'aperçu du mois (`preparation.py`, hors du périmètre de F-26b), garde l'ancienne jonction : à reprendre dans un ticket qui possède ce fichier.
 
+### Corrigé (F-26, séances non reconnues : alertes justes)
+- `recontroler` : une ligne facturée sans pièce dont la séance est dans l'agenda, même jour, mêmes heures, mais non reconnue, est « non reconnue » (nouvelle nature, écarts nuls), plus « supprimée » ; une séance vraiment retirée reste « supprimée ».
+- `audit` : une telle ligne n'est plus « facturée absente de l'agenda » ; elle rejoint la « tenue non reconnue » de son créneau, sous l'école de la ligne.
+- `preparer` : une école dont la période contient des créneaux à classer n'est plus « sans séance » (section « Écoles sans séance reconnue ») ; la file à classer compte les créneaux du mois, comme l'avertissement, et range à part ceux qu'ajoute la période d'une école à cycle ; le N° probable de l'aperçu est calculé sur les mêmes sources que le plan d'émission (journal des écritures, onglets des classeurs de l'école), et reste inconnu, avec un avertissement, quand elles ne se lisent pas ; comme dans le plan, un brouillon bloqué n'a pas de N° probable et n'en retient aucun.
+
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 
 ### Ajouté

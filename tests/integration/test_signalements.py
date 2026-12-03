@@ -2,7 +2,7 @@
 `facturation signalements` (F-23, `facturation/apres_emission.py` et `facturation/commandes/signalements.py` ;
 banque de tests : T-SIG-01, T-SIG-04 et T-SIG-07 vus par `lancer_recontrole`, T-SIG-05, T-SIG-06, T-SIG-09
 et T-SIG-15 à T-SIG-25, et, pour les constats de revue, T-SIG-26 à T-SIG-29, T-SIG-32 à T-SIG-34 et
-T-SIG-37 ; `detecter`, pure, est dans tests/unit/test_apres_emission.py).
+T-SIG-37 ; T-SIG-38 (F-26) ; `detecter`, pure, est dans tests/unit/test_apres_emission.py).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.apres_emission` (ou
 `facturation.cli`) lui-même, pour que l'absence du module fasse échouer les tests sans bloquer la collecte
@@ -90,9 +90,11 @@ from tests.aide_signalements import (
     DEPLACEE_HORS,
     DUREE_MODIFIEE,
     HIST_1,
+    HIST_2_SANS_REGLE,
     MAINTENANT_RECONTROLE,
     N_HIST,
     NE_PAS_ENVOYER,
+    NON_RECONNUE,
     SOURCE_PIECE,
     SOURCE_SESSIONS,
     SUITES,
@@ -749,3 +751,23 @@ def test_t_sig_37_constat_retouche_a_la_main_signale_sans_trace_python(tmp_path,
     assert code == 1, sortie + erreur
     assert "0123456789ab" in sortie + erreur and "signalements.jsonl" in sortie + erreur, sortie + erreur
     assert "Traceback" not in sortie + erreur
+
+
+# ──────────────────────────────────────────────────────────────────────
+# T-SIG-38 — F-26 : séance facturée non reconnue, par le recontrôle
+# ──────────────────────────────────────────────────────────────────────
+
+
+def test_t_sig_38_recontrole_dit_non_reconnue_jamais_supprimee(tmp_path):
+    """T-SIG-38 (F-26) — R_ABC007 (octobre 2026, payée, sans pièce), recontrôlée le 20/11/2026 : la séance
+    de la ligne « 9h »–« 12h » est dans l'agenda au même créneau, sous un intitulé non reconnu. Le constat
+    enregistré et `signalements.txt` disent « non reconnue », jamais « supprimée ». Garde : sans la
+    séance, le recontrôle suivant dit « supprimée »."""
+    p = emettre_fictif(tmp_path, emises=(), **historique("payée"))
+    s = un_seul(recontroler(p, [HIST_1, HIST_2_SANS_REGLE], maintenant=_a("2026-11-20")), N_HIST)
+    assert (s.nature, s.source) == (NON_RECONNUE, SOURCE_SESSIONS)
+    texte = fichier_texte(p).read_text(encoding="utf-8")
+    assert NON_RECONNUE in texte and SUPPRIMEE not in texte, texte
+
+    retiree = un_seul(recontroler(p, [HIST_1], maintenant=_a("2026-11-21")), N_HIST)
+    assert retiree.nature == SUPPRIMEE

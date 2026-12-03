@@ -45,6 +45,11 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
   heure couverte par une séance restée seule le même jour ; sa clé décrit la ligne (date, heures,
   intitulé, rang parmi les lignes identiques du N°), jamais son rang Excel ; une ligne sans date est
   ignorée ;
+- F-26 : avant de dire « supprimée », la ligne seule d'une facture historique est cherchée parmi les
+  séances non reconnues (ni classées ni dans une pièce engagée), sans école, par date, début et fin à
+  la minute ; trouvée, elle est « non reconnue », écarts nuls (rien ne dit que la ligne est fausse),
+  état après « à classer » ; une séance ne couvre qu'une ligne ; une ligne sans heure n'est pas
+  cherchée ;
 - fenêtre : M est le mois de `maintenant` ; `du` et `au` vont ensemble ; une facture est examinée
   dès qu'une de ses séances facturées tombe dans la fenêtre, et l'agenda est alors lu sur toutes ses
   séances, avec la marge (une facture à cheval sur la période n'est jamais écartée en silence) ;
@@ -87,9 +92,10 @@ from facturation.sessions import LigneSessions
 if TYPE_CHECKING:
     from facturation.config import Profil
 
+# Les six natures du contrat, puis « non reconnue » (F-26).
 NATURES = ("supprimée", "déplacée dans la période", "déplacée hors période", "durée modifiée",
-           "reclassée", "ajoutée dans une période facturée")
-SUPPRIMEE, DEPLACEE_DANS, DEPLACEE_HORS, DUREE_MODIFIEE, RECLASSEE, AJOUTEE = NATURES
+           "reclassée", "ajoutée dans une période facturée", "non reconnue")
+SUPPRIMEE, DEPLACEE_DANS, DEPLACEE_HORS, DUREE_MODIFIEE, RECLASSEE, AJOUTEE, NON_RECONNUE = NATURES
 SUITES = ("avoir à faire", "refaite avant envoi", "sans suite")
 SOURCE_PIECE = "pièce d'émission"
 SOURCE_SESSIONS = "Sessions (rapprochement approché)"
@@ -429,6 +435,12 @@ def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence
         # Plus de lignes sans heure que de séances un jour : chaque séance restée seule ce jour-là en
         # couvre une ; seules les lignes en trop sont supprimées.
         seules_du_jour = Counter((c.ecole, c.seance.date) for c in rapprochement.agenda_seul)
+        # F-26 : séances non reconnues et pas encore rattachées, par créneau ; une ligne seule qui
+        # retrouve la sienne est « non reconnue », jamais « supprimée ».
+        non_reconnues: dict[tuple[date, str, str], list[Seance]] = {}
+        for s in seances:
+            if (k := chemins.cle_seance(s)) not in classees and k not in engagees and k not in vues:
+                non_reconnues.setdefault((s.date, _hm(s.debut), _hm(s.fin)), []).append(s)
 
         def avant_sessions(l: LigneSessions) -> dict[str, str]:
             return _etat(l.date_seance, _hm(l.debut), _hm(l.fin), l.duree_h, l.taux, l.summary, l.ecole, "")
@@ -441,6 +453,14 @@ def detecter(*, entite: str, pieces: Sequence[PieceEmission], sessions: Sequence
                 seules_du_jour[(l.ecole, l.date_seance)] -= 1
                 continue
             ligne_reg, statut = historiques[cle_numero(l.n_facture)]
+            meme_creneau = non_reconnues.get((l.date_seance, _hm(l.debut), _hm(l.fin)))
+            if meme_creneau:  # une ligne sans heure (clé « » – « ») n'en retrouve jamais
+                resultat.append(_signalement(
+                    ligne_reg.n_facture, l.ecole, cles_sessions[id(l)], NON_RECONNUE, avant_sessions(l),
+                    _apres(meme_creneau.pop(0), None, None, A_CLASSER, ""), (Decimal(0), Decimal(0)), statut,
+                    SOURCE_SESSIONS, maintenant,
+                ))
+                continue
             resultat.append(_signalement(
                 ligne_reg.n_facture, l.ecole, cles_sessions[id(l)], SUPPRIMEE, avant_sessions(l), None,
                 (-_d(l.duree_h), -montant_ligne(l)), statut, SOURCE_SESSIONS, maintenant,
@@ -560,6 +580,9 @@ def decrire(s: Signalement, *, ne_pas_envoyer: bool = False) -> str:
         seance = _seance(s.avant)
         if s.apres and s.nature == RECLASSEE:
             seance += f" → {s.apres.get('école')} ({s.apres.get('clé tarif') or 'aucune clé tarif'})"
+        elif s.apres and s.nature == NON_RECONNUE:
+            seance += (f" → dans l'agenda au même créneau, « {s.apres.get('intitulé')} », à classer "
+                       "(Correspondances)")
         elif s.apres and s.nature == DUREE_MODIFIEE:
             heures = (s.apres.get("heures") or "?").replace(".", ",")
             seance += f" → {s.apres.get('début')}–{s.apres.get('fin')} ({heures} h)"

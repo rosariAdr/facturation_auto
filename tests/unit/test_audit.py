@@ -1,5 +1,5 @@
 """Audit agenda ↔ facturé (F-19, `facturation/audit.py` ; banque de tests : T-AUD-01 à T-AUD-09,
-T-AUD-12 à T-AUD-32 et T-AUD-45 à T-AUD-59 ; T-AUD-10, T-AUD-11, T-AUD-33 à T-AUD-44 et T-AUD-60 —
+T-AUD-12 à T-AUD-32, T-AUD-45 à T-AUD-59 et T-AUD-62 (F-26) ; T-AUD-10, T-AUD-11, T-AUD-33 à T-AUD-44 et T-AUD-60 —
 `lancer_audit` et la commande `facturation audit` — dans tests/integration/test_audit.py).
 
 T-AUD-45 à T-AUD-59 viennent de la revue de F-19 (constats des deux relecteurs), comme les cas
@@ -1294,3 +1294,32 @@ def test_t_aud_61_lignes_sessions_inexploitables_code_3(tmp_path, ligne):
     temoin = _auditer(seances, lire_master(chemin))
     assert list(temoin.ecarts) == [] and not temoin.lignes_illisibles and not temoin.lignes_non_datees
     assert temoin.code_retour == 0
+
+
+# ──────────────────────────────────────────────────────────────────────
+# T-AUD-62 — F-26 : ligne facturée dont le créneau n'est pas reconnu
+# ──────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("sans_regle", [False, True], ids=["intitule-inconnu", "master-sans-regle"])
+def test_t_aud_62_ligne_facturee_dont_le_creneau_n_est_pas_reconnu(sans_regle):
+    """T-AUD-62 (F-26) — Une ligne de `Sessions` (ABC, 15/09, 9 h–11 h) dont la séance est dans
+    l'agenda, même jour, mêmes heures, mais à classer (intitulé sans correspondance, ou MASTER sans
+    aucune règle ni correspondance) : jamais « facturée absente de l'agenda ». Un seul écart, « tenue
+    non reconnue », qui porte la séance et la ligne, sous l'école de la ligne. Garde : la même ligne à
+    d'autres heures reste « facturée absente de l'agenda »."""
+    jour = date(2026, 9, 15)
+    creneau = _seance(jour, "09:00", "11:00", I_INCONNU)
+    vide = {"correspondances": [], "regles": []} if sans_regle else {}
+    ligne = _ses("ABC", jour, "09:00", "11:00", 2.0, summary=I_INCONNU)
+
+    rapport = _auditer([creneau], _master([ligne], **vide))
+    assert _de_nature(rapport, ABSENTE) == [], rapport.ecarts
+    (ecart,) = rapport.ecarts
+    assert (ecart.nature, ecart.ecole, ecart.seance) == (NON_RECONNUE, "ABC", creneau)
+    assert [l.rang for l in ecart.lignes] == [2] and ecart.heures_facturees == 2.0
+    assert "R_ABC001" in ecart.detail and "absente" not in ecart.detail, ecart.detail
+
+    autre = _ses("ABC", jour, "14:00", "16:00", 2.0)
+    rapport = _auditer([creneau], _master([autre], **vide))
+    assert len(_de_nature(rapport, ABSENTE)) == 1 and len(_de_nature(rapport, NON_RECONNUE)) == 1

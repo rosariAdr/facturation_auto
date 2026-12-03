@@ -1,6 +1,6 @@
 """Préparation multi-écoles des brouillons : logique (F-16a, `facturation/preparation.py` et
 `facturation/decisions.py` ; banque de tests : T-PRP-01 à T-PRP-37, T-PRP-45 à T-PRP-47 et, pour les
-constats de revue de F-16a, T-PRP-48 à T-PRP-60 ; les autres dans `tests/integration/test_preparation.py`).
+constats de revue de F-16a, T-PRP-48 à T-PRP-60, puis T-PRP-71, T-PRP-72 et T-PRP-74 (F-26) ; les autres dans `tests/integration/test_preparation.py`).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.preparation`
 (ou `facturation.decisions`) lui-même, pour que l'absence du module fasse échouer les tests sans
@@ -1094,8 +1094,9 @@ def test_t_prp_35_avertissements_seances_a_venir_et_creneaux_a_classer(tmp_path)
 
 def test_t_prp_35_ecole_sans_seance(tmp_path):
     """T-PRP-35 — École du lot sans séance dans sa période : listée dans `ecoles_sans_seance`, sans
-    brouillon."""
-    prep = preparer(installer(tmp_path), ics(seances_sauf("eco-1", "eco-2")))
+    brouillon. L'agenda n'a pas non plus de créneau à classer : depuis F-26, un créneau à classer dans
+    la période retire l'école de cette liste (T-PRP-71)."""
+    prep = preparer(installer(tmp_path), ics(seances_sauf("eco-1", "eco-2", "inconnu-1")))
     assert "ECO" in prep.ecoles_sans_seance
     assert identifiants(prep) == {"ABC-2026-12"}
 
@@ -1442,3 +1443,64 @@ def test_t_prp_60_decision_classer_vers_une_ecole_inconnue(tmp_path):
     raisons = {a.seance.uid: a.raison for a in prep.a_classer}
     assert "inconnu-1" in raisons and re.search(r"ZZ9|décision", raisons["inconnu-1"]), raisons
     assert "inconnu-1" not in uids_factures(prep)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# T-PRP-71, T-PRP-72 : F-26 — « sans séance » et file à classer justes
+# ──────────────────────────────────────────────────────────────────────
+
+
+def test_t_prp_71_ecole_dont_la_periode_a_des_creneaux_a_classer_n_est_pas_sans_seance(tmp_path):
+    """T-PRP-71 (F-26) — ECO n'a aucune séance reconnue en décembre, mais « Réunion pédagogique »
+    (11/12) attend dans la file à classer, dans sa période : rien ne dit que ce n'est pas une séance
+    d'ECO. ECO n'est pas dite « sans séance » : elle est listée « sans séance reconnue », avec renvoi à
+    la file. Garde : sans ce créneau, ECO est « sans séance » (T-PRP-35)."""
+    prep = preparer(installer(tmp_path), ics(seances_sauf("eco-1", "eco-2")))
+    assert "ECO" not in prep.ecoles_sans_seance, prep.ecoles_sans_seance
+    assert prep.ecoles_sans_seance_reconnue == ("ECO",)
+    texte = prp().apercu_global(prep)
+    assert "ÉCOLES SANS SÉANCE (0)" in texte
+    reconnue = bloc(texte, "ÉCOLES SANS SÉANCE RECONNUE", "HORS LOT")
+    titre, liste = reconnue.splitlines()[:2]  # « ECO » est dans « RECONNUE » : lire la ligne de la liste
+    assert "classer" in titre and liste.strip() == "ECO", reconnue
+
+
+def _annonce(b) -> int:
+    """Nombre de l'avertissement « N créneau(x) à classer dans la période » du brouillon."""
+    trouve = re.search(r"(\d+) créneau\(x\) à classer dans la période", textes(b.avertissements))
+    assert trouve, b.avertissements
+    return int(trouve.group(1))
+
+
+def test_t_prp_72_file_a_classer_separe_le_mois_et_la_periode_a_cycle(tmp_path):
+    """T-PRP-72 (F-26) — ABC mensuelle, ECO à cycle (début 16 : du 16/11 au 15/12). Créneaux à classer :
+    20/11 (période d'ECO, hors du mois), 11/12 et 22/12. La file à classer de décembre compte les
+    créneaux du mois (2), le nombre qu'annonce l'avertissement d'ABC, et range à part celui que la
+    période d'ECO ajoute hors du mois (il relève aussi de novembre)."""
+    regles = [regle("ABC"), regle("ECO", Rythme="cycle", **{"Début de cycle": 16})]
+    novembre = SeanceFictive("inconnu-nov", "2026-11-20", "13:00", "14:00", "Réunion fictive de novembre")
+    fin_annee = SeanceFictive("inconnu-fin", "2026-12-22", "13:00", "14:00", "Réunion fictive de fin d'année")
+    prep = preparer(installer(tmp_path, regles=regles),
+                    ics([standard("abc-1"), standard("eco-1"), standard("inconnu-1"), novembre, fin_annee]))
+    assert (_annonce(brouillon(prep, "ABC-2026-12")), _annonce(brouillon(prep, "ECO-2026-12"))) == (2, 2)
+
+    texte = prp().apercu_global(prep)
+    total = int(re.search(r"FILE À CLASSER \((\d+)\)", texte).group(1))
+    assert total == _annonce(brouillon(prep, "ABC-2026-12")), bloc(texte, "FILE À CLASSER", "DÉJÀ FACTURÉES")
+    du_mois = bloc(texte, "FILE À CLASSER", "HORS DU MOIS")
+    assert novembre.intitule not in du_mois and fin_annee.intitule in du_mois, du_mois
+    assert novembre.intitule in bloc(texte, "HORS DU MOIS", "DÉJÀ FACTURÉES")
+
+
+def test_t_prp_74_brouillon_bloque_ne_prend_pas_de_numero_probable(tmp_path):
+    """T-PRP-74 (F-26, constat de revue) — ABC facturée par contrat ; CT-0001 exige un bon de commande
+    absent (bloqué), CT-0002 est prêt. Le plan d'émission saute le brouillon bloqué et annonce R_ABC001
+    pour CT-0002 : l'aperçu aussi, et le brouillon bloqué n'annonce aucun N°. Garde : CT-0001 est bien
+    rangé avant CT-0002 et bloqué."""
+    donnees = _contrats_abc()
+    donnees["regles"][0] = regle("ABC", **{"N° de contrat": "CT-0001", "Une facture par contrat": "oui",
+                                           "Bon de commande requis": "oui"})
+    prep = preparer(installer(tmp_path, **donnees), ics([standard("abc-1"), SEANCE_M2, standard("eco-1")]))
+    c1, c2 = brouillon(prep, "ABC-2026-12-CT0001"), brouillon(prep, "ABC-2026-12-CT0002")
+    assert (c1.statut, c2.statut) == ("bloqué", "prêt")
+    assert (c1.numero_probable, c2.numero_probable) == (None, "R_ABC001")
