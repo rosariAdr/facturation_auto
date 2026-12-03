@@ -165,6 +165,7 @@ Deux passes sur une copie locale des vraies données, avec le code de `dev` du 3
 | Mentions de TVA | Si la franchise cesse ou si l'attestation d'exonération formation est accordée | Adrian, avec un expert-comptable |
 | Rendu PDF (Q7) | LibreOffice suffit-il, ou faut-il Excel ? | Après le premier essai complet sur le PC habituel |
 | Date d'émission des écoles à cycle | Aujourd'hui le 1er du mois suivant, donc après la date limite d'envoi de l'école (ADR036, point a) | Adrian |
+| Série d'une école dans plusieurs classeurs | L'outil refuse d'émettre quand plusieurs classeurs d'autres dossiers portent la série d'une école sans classeur à elle (proposé, ADR038) : à valider | Adrian |
 | Lot 3 | École et mois de test, facture de référence de Parv (Q10), rapprochement des anciennes factures | Adrian |
 | Lot 4 | Date du test de réception sur Tiime ; premier parcours d'émission électronique (Tiime retenue pour l'émission, ADR037) | Adrian |
 
