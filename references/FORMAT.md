@@ -106,7 +106,7 @@ Chaque ligne de mention garde la hauteur des factures envoyées (lignes 84 à 95
 
 **Corrigé par F-18 : les formats de nombre se perdaient au-delà de la 7e ligne de séances** (T-FMT-07). `place_sessions` recopie les formats de la ligne 20 sur toutes les lignes de cours, lignes insérées comprises.
 
-**Corrigé par F-18 : textes coupés.** La colonne C passe à une largeur de 29 pour que les libellés de `C14` à `C17` tiennent en entier (les colonnes A et B, réduites à 4 par F-18 pour garder l'échelle, reprennent depuis F-27 la largeur des factures envoyées). Une dénomination longue du client passe à la ligne en `M7`, avec une hauteur de ligne ajustée. Quand la colonne Jour est masquée, sa largeur revient au libellé.
+**Corrigé par F-18 : textes coupés.** La colonne C passe à une largeur de 29 pour que les libellés de `C14` à `C17` tiennent en entier (F-18 réduisait aussi les colonnes A et B à 4 pour garder l'échelle ; depuis F-27, elles gardent la largeur du gabarit). Une dénomination longue du client passe à la ligne en `M7`, avec une hauteur de ligne ajustée. Quand la colonne Jour est masquée, sa largeur revient au libellé.
 
 **Corrigé par F-18 : au-delà de 60 séances, tout le bas de facture suit le décalage.** Les fusions et hauteurs de ligne sous le tableau sont replacées après l'insertion ; `apply_rib`, `post_mortem` et `verifier_facture` travaillent aux lignes décalées.
 
@@ -117,7 +117,7 @@ Chaque ligne de mention garde la hauteur des factures envoyées (lignes 84 à 95
 - zone d'impression `B1:S95` (plus le décalage), marges de 0,25 pouce à gauche et à droite, 0,5 en haut et en bas, page centrée horizontalement ;
 - cadre de page en trait moyen à gauche de B et à droite de S, du bandeau (ligne 2) à l'indemnité (ligne 94, plus le décalage), fermé en haut et en bas : `_tracer_cadre_de_page` le retrace en entier, lignes insérées comprises ;
 - bandeau `B2:S3` du gabarit, gardé tel quel ;
-- largeurs de colonnes des factures envoyées : B 6,3 · D 7,0 · F 4,7 · I 4,7 · J 8,6 · P 10,1 · S 5,6 (les autres, celles du gabarit) ; C garde 29 (F-18), car 19,57 coupait « N° de Facture : » ;
+- largeurs de colonnes des factures envoyées, portées par le gabarit lui-même : B 6,3 · D 7,0 · F 4,7 · I 4,7 · J 8,6 · P 10,1 · S 5,6 (les autres sont inchangées) ; le module élargit toujours C à 29 (F-18), car 19,57 coupait « N° de Facture : » ;
 - en-tête du tableau (ligne 19) à 75 pt, renvoyé à la ligne ;
 - mentions de TVA, pénalités et indemnité fusionnées sur `C:R` ; hauteurs de ligne du bas reprises des factures envoyées (voir « Mentions et totaux ») ;
 - « N° de commande : <réf> » dans la seule cellule `C14`, sans fusion `D14:H14` ;

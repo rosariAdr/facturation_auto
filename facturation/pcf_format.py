@@ -408,11 +408,8 @@ LIBELLE_BON_COMMANDE = "N° de commande :"
 POLICE = "Calibri"
 # Colonne des libellés C14 à C17 : « N° de Facture : » et « N° de contrat : » tiennent en Calibri 18 pt
 # gras sans déborder sur leur valeur en D (largeur du gabarit et des factures envoyées : 19,57, qui les
-# coupait).
+# coupait). Les autres largeurs, celles des factures envoyées le 25/11/2026, sont dans le gabarit (F-27).
 LARGEUR_COLONNE_LIBELLES = 29.0
-# Largeurs d'Adrian, reprises de ses factures envoyées le 25/11/2026 (F-27) ; les autres colonnes gardent
-# celles du gabarit.
-LARGEURS_COLONNES = {"B": 6.3, "D": 7.0, "F": 4.7, "I": 4.7, "J": 8.6, "P": 10.1, "S": 5.6}
 # En-tête du tableau (ligne 19) renvoyé à la ligne : « Taux Horaire HT » y tient sur trois lignes.
 HAUTEUR_ENTETE_TABLEAU = 75.0
 # Marges des factures envoyées (pouces), page centrée horizontalement.
@@ -1376,13 +1373,11 @@ def apply_metadata(
 
     _set_if_not_merged(ws, layout["bandeau_row"], 2, _titre_facture(date_emission))
 
-    # Largeurs des factures envoyées (F-27), posées avant place_sessions qui en dépend (hauteurs des
-    # libellés, colonnes Jour masquées) ; les libellés C14 à C17 tiennent entiers dans C (F-18).
+    # Les libellés C14 à C17 tiennent entiers dans C, sans déborder sur la valeur (F-18) ; les autres
+    # largeurs sont celles du gabarit, reprises des factures envoyées (F-27).
     label_col = layout["bon_commande_label_col"]
     dim = ws.column_dimensions[get_column_letter(label_col)]
     dim.width = max(dim.width or 0, LARGEUR_COLONNE_LIBELLES)
-    for lettre, largeur in LARGEURS_COLONNES.items():
-        ws.column_dimensions[lettre].width = largeur
     # En-tête du tableau renvoyé à la ligne, sur la hauteur des factures envoyées.
     entete = layout["table_header_row"]
     ws.row_dimensions[entete].height = HAUTEUR_ENTETE_TABLEAU

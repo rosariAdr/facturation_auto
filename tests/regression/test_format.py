@@ -187,7 +187,8 @@ def test_t_fmt_07a_formats_homogenes_sur_toutes_les_lignes(racine_fictive):
 
 @pytest.mark.skipif(trouver_libreoffice() is None, reason="LibreOffice absent")
 def test_t_fmt_07b_rendu_pdf_sur_une_page(racine_fictive, tmp_path):
-    """T-FMT-07b — la facture de 17 séances tient sur une page, mentions légales comprises."""
+    """T-FMT-07b — la facture de 17 séances tient sur une page, mentions légales et horaires des créneaux
+    sous la date compris (F-27 ; leur transmission depuis l'agenda est F-27b)."""
     wb, _ = _facture_17_seances(racine_fictive)
     xlsx = tmp_path / "R_ECO999.xlsx"
     wb.save(xlsx)

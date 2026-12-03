@@ -3,7 +3,7 @@
 Ces tests regardent le résultat comme le ferait une relecture humaine du classeur :
 rien de ce que le gabarit apporte ne doit se perdre en route, hors des zones que la
 mise en forme réécrit volontairement : bandeau, destinataire, bon de commande, séances
-et mentions légales (F-18, F-24).
+et mentions légales (F-18, F-24, F-27).
 Données fictives uniquement.
 """
 
@@ -43,17 +43,18 @@ def _zone_reecrite(plage) -> bool:
     destinataire = (d_min <= plage.max_row and plage.min_row <= d_max
                     and plage.max_col >= col_dest and plage.min_col <= col_dest + 3)
     bon_de_commande = plage.min_row <= L["bon_commande_row"] <= plage.max_row
-    # F-18 refusionne le bandeau dans la zone d'impression (B2:S3 devient B2:R3) ; F-24 réécrit
-    # les mentions légales sous le total et en refait les fusions (TVA sur C:K).
+    # F-18 refusionnait le bandeau sur B2:R3 (F-27 garde le B2:S3 du gabarit) ; F-24 réécrit les
+    # mentions légales sous le total et en refait les fusions (TVA, pénalités, indemnité sur C:R depuis F-27).
     bandeau = plage.min_row <= L["bandeau_row"] + 1 and plage.max_row >= L["bandeau_row"]
     mentions = L["net_a_payer_row"] <= plage.max_row and plage.min_row <= L["derniere_ligne_utile"]
     return seances or destinataire or bon_de_commande or bandeau or mentions
 
 
 def _colonnes_retaillees(facture) -> set:
-    """Colonnes que F-18 retaille exprès : marges et libellés (apply_metadata), et dernier
-    libellé du tableau, qui reprend la largeur des colonnes Jour masquées (place_sessions)."""
-    lettres = {get_column_letter(c) for c in range(1, L["bon_commande_label_col"] + 1)}
+    """Colonnes que F-18 retaille exprès : libellés C14 à C17 (apply_metadata), et dernier libellé du
+    tableau, qui reprend la largeur des colonnes Jour masquées (place_sessions). Les colonnes de marge A
+    et B, que F-18 réduisait aussi, gardent depuis F-27 la largeur du gabarit : elles sont contrôlées."""
+    lettres = {get_column_letter(L["bon_commande_label_col"])}
     if facture.column_dimensions[get_column_letter(L["cols_table"]["date"])].hidden:
         lettres.add(get_column_letter(L["cols_table"]["libelle"] + 3))
     return lettres
@@ -109,7 +110,11 @@ def test_t_rec_01_clone_enregistre_identique_au_gabarit(tmp_path):
 
 def test_t_rec_02_deux_factures_dans_le_meme_classeur(racine_fictive, tmp_path):
     """T-REC-02 — deux factures d'affilée dans le classeur d'une école (la seconde clone le
-    gabarit depuis le cache) : chacune est complète, et elles ne déteignent pas l'une sur l'autre."""
+    gabarit depuis le cache) : chacune est complète, et elles ne déteignent pas l'une sur l'autre.
+
+    Depuis F-27, la référence du bon de commande est lue en C14, dans « N° de commande : <réf> » : la règle a
+    changé (ADR037, D2 : le libellé et la référence tiennent dans la seule cellule C14, D14 reste vide).
+    """
     wb = Workbook()
     wb.remove(wb.active)
     j = lambda n: date(2026, 11, n)  # noqa: E731
@@ -131,7 +136,8 @@ def test_t_rec_02_deux_factures_dans_le_meme_classeur(racine_fictive, tmp_path):
     pm1, pm2 = fmt.post_mortem(f1, entite="ROSARI"), fmt.post_mortem(f2, entite="ROSARI")
     assert (pm1["n_facture"], pm2["n_facture"]) == ("R_TEST101", "R_TEST102")
     assert pm1["destinataire_nom"] == "ÉCOLE FICTIVE B" and pm2["destinataire_nom"] is None
-    assert f1["D14"].value == "PO-TEST-101" and f2["D14"].value is None
+    assert f1["C14"].value == "N° de commande : PO-TEST-101" and f2["C14"].value is None
+    assert f1["D14"].value is None and f2["D14"].value is None
     for facture, pm in ((f1, pm1), (f2, pm2)):
         assert pm["emetteur_nom"] == "FORMATEUR FICTIF ROSARI EI"
         assert pm["iban"].startswith("FR76")

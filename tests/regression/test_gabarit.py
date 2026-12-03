@@ -961,8 +961,8 @@ def test_t_pdf_05_deux_exports_simultanes_reussissent(racine_fictive, tmp_path):
 # Valeurs relevées le 03/12/2026 sur la structure des factures retouchées et envoyées le 25/11/2026
 # (largeurs, hauteurs, fusions, cadre, zone d'impression, marges), sans aucune de leurs données.
 
-# Largeurs (unités Excel) : celles d'Adrian en B, D, F, I, J, P et S, celles du gabarit ailleurs. C garde la
-# largeur de F-18 : à 19,57, « N° de Facture : » serait coupé (T-FMT-15). L à O : largeur par défaut.
+# Largeurs (unités Excel) : celles d'Adrian en B, D, F, I, J, P et S, portées par le gabarit depuis F-27.
+# C garde la largeur de F-18 : à 19,57, « N° de Facture : » serait coupé (T-FMT-15). L à O : par défaut.
 LARGEURS_ATTENDUES = {
     "B": 6.3, "C": 29.0, "D": 7.0, "E": 16.29, "F": 4.7, "G": 8.71, "H": 11.43, "I": 4.7, "J": 8.6, "K": 8.71,
     "P": 10.1, "Q": 9.14, "R": 8.71, "S": 5.6,

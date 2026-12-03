@@ -102,6 +102,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Quand le classeur de l'école n'existe pas et qu'un seul classeur d'un autre dossier de l'entité porte déjà un N° de sa série, la facture y entre, à la suite de la série, avec une alerte non bloquante dans l'aperçu et à l'émission : ce qui a été trouvé, ce qui est fait, ce qu'il faut trancher (colonne « Dossier », ou onglet à déplacer) ; décision d'Adrian du 03/12/2026 (ADR038). Plusieurs classeurs portent la série : refus, l'outil ne choisit pas. Aucun second classeur n'est créé. Une émission reprise dont le classeur a changé depuis la réservation du N° est bloquée.
 - `registre envoyee` et `registre payee` prennent plusieurs N°, pour marquer d'un coup les factures d'un registre repris : une même date, un aperçu par facture, une seule question, une seule écriture ; un refus sur l'un des N° n'écrit rien.
 
+### Modifié (F-27, gabarit fidèle aux factures envoyées)
+- La facture reprend les retouches d'Adrian du 25/11/2026 (ADR037, D1 et D2) : zone d'impression de B1 à S95 (plus le décalage), marges de 0,25 et 0,5 pouce, page centrée ; cadre de page B:S sur toute la hauteur (F-18 le retirait) ; bandeau `B2:S3` du gabarit ; mentions de TVA, pénalités et indemnité sur la largeur du tableau ; hauteurs du bas des factures envoyées, rehaussées si une mention en 15 pt les dépasse ; en-tête du tableau à 75 pt ; IBAN réduit pour tenir dans sa cellule ; « N° de commande : <réf> » dans la seule cellule C14 ; euro écrit d'une seule façon, après le nombre.
+- Largeurs de colonnes d'Adrian (B, D, F, I, J, P, S) écrites dans le gabarit `PCF_facture_standard.xlsx` ; C reste élargie à 29 par le module (F-18).
+- `place_sessions` et `verifier_facture` acceptent un horaire facultatif par séance, imprimé sous la date ; sa transmission depuis l'agenda est F-27b.
+- Pagination : une page tant que la facture tient à l'échelle 0,44 (celle de F-18) ou plus, environ 20 séances ; au-delà, échelle fixe de 0,44 avec sauts manuels, la facture un peu plus étroite que la page.
+- Relevé (`post_mortem`) : la clé `bon_commande` porte le texte entier de C14 ; `bon_commande_libelle` disparaît. Un onglet écrit avant F-27 et relu par le contrôle après écriture sera signalé sur cette clé.
+
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 
 ### Ajouté
