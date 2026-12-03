@@ -17,9 +17,9 @@
 Chemin critique :
 
 ```
-Vague 1 : F-26 ‖ F-26b ─> Vague 2 : F-27 ‖ F-28 ─> Vague 3 : F-13b ‖ F-26c ─> Vague 4 : F-29 ─┐
-                                                                                               ├─> Recette n° 3 sur copie ─> Lancement réel
-Données du MASTER (F-21) + poste prêt (§4) ────────────────────────────────────────────────────┘
+Vague 1 : F-26 ‖ F-26b ─> Vague 2 : F-27 ‖ F-28 ─> Vague 3 : F-13b ‖ F-27b, puis F-26c ─> Vague 4 : F-29 ─┐
+                                                                                                           ├─> Recette n° 3 sur copie ─> Lancement réel
+Données du MASTER (F-21) + poste prêt (§4) ────────────────────────────────────────────────────────────────┘
 ```
 
 Ce qui ne dépend d'aucun code : F-21 et la préparation du poste. Sans règles au MASTER, l'outil ne reconnaît aucune séance, quel que soit l'état du code (recette du 30/11/2026). C'est le premier préalable.
@@ -55,7 +55,7 @@ Au plus deux sessions en parallèle (ADR037). Ordre de priorité confirmé : F-2
 |---|---|---|
 | 1 | F-26 ‖ F-26b | aucune — lancée le 02/12/2026 |
 | 2 | F-27 ‖ F-28 | vague 1 fusionnée (fichiers communs) |
-| 3 | F-13b ‖ F-26c | vague 2 fusionnée (F-26c touche `facture.py`, comme F-26b) |
+| 3 | F-13b ‖ F-27b, puis F-26c à la place de F-27b | vague 2 fusionnée ; F-26c après F-27b (tous deux touchent `facture.py`) |
 | 4 | F-29 seul | F-28, F-26b et F-26c fusionnés (fichiers communs) |
 | après | F-22 (non bloquante) | après le premier mois réel ; pertinence à réévaluer |
 
@@ -68,6 +68,7 @@ Règle (AGENTS.md §0) : un agent, une branche, un worktree, un port de test par
 | F-26 | `apres_emission.py`, `audit.py`, `preparation.py` (« sans séance », file à classer, N° probable) | `emission.py`, `registre.py`, `verification.py` | — |
 | F-26b | `verification.py`, `registre.py` et `commandes/registre.py` (messages), `planification.py` (`tache etat`), `facture.py` (adresse), `master.py` (message de verrou), `cours.py` (avertissement) | `preparation.py`, `audit.py`, `pcf_format.py` | — |
 | F-27 | `pcf_format.py`, `references/FORMAT.md`, `tests/regression/test_gabarit.py`, `test_format.py` (décisions dans l'ADR037) | tout le reste | — |
+| F-27b | `preparation.py` (horaire dans `Brouillon.groupes` et la spec), `facture.py` (`construire_groupes`), `emission.py` si la spec y passe | `pcf_format.py`, `heures.py` | F-27 et F-28 fusionnés |
 | F-28 | `chemins.py`, `emission.py` (`_classeur`, `numeros_connus`), `preparation.py` (`fichier_sortie`), `registre.py` (marquage groupé), `references/MASTER_SCHEMA.md` | `pcf_format.py`, `heures.py` | F-26 et F-26b fusionnés |
 | F-29 | `emission.py`, `master.py` (`fidelite_aller_retour`), `pdf.py`, `journal.py` | `pcf_format.py`, `heures.py` | F-28, F-26b et F-26c fusionnés |
 | F-13b | `heures.py`, `classement.py` (modes), `regles.py` (lecture de la colonne des tranches), `references/MASTER_SCHEMA.md` (une ligne) | `emission.py`, `preparation.py`, `facture.py` | — |
@@ -80,6 +81,7 @@ Règle (AGENTS.md §0) : un agent, une branche, un worktree, un port de test par
 | F-26 | 1 h 30 – 2 h 30 | 250 k – 400 k | agenda fictif, séance facturée non reconnue (même jour, mêmes horaires) : `recontroler` et `audit` disent « non reconnue », pas « supprimée » ; une séance retirée reste « supprimée » ; école à cycle : total de la file = total de l'avertissement |
 | F-26b | 1 h – 2 h | 200 k – 350 k | racine fictive avec `.git` : `profil verifier` le signale ; `~$` à côté d'un classeur d'école : signalé avec sa date ; registre vide : `registre --trous` le dit |
 | F-27 | 1 h 30 – 2 h 30 | 250 k – 400 k | facture fictive : zone d'impression, fusions et hauteurs attendues ; rendu PDF regardé par Adrian |
+| F-27b | 45 min – 1 h 15 | 120 k – 200 k | facture fictive préparée puis émise : horaire de chaque créneau dans le tableau, une page ; spec sans horaire inchangée |
 | F-28 | 1 h 30 – 2 h | 250 k – 350 k | dossier d'école qui ne porte pas son code : aucun second classeur, PDF au même endroit |
 | F-29 | 1 h – 2 h | 200 k – 300 k | compteur de `load_workbook` sur le classeur d'école pendant une émission : au plus la moitié du compte actuel |
 | F-13b | 45 min – 1 h 15 | 120 k – 200 k | séances fictives de 2 h, 2 h 15, 4 h 15, 4 h 30 : heures attendues selon D3 |
