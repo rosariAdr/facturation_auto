@@ -595,6 +595,10 @@ def test_f26b_plus_d_heures_facturees_que_dispensees_avertit_sans_bloquer(tmp_pa
     assert cours(p)[0]["Heures facturées (h)"] == 9  # garde : la ligne est bien inscrite
     assert "Heures dispensées" in detail and "ligne 2" in detail, detail
     assert cours_.action_requise(statut, detail), detail
+    # Revue croisée : à la reprise (ligne déjà inscrite), l'avertissement revient tant que la donnée reste fausse.
+    statut, detail = cours_.etape_cours(p, aide.brouillon(prep, ABC), N_ABC, pertes=[])
+    assert statut == "faite" and "déjà inscrit" in detail, (statut, detail)
+    assert "Heures dispensées" in detail and cours_.action_requise(statut, detail), detail
 
     lignes = cours_fictif()
     lignes[0]["Heures dispensées (h)"] = 30

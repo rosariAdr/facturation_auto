@@ -145,10 +145,11 @@ def dates_illisibles(regles: Mapping[Any, RegleEcole]) -> list[str]:
 
 
 def dates_absentes(regles: Mapping[Any, RegleEcole]) -> list[str]:
-    """Codes (triés) des écoles à cycle du lot 1 dont aucune ligne ne porte de `Date limite d'envoi` : elles
-    ne sont pas préparées en avance, mais le jour de préparation, avec les autres (F-26b)."""
-    cycles = {r.ecole for r in regles.values() if _cycle_du_lot(r)}
-    return sorted(cycles - {r.ecole for r in regles.values() if (r.date_limite or "").strip()})
+    """Codes (triés) des écoles à cycle du lot 1 dont aucune ligne à cycle du lot ne porte de `Date limite
+    d'envoi` (la seule que lit la tâche, `_jour_limite`) : elles ne sont pas préparées en avance, mais le jour
+    de préparation, avec les autres (F-26b)."""
+    cycles = [r for r in regles.values() if _cycle_du_lot(r)]
+    return sorted({r.ecole for r in cycles} - {r.ecole for r in cycles if (r.date_limite or "").strip()})
 
 
 def actions_du_jour(*, aujourd_hui: date, jour_preparation: int, journal: Sequence[Mapping[str, Any]],

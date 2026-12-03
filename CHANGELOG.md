@@ -82,12 +82,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Données réelles des documents de référence et de l'exemple par bon de commande, renommé `examples/factures_par_bon_de_commande.py` (données fictives, comportement inchangé). Restent à traiter : `examples/spec_exemple.json`, les tests et deux docstrings, liés entre eux (ticket à part).
 
 ### Corrigé (F-26b, diagnostic avant lancement et messages)
-- `profil verifier` signale, sans rien écrire : en erreur, une racine de données placée dans un dépôt git (que les autres commandes refusent) ; en attention, le fichier de verrou d'Excel ou de LibreOffice à côté du MASTER ou d'un classeur d'école, avec son nom et sa date, un onglet `Règles_facturation` ou `Correspondances` vide ou absent, et une école à cycle du lot sans `Date limite d'envoi`. Il ne dit plus « sans coordonnées » ni « incomplète » une école `Plus tard` ou `Hors facturation`.
+- `profil verifier` signale, sans rien écrire : en erreur, une racine de données placée dans un dépôt git (que les autres commandes refusent) ; en attention, le fichier de verrou d'Excel ou de LibreOffice à côté du MASTER ou d'un classeur d'école, avec son nom et sa date, un onglet `Règles_facturation` ou `Correspondances` vide ou absent, et une école à cycle du lot sans `Date limite d'envoi`. Il ne dit plus « sans coordonnées » ni « incomplète » une école `Plus tard` ou `Hors facturation`, même quand sa ligne de règle est illisible.
 - Le refus d'un classeur ou d'un MASTER ouvert donne la date du fichier de verrou.
-- `registre --trous` dit qu'un registre vide ne permet pas de conclure, propose la reprise de l'historique et rend 3 ; `registre` signale « à compléter » une facture sans date d'émission ou sans échéance.
+- `registre --trous` dit qu'un registre vide ne permet pas de conclure quand le MASTER porte déjà des N° (`Sessions`), propose la reprise de l'historique et rend 3 ; `registre` signale « à compléter » une facture sans date d'émission ou sans échéance.
 - `tache etat` répond en français quand la tâche n'est pas installée (la réponse du Planificateur suit la langue de Windows).
 - L'émission avertit, sans bloquer, quand une ligne de `Cours` porte plus d'heures facturées que dispensées (D6b : l'outil ne tient pas « Heures dispensées »).
-- L'aperçu de la facture n'a plus de virgule doublée ni pendante dans les adresses.
+- L'aperçu de la facture (`facture.apercu`) n'a plus de virgule doublée ni pendante dans les adresses. Celui d'un brouillon bloqué, dans l'aperçu du mois (`preparation.py`, hors du périmètre de F-26b), garde l'ancienne jonction : à reprendre dans un ticket qui possède ce fichier.
 
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 

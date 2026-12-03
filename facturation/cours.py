@@ -151,6 +151,10 @@ def _depassements(ws: Worksheet, brouillon: Brouillon, *, ecoles: Sequence[Mappi
     return trouves
 
 
+def _avertir(phrases: Sequence[str]) -> str:
+    return "".join(f" ; avertissement : {phrase}" for phrase in phrases)
+
+
 def cours_a_jour(ws: Worksheet, brouillon: Brouillon, n_facture: str, *, ecoles: Sequence[Mapping[str, Any]]) -> bool:
     """Sonde : chaque cours du brouillon a sa ligne, et chaque ligne retenue porte le N° dans « N° Facture
     liée ». Une feuille qui ne se lit pas (colonne manquante, libellé inconnu) dit « à faire »."""
@@ -239,8 +243,9 @@ def etape_cours(profil: Profil, brouillon: Brouillon, n_facture: str, *, pertes:
             return SANS_OBJET, f"onglet « {ONGLET} » absent du MASTER : suivi Cours {A_LA_MAIN}"
         ws = wb[ONGLET]
         ecoles = master.lire_master(profil.master).ecoles
-        if cours_a_jour(ws, brouillon, n_facture, ecoles=ecoles):
-            return FAITE, f"{n_facture} déjà inscrit dans l'onglet « {ONGLET} »"
+        if cours_a_jour(ws, brouillon, n_facture, ecoles=ecoles):  # reprise : l'avertissement revient s'il tient
+            return FAITE, f"{n_facture} déjà inscrit dans l'onglet « {ONGLET} »" + _avertir(_depassements(
+                ws, brouillon, ecoles=ecoles))
         if pertes:
             return SANS_OBJET, (f"onglet « {ONGLET} » non écrit : un enregistrement du MASTER par l'outil perdrait : "
                                 f"{' ; '.join(pertes)} — suivi Cours {A_LA_MAIN}")
@@ -265,8 +270,8 @@ def etape_cours(profil: Profil, brouillon: Brouillon, n_facture: str, *, pertes:
     finally:
         if wb is not None:
             wb.close()
-    inscrit = f"{n_facture} inscrit dans l'onglet « {ONGLET} » (heures facturées, heures à facturer, N° Facture liée)"
-    return FAITE, inscrit + "".join(f" ; avertissement : {phrase}" for phrase in trop)
+    return FAITE, (f"{n_facture} inscrit dans l'onglet « {ONGLET} » (heures facturées, heures à facturer, N° Facture "
+                   f"liée)" + _avertir(trop))
 
 
 def rappel_abandon(profil: Profil, n_facture: str) -> str | None:

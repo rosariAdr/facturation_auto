@@ -165,6 +165,20 @@ def test_ecole_a_cycle_sans_date_limite_signalee(tmp_path):
     assert not any("Date limite d'envoi" in c for c in _constats(datee)), _constats(datee)
 
 
+def test_ecole_a_cycle_dont_seule_une_autre_ligne_porte_une_date_limite_signalee(tmp_path):
+    """Revue croisée — ABC a deux contrats : C1 à cycle du lot sans date limite, C2 mensuel avec « 18 ». La
+    tâche ne lit la date que sur une ligne à cycle du lot : ABC n'est pas préparée en avance, et le constat
+    doit le dire."""
+    regles = [
+        aide.regle("ABC", **{"Rythme": "cycle", "Début de cycle": 15, "N° de contrat": "C1"}),
+        aide.regle("ABC", **{"N° de contrat": "C2", "Date limite d'envoi": "18"}),
+        aide.regle("ECO"),
+    ]
+    p = aide.installer(tmp_path, regles=regles)
+    attentions = [c for c in _constats(p, verification.ATTENTION) if "Date limite d'envoi" in c]
+    assert len(attentions) == 1 and "ABC" in attentions[0], _constats(p)
+
+
 def test_ecole_a_cycle_hors_lot_sans_date_limite_non_signalee(tmp_path):
     """Une école à cycle remise à plus tard n'est pas préparée : son absence de date limite ne dit rien."""
     regles = [aide.regle("ABC", "Plus tard", **{"Rythme": "cycle", "Début de cycle": 15}), aide.regle("ECO")]
@@ -191,6 +205,12 @@ def test_ecole_hors_lot_plus_dite_sans_coordonnees(tmp_path, statut):
     assert any("VIDE" in c for c in _sans_coordonnees(au_lot)), _constats(au_lot)
 
     p = aide.installer(tmp_path / "hors_lot", regles=[*aide.regles_standard(), aide.regle("VIDE", statut)])
+    assert not any("VIDE" in c for c in _sans_coordonnees(p)), _constats(p)
+
+    # Revue croisée : une ligne hors lot illisible (rythme inconnu) est écartée par `regles_par_ecole`, mais
+    # son statut se lit : l'école reste hors facturation (MASTER_SCHEMA).
+    ecartee = aide.regle("VIDE", statut, **{"Rythme": "trimestriel"})
+    p = aide.installer(tmp_path / "ecartee", regles=[*aide.regles_standard(), ecartee])
     assert not any("VIDE" in c for c in _sans_coordonnees(p)), _constats(p)
 
 

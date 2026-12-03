@@ -1307,6 +1307,11 @@ def test_f26b_trous_sur_registre_vide_le_dit(tmp_path, commande):
     code, sortie, erreur = commande(tenu, "registre", "--trous")
     assert code == 0 and "Aucun :" in sortie and "vide" not in sortie.casefold(), sortie + erreur
 
+    # Revue croisée : entité neuve, ni facture au registre ni N° dans Sessions : rien à reprendre, rien ne manque.
+    neuve = _installer(tmp_path / "neuve", factures=[], sessions=[])
+    code, sortie, erreur = commande(neuve, "registre", "--trous")
+    assert code == 0 and "vide" not in sortie.casefold(), sortie + erreur
+
 
 def test_f26b_facture_sans_date_d_emission_ni_echeance_a_completer(tmp_path, commande):
     """F-26b — après la reprise, `registre` annonçait « 0 anomalie » pour des factures sans date d'émission

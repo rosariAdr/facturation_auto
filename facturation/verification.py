@@ -154,9 +154,7 @@ def _verifier_donnees(profil: Profil) -> list[Constat]:
         constats.append(Constat(ERREUR, "Coordonnées", f"{exc} Factures bloquées (ADR030)."))
 
     # Une école remise à plus tard ou hors facturation n'est pas facturée : ses coordonnées ne bloquent rien.
-    lues = _regles(profil)
-    hors_lot = {e for statut in regles.STATUTS_HORS_LOT for e in regles.ecoles_du_lot(lues, statut)}
-    hors_lot -= set(regles.ecoles_du_lot(lues))
+    hors_lot = _ecoles_hors_lot(profil)
     destinataires = {code: dest for code, dest in donnees["destinataires"].items()
                      if str(code).strip().upper() not in hors_lot}
     incomplets = sorted(code for code, dest in destinataires.items() if dest is None)
@@ -221,6 +219,27 @@ def _regles(profil: Profil) -> dict:
             return regles.regles_par_ecole(master.lire_master(profil.master).regles_facturation)
     except Exception:  # noqa: BLE001 — la vérification ne fait que lire
         return {}
+
+
+def _forme(valeur: object) -> str:
+    return " ".join(str(valeur or "").split()).casefold()
+
+
+def _ecoles_hors_lot(profil: Profil) -> set[str]:
+    """Codes des écoles qui ont une ligne `Plus tard` ou `Hors facturation` dans `Règles_facturation` et aucune
+    au lot 1. Lu sur les lignes telles quelles : une ligne illisible, écartée par `regles_par_ecole`, garde
+    l'école hors facturation (MASTER_SCHEMA). Vide si le MASTER ne se lit pas."""
+    try:
+        lignes = master.lire_master(profil.master).regles_facturation
+    except Exception:  # noqa: BLE001 — la vérification ne fait que lire ; l'erreur est signalée ailleurs
+        return set()
+    statuts: dict[str, set[str]] = {}
+    for ligne in lignes:
+        code = str(ligne.get("École") or "").strip().upper()
+        if code:
+            statuts.setdefault(code, set()).add(_forme(ligne.get("Statut lot")))
+    hors = {_forme(s) for s in regles.STATUTS_HORS_LOT}
+    return {code for code, vus in statuts.items() if vus & hors and _forme(regles.LOT_DEFAUT) not in vus}
 
 
 def _verifier_classeurs_ecoles(profil: Profil) -> list[Constat]:

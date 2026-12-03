@@ -23,7 +23,8 @@ Lectures retenues (validées par Adrian le 28/11/2026) :
   `Règles_facturation`, du registre et de `Sessions` (faute de frappe) rend 1 ;
 - `--trous` n'affiche que les numéros manquants sans raison notée (de l'école de `--ecole`
   seulement, s'il est donné), et rend 3 s'il y en a (une raison est à noter, ADR029), 0 sinon ; sur un
-  registre vide, il le dit et propose la reprise de l'historique, et rend 3 (F-26b) ;
+  registre vide alors que le MASTER porte des N° (Sessions), il le dit, propose la reprise de l'historique
+  et rend 3 (F-26b) ;
 - un MASTER ouvert est refusé avant la question ; une réponse autre que « oui » (ou la fin de
   l'entrée) n'écrit rien et rend 1 ; ce qui est écrit est ce qui a été montré (§ 1.3) : un MASTER
   modifié pendant la question refuse l'écriture (code 1) ;
@@ -249,14 +250,13 @@ def _code_filtre(valeur: str, m, lignes, seances) -> str:
 def _trous(profil, m, lignes, code_filtre: str | None) -> int:
     from facturation import numerotation, registre
 
-    if not lignes:  # un registre vide ne sait pas quels numéros manquent : il ne rassure pas (F-26b)
+    numeros = numerotation.lire_numeros(profil.master)
+    if not lignes and numeros:  # des factures existent hors du registre vide : il ne rassure pas (F-26b)
         print(f"Le registre est vide : il ne peut pas dire quels numéros manquent. Reprenez d'abord les factures "
               f"de Sessions : facturation {registre.COMMANDE_REPRISE}")
         return 3
     codes = [code_filtre] if code_filtre is not None else registre.codes_ecoles(m)
-    trous = registre.trous_sans_raison(
-        lignes, numerotation.lire_numeros(profil.master), prefixe=profil.prefixe_facture, ecoles=codes,
-    )
+    trous = registre.trous_sans_raison(lignes, numeros, prefixe=profil.prefixe_facture, ecoles=codes)
     if code_filtre is not None:
         print(f"Filtre : école {code_filtre}")
     print(f"NUMÉROS MANQUANTS SANS RAISON NOTÉE : {len(trous)}")
