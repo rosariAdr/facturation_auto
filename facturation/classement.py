@@ -41,6 +41,18 @@ que des majuscules et des chiffres (`#ABC-M1-STATSbis`, `#ABC-M1-STATS_2`, `#DEF
 un code mal formé. La séance est mise à classer, raison « code inconnu », sans repli sur un
 code écrit plus loin ni sur l'intitulé, jusqu'à ce que le code soit corrigé dans l'agenda.
 
+Mode d'heures `tranches` (F-13b, ADR037 D3). Une séance reconnue par une ligne au mode
+`tranches` n'est classée que si elle couvre au moins une tranche de son école
+(`heures.tranches_couvertes`), lue dans la colonne « Tranches » de `Règles_facturation`
+(`regles.tranches_de_l_ecole`), que `classer` reçoit avec l'onglet `Écoles` (une école désignée
+par son libellé). La séance classée porte cette grille, en plus de sa ligne, sous la clé
+« Tranches » : `heures.heures_facturables` la relit. Sinon, la séance va dans la file à classer,
+jamais à zéro heure : raison « hors tranche » si elle n'en couvre aucune, « tranche entamée » si
+elle en couvre une et en entame une autre sans la couvrir (ADR039 : l'outil ne découpe jamais une
+séance), « au-delà de minuit » si elle ne finit pas le jour où elle commence ; grille absente, illisible ou différente selon le contrat, ou règles non transmises, sinon.
+La grille vient des seules lignes reçues, celles du MASTER de l'utilisateur : aucune valeur par
+défaut.
+
 Une ligne de `Correspondances` est refusée (`ValueError`) si elle n'a pas de clé, pas de type
 de clé connu, pas d'école ou pas de clé tarif, si sa clé de type `code` n'a pas la forme d'un
 code, ou si sa date « Gardée le » n'est pas une date.
@@ -54,13 +66,16 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 
 from facturation.agenda import Seance
+from facturation.heures import MODE_TRANCHES, depasse_minuit, tranches_couvertes, tranches_entamees
 from facturation.master import ONGLETS_PREVUS
+from facturation.regles import COLONNE_TRANCHES, tranches_de_l_ecole
+from facturation.sessions import code_ecole
 
 # Colonnes de l'onglet Correspondances (MASTER_SCHEMA), dans l'ordre du schéma.
 COLONNES_CORRESPONDANCES: tuple[str, ...] = ONGLETS_PREVUS["Correspondances"]
@@ -84,6 +99,9 @@ PAR_PREFIXE = "préfixe"
 NON_RECONNUE = "non reconnue"
 AMBIGUE = "ambiguë"
 CODE_INCONNU = "code inconnu"
+HORS_TRANCHE = "hors tranche"  # début de la raison : suivie des horaires, de l'école et de sa grille
+TRANCHE_ENTAMEE = "tranche entamée"  # idem, ADR039
+AU_DELA_DE_MINUIT = "au-delà de minuit"  # idem : séance qui ne finit pas le jour où elle commence
 
 # Modes d'heures (colonne « Mode heures », calcul en F-13).
 MODE_AGENDA = "agenda"
@@ -134,7 +152,9 @@ class SeanceAClasser:
     """Une séance de la file à classer, jamais facturée par défaut (ADR028).
 
     `raison` : « non reconnue », « ambiguë » ou « code inconnu » (code absent de
-    `Correspondances`, ou code mal formé).
+    `Correspondances`, ou code mal formé) ; en mode d'heures `tranches`, une phrase qui commence
+    par « hors tranche » (aucune tranche couverte), « tranche entamée » ou « au-delà de minuit »
+    (ADR039), ou qui dit pourquoi la grille manque.
     """
 
     seance: Seance
@@ -362,9 +382,52 @@ def _trancher(seance: Seance, candidates: list[_Regle], par: str) -> SeanceClass
     )
 
 
+def _selon_tranches(
+    classee: SeanceClassee,
+    regles_facturation: Iterable[Mapping[str, Any]] | None,
+    ecoles: Sequence[Mapping[str, Any]],
+) -> SeanceClassee | SeanceAClasser:
+    """Séance reconnue par une ligne au mode `tranches` : classée avec la grille de son école si
+    elle couvre au moins une tranche ; sinon dans la file à classer, avec la raison."""
+    seance = classee.seance
+    if regles_facturation is None:
+        return SeanceAClasser(seance=seance, raison=(
+            f"mode d'heures « {MODE_TRANCHES} » : cette commande ne lit pas les tranches de "
+            "Règles_facturation, la séance n'est jamais facturée sans elles"))
+    try:
+        code = code_ecole(classee.ecole, ecoles) or classee.ecole
+        grille = tranches_de_l_ecole(regles_facturation, code)
+    except ValueError as exc:
+        return SeanceAClasser(seance=seance, raison=f"mode d'heures « {MODE_TRANCHES} » : {exc}")
+    if not grille:
+        return SeanceAClasser(seance=seance, raison=(
+            f"mode d'heures « {MODE_TRANCHES} » sans grille : colonne « {COLONNE_TRANCHES} » de "
+            f"Règles_facturation vide ou absente pour l'école {code} ; jamais facturée à zéro heure"))
+    texte = " ; ".join(map(str, grille))
+    if depasse_minuit(seance):
+        return SeanceAClasser(seance=seance, raison=(
+            f"{AU_DELA_DE_MINUIT} : du {seance.debut:%d/%m %H:%M} au {seance.fin:%d/%m %H:%M}, la séance ne "
+            f"finit pas le jour où elle commence ; les tranches de l'école {code} ({texte}) ne se comptent "
+            "que sur un jour : l'outil ne la découpe jamais ni ne la facture en partie (ADR039)"))
+    if not tranches_couvertes(seance, grille):
+        return SeanceAClasser(seance=seance, raison=(
+            f"{HORS_TRANCHE} : de {seance.debut:%H:%M} à {seance.fin:%H:%M}, la séance ne couvre aucune "
+            f"tranche de l'école {code} ({texte}) ; jamais facturée à zéro heure"))
+    entamees = tranches_entamees(seance, grille)
+    if entamees:
+        return SeanceAClasser(seance=seance, raison=(
+            f"{TRANCHE_ENTAMEE} : de {seance.debut:%H:%M} à {seance.fin:%H:%M}, la séance entame la tranche "
+            f"{' ; '.join(map(str, entamees))} de l'école {code} sans la couvrir ({texte}) ; l'outil ne la "
+            "découpe jamais (ADR039)"))
+    return replace(classee, correspondance={**classee.correspondance, COLONNE_TRANCHES: texte})
+
+
 def classer(
     seances: Iterable[Seance],
     correspondances: Iterable[Mapping[str, Any]],
+    *,
+    regles_facturation: Iterable[Mapping[str, Any]] | None = None,
+    ecoles: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[list[SeanceClassee], list[SeanceAClasser]]:
     """Classe les séances d'après les lignes de `Correspondances` (ADR016, ADR028).
 
@@ -375,6 +438,11 @@ def classer(
         seances: séances de la période (`facturation.agenda.Seance`).
         correspondances: lignes de l'onglet `Correspondances`, sous forme de dictionnaires
             {en-tête : valeur} (forme rendue par `facturation.master.lire_master`).
+        regles_facturation: lignes de l'onglet `Règles_facturation`, où se lisent les tranches
+            des lignes au mode `tranches` ; sans elles (None), une séance reconnue par une telle
+            ligne va dans la file à classer.
+        ecoles: lignes de l'onglet `Écoles`, pour trouver le code d'une école désignée par son
+            libellé dans une ligne au mode `tranches`.
 
     Returns:
         (séances classées, séances à classer) : chaque séance figure une seule fois, dans
@@ -398,10 +466,14 @@ def classer(
         else:
             prefixes.append(regle)
 
+    if regles_facturation is not None:
+        regles_facturation = list(regles_facturation)  # relue pour chaque séance en mode tranches
     classees: list[SeanceClassee] = []
     a_classer: list[SeanceAClasser] = []
     for seance in seances:
         resultat = _classer_seance(seance, codes, exacts, prefixes)
+        if isinstance(resultat, SeanceClassee) and _comparable(resultat.correspondance.get(COL_MODE)) == MODE_TRANCHES:
+            resultat = _selon_tranches(resultat, regles_facturation, ecoles)
         if isinstance(resultat, SeanceClassee):
             classees.append(resultat)
         else:

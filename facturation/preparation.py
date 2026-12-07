@@ -1380,7 +1380,8 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
             non_preparees.append(EcoleNonPreparee(code, str(exc)))
 
     # 2. Classement, puis décisions du mois
-    classees, a_classer_brut = classer(entrees.seances, lu.correspondances)
+    classees, a_classer_brut = classer(entrees.seances, lu.correspondances,
+                                       regles_facturation=lu.regles_facturation, ecoles=lu.ecoles)
     reconnues = {id(c.seance): c for c in classees}
     file = {id(a.seance): a for a in a_classer_brut}
     retenues: list[SeanceClassee] = []

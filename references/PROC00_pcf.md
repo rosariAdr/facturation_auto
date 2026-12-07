@@ -100,7 +100,7 @@ Outillée par `facturation preparer` et `facturation apercu` (F-16a) ; lancée s
 
 1. Lire l'agenda des cours par l'adresse iCal (ADR019) : récurrences, exceptions, changements d'heure.
 2. Classer chaque créneau (ADR016, ADR028) : code d'événement, puis `Correspondances` ; sinon **file à classer**, jamais facturée par défaut.
-3. Calculer les heures facturables : heures de l'agenda, ou coefficient, ou forfait, selon `Correspondances` (F-13).
+3. Calculer les heures facturables : heures de l'agenda, ou coefficient, ou forfait, ou tranches de l'école (`Règles_facturation`), selon `Correspondances` (F-13, F-13b).
 4. Appliquer les règles de l'école (`Règles_facturation`, F-14) : rythme ou cycle, une facture par contrat, bon de commande, regroupement.
 5. Produire un **aperçu par facture** : séances tenues et à venir, heures, taux, total par école, informations manquantes, mentions de l'ADR030, différences depuis la préparation précédente.
 

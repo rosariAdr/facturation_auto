@@ -80,6 +80,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - 03/12/2026 : `AGENTS.md` §7, process de revue décidé par Adrian : revue courte par PR (seuls les vrais défauts bloquent), revue renforcée pour les montants, la numérotation et l'écriture dans le MASTER ou un classeur, revue complète du lot au gate de release.
 - 03/12/2026 : nouveau ticket F-27b (horaires dans la facture), découpé de F-27 : le gabarit imprime l'horaire, sa transmission depuis l'agenda touche `preparation.py` et `facture.py`. `PLAN_ATTAQUE.md` : vague 3 = F-13b ‖ F-27b, puis F-26c.
 - 03/12/2026 : ADR038, facture d'une école rangée dans le classeur d'un autre dossier (décision d'Adrian pendant F-28) ; critère de F-28 mis à jour dans `ROADMAP.md`.
+- 03/12/2026 : ADR039, tranches horaires : couverture d'une tranche, séance entamée en file à classer (décision d'Adrian pendant F-13b).
 
 ### Retiré
 - Données réelles des documents de référence et de l'exemple par bon de commande, renommé `examples/factures_par_bon_de_commande.py` (données fictives, comportement inchangé). Restent à traiter : `examples/spec_exemple.json`, les tests et deux docstrings, liés entre eux (ticket à part).
@@ -108,6 +109,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - `place_sessions` et `verifier_facture` acceptent un horaire facultatif par séance, imprimé sous la date ; sa transmission depuis l'agenda est F-27b.
 - Pagination : une page tant que la facture tient à l'échelle 0,44 (celle de F-18) ou plus, environ 20 séances ; au-delà, échelle fixe de 0,44 avec sauts manuels, la facture un peu plus étroite que la page.
 - Relevé (`post_mortem`) : la clé `bon_commande` porte le texte entier de C14 ; `bon_commande_libelle` disparaît. Un onglet écrit avant F-27 et relu par le contrôle après écriture sera signalé sur cette clé.
+
+### Ajouté (F-13b, tranches horaires)
+- Nouveau mode d'heures `tranches` dans la colonne « Mode heures » de `Correspondances` (ADR037, D3) : chaque tranche que la séance couvre compte pour sa valeur, quelle que soit la durée d'agenda ; une séance qui en couvre deux en compte deux. Une séance couvre une tranche si elle commence au plus tard au début de la tranche et finit au plus tôt à sa fin (ADR039, décision d'Adrian du 03/12/2026).
+- La grille de l'école se lit dans une nouvelle colonne facultative « Tranches » de `Règles_facturation` du MASTER de l'utilisateur, sans valeur par défaut, forme `09:00-11:00=2 ; 11:15-13:15=2` (`references/MASTER_SCHEMA.md`). Une cellule illisible, une tranche à l'envers, à zéro heure ou qui en chevauche une autre est refusée à la lecture des règles, en nommant l'école et le contrat.
+- Une séance qui ne couvre aucune tranche (plus courte qu'une tranche, hors tranche, décalée) va dans la file à classer, raison « hors tranche », jamais à zéro heure ; une séance qui entame une tranche sans la couvrir aussi, raison « tranche entamée » : l'outil ne découpe jamais une séance (ADR039) ; de même une séance qui ne finit pas le jour où elle commence, raison « au-delà de minuit » (`💡 [proposé — à valider]`) ; de même, avec sa raison, une séance d'une école sans grille ou dont les contrats portent des grilles différentes.
+- `classer` reçoit les lignes de `Règles_facturation` et l'onglet `Écoles` ; la préparation, l'audit et le recontrôle les lui passent. Les modes agenda, coefficient et forfait ne changent pas.
 
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 

@@ -6,8 +6,11 @@ Deux calculs, à partir d'une séance de l'agenda (`agenda.Seance`) et des ligne
 - `heures_facturables(seance, correspondance)` applique la règle d'heures de la ligne de
   `Correspondances` retenue pour la séance, selon la colonne `Mode heures` :
   `agenda` (défaut, cellule vide comprise) → la durée de la séance ; `coefficient` → durée
-  × `Valeur` ; `forfait` → `Valeur`. Le résultat est arrondi à 2 décimales, sans autre
-  arrondi (ni à l'heure, ni au quart d'heure) ;
+  × `Valeur` ; `forfait` → `Valeur` ; `tranches` (F-13b, ADR037 D3, ADR039) → la somme des valeurs
+  des tranches de l'école que la séance couvre (`tranches_couvertes`), quelle que soit sa durée ;
+  une séance qui n'en couvre aucune, qui en entame une sans la couvrir (`tranches_entamees`) ou
+  qui ne finit pas le jour où elle commence (`depasse_minuit`) n'a pas d'heures calculées : l'outil ne découpe jamais une séance de lui-même. Le
+  résultat est arrondi à 2 décimales, sans autre arrondi (ni à l'heure, ni au quart d'heure) ;
 - `taux_horaire(cle_tarif, tarifs)` lit, dans l'onglet `Tarifs`, le taux HT/h de la ligne
   désignée par la clé `ÉCOLE|Module|Classe` (colonne `Clé tarif` de `Correspondances`) ;
   `ligne_tarif(cle_tarif, tarifs)` rend la ligne elle-même, `Réf. contrat` comprise (P-0b).
@@ -44,18 +47,20 @@ import math
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from facturation.agenda import Seance
+from facturation.regles import COLONNE_TRANCHES, Tranche, lire_tranches
 from facturation.sessions import code_ecole
 
 # Modes de la colonne `Mode heures` (MASTER_SCHEMA, onglet `Correspondances`).
 MODE_AGENDA = "agenda"
 MODE_COEFFICIENT = "coefficient"
 MODE_FORFAIT = "forfait"
-MODES = (MODE_AGENDA, MODE_COEFFICIENT, MODE_FORFAIT)
+MODE_TRANCHES = "tranches"
+MODES = (MODE_AGENDA, MODE_COEFFICIENT, MODE_FORFAIT, MODE_TRANCHES)
 
 COLONNE_MODE = "Mode heures"
 COLONNE_VALEUR = "Valeur"
@@ -231,6 +236,72 @@ def _valeur(seance: Seance, correspondance: Mapping[str, Any], mode: str) -> flo
     return nombre
 
 
+def _bornes(seance: Seance, tranche: Tranche) -> tuple[datetime, datetime]:
+    """Début et fin de la tranche le jour où la séance commence, dans son fuseau."""
+    jour, fuseau = seance.debut.date(), seance.debut.tzinfo
+    return datetime.combine(jour, tranche.debut, fuseau), datetime.combine(jour, tranche.fin, fuseau)
+
+
+def depasse_minuit(seance: Seance) -> bool:
+    """La séance finit après le minuit qui suit son début : ses tranches ne se placent que le jour où
+    elle commence, elle n'est donc ni comptée ni découpée en mode `tranches` (ADR039). Finir à minuit
+    pile ne dépasse pas."""
+    minuit = datetime.combine(seance.debut.date() + timedelta(days=1), time(0), seance.debut.tzinfo)
+    return seance.fin > minuit
+
+
+def tranches_couvertes(seance: Seance, tranches: Iterable[Tranche]) -> list[Tranche]:
+    """Tranches que la séance couvre : elle commence au plus tard au début de la tranche et finit
+    au plus tôt à sa fin (ADR039). Le temps d'agenda hors des tranches ne compte pas."""
+    return [t for t in tranches if seance.debut <= _bornes(seance, t)[0] and _bornes(seance, t)[1] <= seance.fin]
+
+
+def tranches_entamees(seance: Seance, tranches: Iterable[Tranche]) -> list[Tranche]:
+    """Tranches que la séance entame sans les couvrir : elle n'en occupe qu'une partie (ADR039).
+    Une séance qui finit à l'heure où une tranche commence ne l'entame pas."""
+    entamees = []
+    for t in tranches:
+        debut, fin = _bornes(seance, t)
+        if seance.debut < fin and debut < seance.fin and not (seance.debut <= debut and fin <= seance.fin):
+            entamees.append(t)
+    return entamees
+
+
+def _heures_en_tranches(seance: Seance, correspondance: Mapping[str, Any]) -> Decimal:
+    """Somme des valeurs des tranches couvertes, lues dans la colonne « Tranches » que le classement
+    ajoute à la ligne (la grille de l'école, `Règles_facturation`) : jamais zéro heure."""
+    try:
+        grille = lire_tranches(correspondance.get(COLONNE_TRANCHES))
+    except ValueError as exc:
+        raise ValueError(f"{_seance_lisible(seance)} : mode « {MODE_TRANCHES} », {exc}") from exc
+    if not grille:
+        raise ValueError(
+            f"{_seance_lisible(seance)} : mode « {MODE_TRANCHES} » sans grille (colonne « {COLONNE_TRANCHES} » "
+            "de Règles_facturation, que le classement joint à la séance) : aucun volume horaire n'est inventé."
+        )
+    if depasse_minuit(seance):
+        raise ValueError(
+            f"{_seance_lisible(seance)} : mode « {MODE_TRANCHES} », du {seance.debut:%d/%m %H:%M} au "
+            f"{seance.fin:%d/%m %H:%M}, la séance ne finit pas le jour où elle commence (au-delà de minuit). "
+            "La séance se classe à la main : l'outil ne la découpe jamais (ADR039)."
+        )
+    couvertes = tranches_couvertes(seance, grille)
+    if not couvertes:
+        raise ValueError(
+            f"{_seance_lisible(seance)} : mode « {MODE_TRANCHES} », de {seance.debut:%H:%M} à "
+            f"{seance.fin:%H:%M}, aucune tranche couverte ({' ; '.join(map(str, grille))}). La séance se "
+            "classe à la main : jamais à zéro heure."
+        )
+    entamees = tranches_entamees(seance, grille)
+    if entamees:
+        raise ValueError(
+            f"{_seance_lisible(seance)} : mode « {MODE_TRANCHES} », de {seance.debut:%H:%M} à "
+            f"{seance.fin:%H:%M}, la séance entame la tranche {' ; '.join(map(str, entamees))} sans la "
+            "couvrir. La séance se classe à la main : l'outil ne la découpe jamais (ADR039)."
+        )
+    return sum((t.valeur for t in couvertes), Decimal(0))
+
+
 def heures_facturables(seance: Seance, correspondance: Mapping[str, Any]) -> float:
     """Heures à facturer pour une séance, selon la règle de sa ligne de `Correspondances`.
 
@@ -238,7 +309,11 @@ def heures_facturables(seance: Seance, correspondance: Mapping[str, Any]) -> flo
       séance, `seance.duree_h` (durée réelle, changement d'heure compris) ; une `Valeur`
       restée dans la ligne est ignorée ;
     - `coefficient` : durée × `Valeur` (0.875 pour une journée de 8 h facturée 7 h) ;
-    - `forfait` : `Valeur`, quelle que soit la durée (un jury de 7 h facturé 7,5 h).
+    - `forfait` : `Valeur`, quelle que soit la durée (un jury de 7 h facturé 7,5 h) ;
+    - `tranches` : la somme des valeurs des tranches couvertes (`tranches_couvertes`), lues dans
+      la colonne « Tranches » que `classement.classer` joint à la ligne ; une `Valeur` restée
+      dans la ligne est ignorée ; aucune tranche couverte, une tranche entamée sans être
+      couverte ou une séance au-delà de minuit est refusé (ADR039).
 
     Le mode est reconnu sans tenir compte de la casse ni des espaces autour. Le résultat
     est un float arrondi à 2 décimales, la moitié vers le haut, sans autre arrondi.
@@ -253,8 +328,9 @@ def heures_facturables(seance: Seance, correspondance: Mapping[str, Any]) -> flo
         TypeError: aucune correspondance (`None`) : la séance n'est pas classée.
         ValueError: mode inconnu ; durée de la séance nulle, négative ou illisible en
             `agenda` ou `coefficient` ; `Valeur` vide, non
-            numérique ou négative en `coefficient` ou `forfait`. Le message nomme la
-            séance (intitulé et date) et le mode.
+            numérique ou négative en `coefficient` ou `forfait` ; en `tranches`, grille absente
+            ou illisible, aucune tranche couverte, une tranche entamée ou une séance au-delà de minuit. Le message nomme la séance (intitulé et
+            date) et le mode.
     """
     if correspondance is None:
         raise TypeError(
@@ -262,6 +338,8 @@ def heures_facturables(seance: Seance, correspondance: Mapping[str, Any]) -> flo
             "avant de calculer ses heures : un créneau à classer n'est jamais facturé par défaut."
         )
     mode = _mode(seance, correspondance)
+    if mode == MODE_TRANCHES:
+        return _arrondi(_heures_en_tranches(seance, correspondance))
     if mode == MODE_FORFAIT:
         return _arrondi(_decimal(_valeur(seance, correspondance, mode)))
     duree = _duree(seance, mode)
