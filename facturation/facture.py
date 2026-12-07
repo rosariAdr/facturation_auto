@@ -31,14 +31,17 @@ Format de la spec (voir examples/spec_exemple.json) :
   "masquer_jour": true,                    (facultatif : true ou false, défaut false)
   "lignes": [
     {"promotion": "M1 S1", "libelle": "[2026][M1 S1][Module A][...]",
-     "seances": [{"date": "2026-09-15", "heures": 18, "taux": 90}]}
+     "seances": [{"date": "2026-09-15", "heures": 18, "taux": 90,
+                  "horaire": "14:00–16:15"}]}      (horaire facultatif, F-27b)
   ]
 }
 La spec s'enregistre en UTF-8 (avec ou sans BOM). Le titre d'onglet est un texte non vide d'au plus
 31 caractères, sans \\ / ? * [ ] : (règles d'Excel). Les dates s'écrivent AAAA-MM-JJ. `lignes` et
 `seances` sont des listes, même d'un seul élément ; chaque ligne porte `promotion`, `libelle` (texte)
 et au moins une séance ; heures et taux sont des nombres écrits comme tels (jamais une chaîne),
-finis, les heures strictement positives et le taux positif ou nul.
+finis, les heures strictement positives et le taux positif ou nul. L'horaire d'une séance (F-27b), facultatif,
+est un texte non vide imprimé sous la date (« 14:00–16:15 », un créneau par ligne) ; sans lui (clé absente ou
+null), la séance s'écrit, s'affiche et se contrôle comme avant.
 """
 
 from __future__ import annotations
@@ -204,6 +207,12 @@ def _refuser_seance_mal_formee(seance, ou: str) -> None:
                              "strictement positif.")
         if champ == "taux" and valeur < 0:
             raise ValueError(f"{ou} : taux = {valeur!r} — un taux ne peut pas être négatif.")
+    horaire = seance.get("horaire")
+    if horaire is not None and not (isinstance(horaire, str) and horaire.strip()):
+        raise ValueError(
+            f"{ou} : horaire = {_citer(horaire)} — attendu un texte non vide, entre guillemets "
+            "(ex. « 14:00–16:15 »), ou la clé absente."
+        )
 
 
 def _refuser_spec_mal_formee(spec: dict) -> None:
@@ -219,7 +228,8 @@ def _refuser_spec_mal_formee(spec: dict) -> None:
       une liste ;
     - séance qui n'est pas un objet, sans date AAAA-MM-JJ, ou dont les heures ou le taux manquent ou ne sont pas
       des nombres finis écrits comme tels (jamais de conversion d'une chaîne, même « 18 »), heures nulles ou
-      négatives, taux négatif (un taux à 0 reste admis).
+      négatives, taux négatif (un taux à 0 reste admis) ;
+    - horaire présent qui n'est pas un texte non vide (F-27b) : il s'imprimerait tel quel sous la date.
 
     Les rangs des lignes, et des séances dans leur ligne, se comptent à partir de 1. L'échéance reste contrôlée
     par `generer` et `echeance_de_la_spec`.
@@ -373,11 +383,12 @@ def controler_spec(spec: dict, *, prefixe: str | None, racine: Path) -> Path:
 
 
 def construire_groupes(lignes: list) -> list:
-    """Transforme les lignes de la spec en `groups` pour place_sessions()."""
+    """Transforme les lignes de la spec en `groups` pour place_sessions() : une séance vaut (date, heures,
+    taux), suivie de son horaire quand la spec en donne un (F-27b)."""
     groupes = []
     for ligne in lignes:
         seances = [
-            (_parse_date(s["date"]), float(s["heures"]), float(s["taux"]))
+            (_parse_date(s["date"]), float(s["heures"]), float(s["taux"]), *([s["horaire"]] if s.get("horaire") else []))
             for s in ligne["seances"]
         ]
         groupes.append((ligne["promotion"], ligne["libelle"], seances))
@@ -465,7 +476,8 @@ def apercu(
     moitié vers le haut. Le TOTAL HT arrondit une seule fois la somme exacte des produits, comme le
     `=SUM` du gabarit qui additionne des produits non arrondis. La colonne taux s'arrondit de même
     (45,125 € s'affiche 45.13 €, comme le montant d'une heure), et le TOTAL HEURES se somme en
-    décimal (3 × 0,7 h font 2.1 h, pas 2.0999999999999996 h), au format inchangé.
+    décimal (3 × 0,7 h font 2.1 h, pas 2.0999999999999996 h), au format inchangé. L'horaire d'une séance
+    (F-27b) suit sa date, ses créneaux séparés d'une virgule ; sans aucun horaire, l'aperçu est celui d'avant.
 
     Args:
         echeance: échéance à annoncer ; par défaut, celle de la spec (ADR030).
@@ -473,21 +485,23 @@ def apercu(
     """
     echeance = echeance or echeance_de_la_spec(spec)
     seances_txt = [
-        (d, str(promo), libelle.replace("\n", " "), heures, taux)
+        (" ".join([d.strftime("%d/%m/%Y"), *(h.replace("\n", ", ") for h in horaire)]), str(promo),
+         libelle.replace("\n", " "), heures, taux)
         for promo, libelle, seances in groupes
-        for d, heures, taux in seances
+        for d, heures, taux, *horaire in seances
     ]
+    largeur_jour = max([0, *(len(s[0]) for s in seances_txt)])
     largeur_promo = max([12, *(len(s[1]) for s in seances_txt)])
     largeur_libelle = max([0, *(len(s[2]) for s in seances_txt)])
     lignes_txt = []
     total_h = Decimal(0)
     total_eur = Decimal(0)
-    for d, promo, libelle, heures, taux in seances_txt:
+    for jour, promo, libelle, heures, taux in seances_txt:
         montant = Decimal(str(heures)) * Decimal(str(taux))
         total_h += Decimal(str(heures))
         total_eur += montant
         lignes_txt.append(
-            f"  | {d.strftime('%d/%m/%Y')} | {promo:<{largeur_promo}} | {libelle:<{largeur_libelle}} "
+            f"  | {jour:<{largeur_jour}} | {promo:<{largeur_promo}} | {libelle:<{largeur_libelle}} "
             f"| {heures:>5}h | {_au_centime(Decimal(str(taux))):>6} € | {_au_centime(montant):>9} €"
         )
     bc = spec.get("ref_bon_commande") or "—"
