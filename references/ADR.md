@@ -852,9 +852,10 @@ D3 (ADR037) veut que les bornes et la valeur des tranches d'une école se lisent
 - Une séance couvre une tranche si elle commence au plus tard au début de la tranche et finit au plus tôt à sa fin, heures de l'agenda. Chaque tranche couverte compte pour sa valeur, quelle que soit la durée d'agenda ; deux tranches couvertes en comptent deux ; le temps d'agenda hors des tranches ne compte pas (avec `09:00-11:00=2 ; 11:15-13:15=2`, des séances de 9 h de 2 h 15 et de 4 h 30 comptent 2 h et 4 h).
 - Une séance qui ne couvre aucune tranche va dans la file à classer, jamais à zéro heure.
 - Une séance qui entame une tranche sans la couvrir va dans la file à classer, même si elle en couvre une autre : l'outil ne découpe jamais une séance de lui-même. Finir à l'heure où une tranche commence, ou commencer à l'heure où elle finit, n'est pas l'entamer.
+- `💡 [proposé — à valider]` Une séance qui ne finit pas le jour où elle commence (au-delà de minuit, de 22 h à 1 h, ou un seul événement du lundi au mardi) va dans la file à classer, raison « au-delà de minuit » : les tranches ne se placent que sur le jour où la séance commence, et l'outil ne la découpe jamais ni ne la facture en partie. Finir à minuit pile ne dépasse pas (constat de la revue de la PR #38, 07/12/2026).
 
 ### Conséquences
-- Code livré par F-13b : `heures.tranches_couvertes` et `heures.tranches_entamees`, raisons « hors tranche » et « tranche entamée » de la file à classer (`classement.py`), lecture de la colonne par `regles.lire_tranches` et `regles.tranches_de_l_ecole`.
+- Code livré par F-13b : `heures.tranches_couvertes` et `heures.tranches_entamees`, `heures.depasse_minuit`, raisons « hors tranche », « tranche entamée » et « au-delà de minuit » de la file à classer (`classement.py`), lecture de la colonne par `regles.lire_tranches` et `regles.tranches_de_l_ecole`.
 - `references/MASTER_SCHEMA.md` décrit la colonne facultative « Tranches » de `Règles_facturation` et le mode `tranches` de `Correspondances`.
 - La séance mise à classer se classe à la main (`facturation classer`, décision du mois), par exemple au forfait.
 

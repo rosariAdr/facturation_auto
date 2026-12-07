@@ -49,7 +49,7 @@ par son libellé). La séance classée porte cette grille, en plus de sa ligne, 
 « Tranches » : `heures.heures_facturables` la relit. Sinon, la séance va dans la file à classer,
 jamais à zéro heure : raison « hors tranche » si elle n'en couvre aucune, « tranche entamée » si
 elle en couvre une et en entame une autre sans la couvrir (ADR039 : l'outil ne découpe jamais une
-séance) ; grille absente, illisible ou différente selon le contrat, ou règles non transmises, sinon.
+séance), « au-delà de minuit » si elle ne finit pas le jour où elle commence ; grille absente, illisible ou différente selon le contrat, ou règles non transmises, sinon.
 La grille vient des seules lignes reçues, celles du MASTER de l'utilisateur : aucune valeur par
 défaut.
 
@@ -72,7 +72,7 @@ from datetime import date, datetime
 from typing import Any
 
 from facturation.agenda import Seance
-from facturation.heures import MODE_TRANCHES, tranches_couvertes, tranches_entamees
+from facturation.heures import MODE_TRANCHES, depasse_minuit, tranches_couvertes, tranches_entamees
 from facturation.master import ONGLETS_PREVUS
 from facturation.regles import COLONNE_TRANCHES, tranches_de_l_ecole
 from facturation.sessions import code_ecole
@@ -101,6 +101,7 @@ AMBIGUE = "ambiguë"
 CODE_INCONNU = "code inconnu"
 HORS_TRANCHE = "hors tranche"  # début de la raison : suivie des horaires, de l'école et de sa grille
 TRANCHE_ENTAMEE = "tranche entamée"  # idem, ADR039
+AU_DELA_DE_MINUIT = "au-delà de minuit"  # idem : séance qui ne finit pas le jour où elle commence
 
 # Modes d'heures (colonne « Mode heures », calcul en F-13).
 MODE_AGENDA = "agenda"
@@ -152,8 +153,8 @@ class SeanceAClasser:
 
     `raison` : « non reconnue », « ambiguë » ou « code inconnu » (code absent de
     `Correspondances`, ou code mal formé) ; en mode d'heures `tranches`, une phrase qui commence
-    par « hors tranche » (aucune tranche couverte) ou « tranche entamée » (ADR039), ou qui dit
-    pourquoi la grille manque.
+    par « hors tranche » (aucune tranche couverte), « tranche entamée » ou « au-delà de minuit »
+    (ADR039), ou qui dit pourquoi la grille manque.
     """
 
     seance: Seance
@@ -403,6 +404,11 @@ def _selon_tranches(
             f"mode d'heures « {MODE_TRANCHES} » sans grille : colonne « {COLONNE_TRANCHES} » de "
             f"Règles_facturation vide ou absente pour l'école {code} ; jamais facturée à zéro heure"))
     texte = " ; ".join(map(str, grille))
+    if depasse_minuit(seance):
+        return SeanceAClasser(seance=seance, raison=(
+            f"{AU_DELA_DE_MINUIT} : du {seance.debut:%d/%m %H:%M} au {seance.fin:%d/%m %H:%M}, la séance ne "
+            f"finit pas le jour où elle commence ; les tranches de l'école {code} ({texte}) ne se comptent "
+            "que sur un jour : l'outil ne la découpe jamais ni ne la facture en partie (ADR039)"))
     if not tranches_couvertes(seance, grille):
         return SeanceAClasser(seance=seance, raison=(
             f"{HORS_TRANCHE} : de {seance.debut:%H:%M} à {seance.fin:%H:%M}, la séance ne couvre aucune "

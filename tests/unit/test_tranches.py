@@ -1,4 +1,4 @@
-"""Mode d'heures « tranches » (F-13b, ADR037 D3, ADR039 ; banque de tests : T-TRA-01 à T-TRA-20).
+"""Mode d'heures « tranches » (F-13b, ADR037 D3, ADR039 ; banque de tests : T-TRA-01 à T-TRA-21).
 
 Tests d'acceptation écrits avant l'implémentation. Chaque test importe lui-même les modules
 testés, pour que leur absence fasse échouer les tests sans bloquer la collecte des autres.
@@ -344,3 +344,42 @@ def test_t_tra_19_seance_qui_couvre_sans_entamer_compte(debut, fin, attendu):
     d'autre compte leurs valeurs, même si elle déborde hors des tranches ; toucher une borne n'est pas
     entamer."""
     assert _heures(_seance(debut, fin)) == attendu
+
+
+def _seance_sur(debut: datetime, fin: datetime) -> Seance:
+    """Séance fictive à Paris entre deux instants, sur un ou plusieurs jours."""
+    return Seance(uid=f"fictif-{debut:%d%H%M}-{fin:%d%H%M}@example.org", date=debut.date(), debut=debut,
+                  fin=fin, duree_h=(fin.timestamp() - debut.timestamp()) / 3600, intitule=INTITULE,
+                  description="")
+
+
+AU_DELA_DE_MINUIT = [
+    # de 22 h à 1 h : la tranche de 0 h à 1 h du lendemain n'était ni comptée ni signalée (1 h au lieu de 2)
+    (datetime(2026, 12, 9, 22, tzinfo=PARIS), datetime(2026, 12, 10, 1, tzinfo=PARIS),
+     "22:00-23:00=1 ; 00:00-01:00=1"),
+    # un seul événement du lundi 9 h au mardi 17 h : le mardi était ignoré (7 h)
+    (datetime(2026, 12, 7, 9, tzinfo=PARIS), datetime(2026, 12, 8, 17, tzinfo=PARIS),
+     "09:00-12:00=3 ; 13:00-17:00=4"),
+]
+
+
+@pytest.mark.parametrize("debut, fin, grille", AU_DELA_DE_MINUIT, ids=["22h-1h", "lundi-mardi"])
+def test_t_tra_21_seance_au_dela_de_minuit_va_dans_la_file(debut, fin, grille):
+    """T-TRA-21 — régression (revue de la PR #38) : une séance qui ne finit pas le jour où elle commence
+    va dans la file à classer, raison « au-delà de minuit » ; jamais découpée ni facturée en partie
+    (ADR039). Ses heures, calculées hors du classement, sont refusées."""
+    seance = _seance_sur(debut, fin)
+    classees, a_classer = _classer([seance], regles=[_regle(tranches=grille)])
+    assert classees == []
+    (a,) = a_classer
+    assert a.seance is seance
+    assert a.raison.startswith(_classement().AU_DELA_DE_MINUIT) and "ABC" in a.raison
+    with pytest.raises(ValueError, match="minuit"):
+        _hrs().heures_facturables(seance, {**_correspondance(), "Tranches": grille})
+
+
+def test_t_tra_21_seance_qui_finit_a_minuit_compte():
+    """T-TRA-21 — l'autre branche : une séance qui finit à minuit pile ne déborde pas sur le lendemain
+    (aucune tranche ne finit après minuit) et compte ses tranches."""
+    seance = _seance_sur(datetime(2026, 12, 9, 22, tzinfo=PARIS), datetime(2026, 12, 10, 0, tzinfo=PARIS))
+    assert _heures(seance, regles=[_regle(tranches="22:00-23:00=1")]) == 1.0
