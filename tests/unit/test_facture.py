@@ -1062,7 +1062,7 @@ CAS_HEURES_OU_TAUX_NON_NUMERIQUES = {
     "heures-null": ("heures", None),
     "heures-nan": ("heures", float("nan")),
     "heures-infinies": ("heures", float("inf")),
-    "taux-chaine-chiffres": ("taux", "90"),
+    "taux-chaine-chiffres": ("taux", "12.34"),
     "taux-booleen": ("taux", False),
     "taux-null": ("taux", None),
     "taux-nan": ("taux", float("nan")),

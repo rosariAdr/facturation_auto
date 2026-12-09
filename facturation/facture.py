@@ -31,7 +31,7 @@ Format de la spec (voir examples/spec_exemple.json) :
   "masquer_jour": true,                    (facultatif : true ou false, défaut false)
   "lignes": [
     {"promotion": "M1 S1", "libelle": "[2026][M1 S1][Module A][...]",
-     "seances": [{"date": "2026-09-15", "heures": 18, "taux": 90,
+     "seances": [{"date": "2026-09-15", "heures": 18, "taux": 12.34,
                   "horaire": "14:00–16:15"}]}      (horaire facultatif, F-27b)
   ]
 }
