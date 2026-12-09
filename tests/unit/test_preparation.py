@@ -621,12 +621,15 @@ def test_t_prp_17_regroupement_par_jour(tmp_path):
     abc = brouillon(prep, "ABC-2026-12")
     assert abc.regroupement == "jour"
     assert len(abc.lignes) == 3
-    assert _groupes(abc) == [("M1", "Statistiques", [(date(2026, 12, 3), 6.0, 60.0), (date(2026, 12, 10), 3.0, 60.0)])]
+    # Depuis F-27b, chaque séance porte aussi l'horaire de ses créneaux, un par ligne (ADR037, D2).
+    assert _groupes(abc) == [("M1", "Statistiques", [(date(2026, 12, 3), 6.0, 60.0, "09:00–12:00" + chr(10) + "13:00–16:00"),
+                                                     (date(2026, 12, 10), 3.0, 60.0, "09:00–12:00")])]
     seances_spec = abc.spec("R_ABC001")["lignes"][0]["seances"]
     assert [(s["date"], s["heures"]) for s in seances_spec] == [("2026-12-03", 6.0), ("2026-12-10", 3.0)]
 
     eco = brouillon(prep, "ECO-2026-12")
-    assert _groupes(eco) == [("L3", "Économie", [(date(2026, 12, 8), 2.0, 45.0), (date(2026, 12, 8), 3.0, 45.0)])]
+    assert _groupes(eco) == [("L3", "Économie", [(date(2026, 12, 8), 2.0, 45.0, "09:00–11:00"),
+                                                (date(2026, 12, 8), 3.0, 45.0, "14:00–17:00")])]
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -926,7 +929,7 @@ def test_t_prp_30_spec_conforme_a_facture(tmp_path):
         p.racine / "ROSARI" / "ABC" / "ROSARI_ABC.xlsx")
     assert facture.echeance_de_la_spec(relue) == date(2027, 2, 28)
     assert facture.construire_groupes(relue["lignes"]) == [
-        ("M1", "Statistiques", [(date(2026, 12, d), 3.0, 60.0) for d in (3, 10, 22)])]
+        ("M1", "Statistiques", [(date(2026, 12, d), 3.0, 60.0, "09:00–12:00") for d in (3, 10, 22)])]  # horaire : F-27b
 
 
 def test_t_prp_30_colonne_jour_masquee(tmp_path):

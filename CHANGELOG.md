@@ -116,6 +116,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Une séance qui ne couvre aucune tranche (plus courte qu'une tranche, hors tranche, décalée) va dans la file à classer, raison « hors tranche », jamais à zéro heure ; une séance qui entame une tranche sans la couvrir aussi, raison « tranche entamée » : l'outil ne découpe jamais une séance (ADR039) ; de même une séance qui ne finit pas le jour où elle commence, raison « au-delà de minuit » (`💡 [proposé — à valider]`) ; de même, avec sa raison, une séance d'une école sans grille ou dont les contrats portent des grilles différentes.
 - `classer` reçoit les lignes de `Règles_facturation` et l'onglet `Écoles` ; la préparation, l'audit et le recontrôle les lui passent. Les modes agenda, coefficient et forfait ne changent pas.
 
+### Ajouté (F-27b, horaires dans la facture)
+- Une facture préparée puis émise porte, dans la colonne Jour, l'horaire de chaque créneau sous sa date (« 03/12/2026 » puis « 09:00–12:00 »), en heure de Paris, lu dans l'agenda (ADR037, D2). L'aperçu que l'on valide le montre après la date, dans le tableau des séances. En regroupement « jour », la ligne d'un jour porte les horaires de ses créneaux, un par ligne. Aucun horaire quand la colonne Jour est masquée. La facture pilote, 17 séances avec horaires, tient sur une page.
+- Spec : chaque séance accepte une clé facultative `horaire`, un texte non vide (refusé sinon, avec la ligne, la séance et la valeur). Une spec sans horaire s'affiche, s'écrit et se contrôle comme avant.
+- L'horaire se déduit du début et de la fin de chaque séance, déjà dans l'empreinte du brouillon : un créneau déplacé, même à durée égale, demande une nouvelle validation. Un brouillon préparé avant F-27b garde son empreinte et s'émet sans horaire, comme il a été validé, y compris à la reprise d'une émission commencée ; recontrôlé sur l'agenda, il est à revalider, et la nouvelle préparation le dit (« horaires des créneaux : absents → imprimés sous la date »). Une facture émise avant F-27b n'est pas annoncée « séances modifiées depuis l'émission » pour autant.
+
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 
 ### Ajouté

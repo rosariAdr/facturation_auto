@@ -108,6 +108,17 @@ Constats des recettes du 30/11 et du 01/12/2026 (F-26, `💡 [proposé — à va
   illisible, alors signalé avec le N° probable) : `<ENTITE>/<CODE>/<ENTITE>_<CODE>.xlsx` ; quand c'est
   le classeur d'un autre dossier qui porte déjà la série de l'école, son alerte (F-28, décision du
   03/12/2026) est un avertissement du brouillon.
+
+Horaires dans la facture (F-27b, ADR037 D2, `💡 [proposé — à valider]`) :
+- chaque séance de la spec porte l'horaire de son créneau, « HH:MM–HH:MM » en heure locale de l'agenda,
+  imprimé sous la date et montré dans l'aperçu ; en regroupement « jour », les horaires des créneaux du
+  jour, un par ligne ; aucun quand la colonne Jour est masquée. Une séance au forfait garde l'horaire de son
+  créneau (les heures facturées restent celles du forfait) ;
+- l'horaire se déduit du début, de la fin, de `masquer_jour` et du regroupement, déjà dans l'empreinte ;
+  `Brouillon.horaires`, vrai pour tout brouillon préparé depuis F-27b, n'y entre que vrai : un brouillon
+  préparé avant (clé absente de `preparation.json` ou de sa pièce d'émission) garde son empreinte et s'émet
+  sans horaire, comme il a été validé ; recontrôlé sur l'agenda, il est à revalider (« contenu modifié ») ;
+  une facture émise avant F-27b n'est pas dite « séances modifiées depuis l'émission » pour autant.
 """
 
 from __future__ import annotations
@@ -250,35 +261,48 @@ class Brouillon:
     avertissements: tuple[str, ...]
     empreinte: str
     classeur: str = ""               # F-28 : classeur de l'école, relatif à la racine ; hors empreinte
+    # F-27b : horaire de chaque créneau imprimé sous sa date ; faux pour un brouillon préparé avant F-27b
+    # (clé absente de son JSON), qui s'émet sans horaire, comme il a été validé.
+    horaires: bool = False
 
     @property
     def statut(self) -> str:
         """« bloqué » s'il reste un blocage, sinon « prêt »."""
         return BLOQUE if self.blocages else PRET
 
-    def groupes(self) -> list[tuple[str, str, list[tuple[date, float, float]]]]:
-        """Lignes de la facture : (promotion, libellé, [(date, heures, taux)]).
+    def groupes(self) -> list[tuple[str, str, list[tuple]]]:
+        """Lignes de la facture : (promotion, libellé, [(date, heures, taux[, horaire])]).
 
         Groupes dans l'ordre (promotion, libellé), séances par début. En regroupement « jour », les
         heures d'une même (date, promotion, libellé, taux) s'additionnent en `Decimal`, puis sont
         rendues en `float` ; les lignes `Sessions` restent une par séance. Une heure ou un taux
         inconnu reste None (brouillon bloqué).
+
+        L'horaire (F-27b) est l'heure locale de l'agenda, « HH:MM–HH:MM » ; en regroupement « jour »,
+        ceux des créneaux du jour, un par ligne, dans l'ordre du début. Aucun horaire quand la colonne
+        Jour est masquée, ni pour un brouillon préparé avant F-27b : la séance reste (date, heures, taux).
         """
         par_groupe: dict[tuple[str, str], list[LigneBrouillon]] = {}
         for ligne in sorted(self.lignes, key=lambda l: (l.promotion, l.libelle, l.debut, l.cle_seance)):
             par_groupe.setdefault((ligne.promotion, ligne.libelle), []).append(ligne)
+        avec_horaire = self.horaires and not self.masquer_jour
+
+        def horaire(creneaux: list[LigneBrouillon]) -> tuple[str, ...]:
+            return ("\n".join(_horaire(l.debut, l.fin) for l in creneaux),) if avec_horaire else ()
+
         resultat = []
         for (promotion, libelle), lignes in par_groupe.items():
             if self.regroupement != "jour":
-                resultat.append((promotion, libelle, [(l.date, l.heures, l.taux) for l in lignes]))
+                resultat.append((promotion, libelle, [(l.date, l.heures, l.taux, *horaire([l])) for l in lignes]))
                 continue
-            jours: dict[tuple[date, Any], list[float | None]] = {}
+            jours: dict[tuple[date, Any], list[LigneBrouillon]] = {}
             for l in lignes:
-                jours.setdefault((l.date, l.taux), []).append(l.heures)
+                jours.setdefault((l.date, l.taux), []).append(l)
             seances = []
-            for (jour, taux), heures in jours.items():
+            for (jour, taux), creneaux in jours.items():
+                heures = [l.heures for l in creneaux]
                 total = None if any(h is None for h in heures) else float(sum(Decimal(repr(h)) for h in heures))
-                seances.append((jour, total, taux))
+                seances.append((jour, total, taux, *horaire(creneaux)))
             resultat.append((promotion, libelle, seances))
         return resultat
 
@@ -311,7 +335,10 @@ class Brouillon:
                 {
                     "promotion": promotion,
                     "libelle": libelle,
-                    "seances": [{"date": jour.isoformat(), "heures": h, "taux": t} for jour, h, t in seances],
+                    "seances": [
+                        {"date": jour.isoformat(), "heures": h, "taux": t, **({"horaire": horaire[0]} if horaire else {})}
+                        for jour, h, t, *horaire in seances
+                    ],
                 }
                 for promotion, libelle, seances in self.groupes()
             ],
@@ -1286,7 +1313,7 @@ def _construire(groupe: _Groupe, *, entite: str, mois: str, entrees: EntreesPrep
         info=dict(entrees.info), nda=entrees.nda, date_emission=date_emission, echeance=echeance,
         masquer_jour=regle.colonne_jour == "masquée", regroupement=regle.regroupement or "séance",
         lignes=lignes, total_heures=total_heures, total_ht=total_ht, numero_probable=None,
-        blocages=tuple(blocages), avertissements=tuple(avertissements), empreinte="",
+        blocages=tuple(blocages), avertissements=tuple(avertissements), empreinte="", horaires=True,
     )
     return _Resultat(brouillon, deja, retenus)
 
@@ -1467,7 +1494,10 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
                 continue
             resultat = _construire(groupe, ignorer_numero=piece.n_facture, **commun)
             recalcule = resultat.brouillon
-            change = recalcule is None or empreinte_brouillon(recalcule) != piece.empreinte
+            # Une pièce d'avant F-27b (sans « horaires ») se compare au recalcul sans horaire : leur absence
+            # n'est pas une séance modifiée depuis l'émission.
+            horaires = isinstance(piece.brouillon, dict) and piece.brouillon.get("horaires") is True
+            change = recalcule is None or empreinte_brouillon(replace(recalcule, horaires=horaires)) != piece.empreinte
             deja_emises.append((groupe.identifiant, piece.n_facture, change))
             for c in groupe.calculs:
                 s = c.classee.seance
@@ -1553,9 +1583,13 @@ def empreinte_brouillon(brouillon: Brouillon) -> str:
     """sha256 du contenu écrit sur la facture (§ 1.3) ; heures et taux en texte.
 
     Hors empreinte : `tenue`, `numero_probable`, avertissements, blocages, date de préparation.
+    L'horaire imprimé (F-27b) se déduit du début et de la fin de chaque ligne, de `masquer_jour` et du
+    regroupement, déjà couverts ; `horaires` n'y entre que vrai, pour qu'un brouillon préparé avant F-27b
+    garde l'empreinte de sa validation et de sa pièce d'émission.
     """
     b = brouillon
     return fichiers.empreinte({
+        **({"horaires": True} if b.horaires else {}),
         "entite": b.entite, "identifiant": b.identifiant, "ecole": b.ecole, "mois": b.mois,
         "periode": [b.periode[0], b.periode[1]], "periode_label": b.periode_label, "ecole_label": b.ecole_label,
         "contrat": b.contrat, "bon_commande": b.bon_commande, "destinataire": b.destinataire, "emetteur": b.emetteur,
@@ -1659,6 +1693,9 @@ def _contenu_modifie(a: Brouillon, n: Brouillon, paires: Sequence[tuple[LigneBro
         details.append(f"colonne Jour : {etat[a.masquer_jour]} → {etat[n.masquer_jour]} (Règles_facturation)")
     if a.regroupement != n.regroupement:
         details.append(f"regroupement : {a.regroupement} → {n.regroupement} (Règles_facturation)")
+    if a.horaires != n.horaires:
+        etat = {True: "imprimés sous la date", False: "absents"}
+        details.append(f"horaires des créneaux : {etat[a.horaires]} → {etat[n.horaires]} (F-27b)")
     for avant, apres in paires:
         seance = f"séance du {_jour_fr(apres.date)} {_horaire(apres.debut, apres.fin)}"
         meme = avant.cle_seance == apres.cle_seance  # sinon « séance déplacée » montre déjà horaires et intitulé
@@ -1774,7 +1811,9 @@ def _personne(donnees: Mapping[str, str] | None) -> str:
 
 def _bloc_facture_bloquee(b: Brouillon, numero: str, fichier: str, infos: list[str]) -> list[str]:
     """Même aperçu que `facture.apercu`, montrant ce qui manque (« — ») quand le brouillon est bloqué."""
-    seances = [(jour, promo, libelle, h, t) for promo, libelle, liste in b.groupes() for jour, h, t in liste]
+    seances = [(" ".join([_date_fr(jour), *(x.replace("\n", ", ") for x in horaire)]), promo, libelle, h, t)
+               for promo, libelle, liste in b.groupes() for jour, h, t, *horaire in liste]
+    largeur_jour = max([0, *(len(s[0]) for s in seances)])
     largeur_promo = max([12, *(len(s[1]) for s in seances)])
     largeur_libelle = max([0, *(len(s[2]) for s in seances)])
     detail = []
@@ -1782,7 +1821,7 @@ def _bloc_facture_bloquee(b: Brouillon, numero: str, fichier: str, infos: list[s
         montant = montant_exact(h, t) if h is not None and t is not None else None
         heures_txt = "—" if h is None else f"{h}h"
         taux_txt = "—" if t is None else f"{t:.2f} €"
-        detail.append(f"  | {_date_fr(jour)} | {promo:<{largeur_promo}} | {libelle:<{largeur_libelle}} "
+        detail.append(f"  | {jour:<{largeur_jour}} | {promo:<{largeur_promo}} | {libelle:<{largeur_libelle}} "
                       f"| {heures_txt:>5} | {taux_txt:>8} | {_euros(montant):>11}")
     return [
         f"Entité        : {b.entite}",
@@ -2161,7 +2200,7 @@ def _brouillon_de(d: Mapping[str, Any]) -> Brouillon:
         total_heures=_float(d["total_heures"]), total_ht=_decimal(d["total_ht"]),
         numero_probable=d["numero_probable"], blocages=tuple(str(x) for x in d["blocages"]),
         avertissements=tuple(str(x) for x in d["avertissements"]), empreinte=str(d["empreinte"]),
-        classeur=str(d.get("classeur") or ""),
+        classeur=str(d.get("classeur") or ""), horaires=d.get("horaires") is True,
     )
 
 
