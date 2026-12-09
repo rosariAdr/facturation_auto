@@ -18,7 +18,7 @@
       "promotion": "M1 S1",
       "libelle": "[2026][M1 S1][Module A][21H]",
       "seances": [
-        { "date": "2026-09-15", "heures": 21, "taux": 90 }
+        { "date": "2026-09-15", "heures": 21, "taux": 12.34 }
       ]
     }
   ]

@@ -193,12 +193,12 @@ def _contenu(dossier: Path) -> list[str]:
 
 def test_t_pdf_06_constantes_et_signature():
     """T-PDF-06 — `PdfImpossible` est une `RuntimeError`, `DELAI_PDF_S` vaut 180 s, et
-    `exporter_onglet_pdf(classeur, onglet, destination, *, soffice=None, delai_s=DELAI_PDF_S)`."""
+    `exporter_onglet_pdf(classeur, onglet, destination, *, soffice=None, delai_s=DELAI_PDF_S, charge=None)`."""
     module = pdf()
     assert issubclass(module.PdfImpossible, RuntimeError)
     assert module.DELAI_PDF_S == 180
     parametres = inspect.signature(module.exporter_onglet_pdf).parameters
-    assert list(parametres) == ["classeur", "onglet", "destination", "soffice", "delai_s"]
+    assert list(parametres) == ["classeur", "onglet", "destination", "soffice", "delai_s", "charge"]
     assert [parametres[n].kind for n in ("soffice", "delai_s")] == [inspect.Parameter.KEYWORD_ONLY] * 2
     assert parametres["soffice"].default is None
     assert parametres["delai_s"].default == module.DELAI_PDF_S

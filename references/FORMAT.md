@@ -41,7 +41,7 @@ Conséquence : le gabarit peut être versionné et partagé sans rien exposer, e
 | C | C:D | ÉCOLE (fusionnée verticalement sur les lignes utilisées) |
 | E | E:F | Promotion |
 | G | G:J | Libellé de cours / groupe |
-| K | K:L | Jour : la date, et l'horaire du créneau en dessous s'il est donné (F-27) — masquable via `place_sessions(masquer_jour=True)`. L'horaire vient de la clé facultative `horaire` d'une séance de la spec, que la préparation remplit depuis l'agenda (« 09:00–12:00 », heure de Paris ; en regroupement « jour », un créneau par ligne ; aucun quand la colonne est masquée) (F-27b) |
+| K | K:L | Jour : la date, et l'horaire du créneau en dessous s'il est donné (F-27) — masquable via `place_sessions(masquer_jour=True)`. L'horaire vient de la clé facultative `horaire` d'une séance de la spec, que la préparation remplit depuis l'agenda (« 09:00–12:00 », à l'heure du fuseau du profil, Europe/Paris par défaut ; en regroupement « jour », un créneau par ligne ; aucun quand la colonne est masquée) (F-27b) |
 | M | M:N | Nb heures |
 | O | O:P | Taux horaire HT, « 60,00 € » |
 | Q | Q:R | Total — formule `=O{row}*M{row}`, « 210,00 € » |

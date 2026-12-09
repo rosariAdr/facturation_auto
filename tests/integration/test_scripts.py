@@ -46,7 +46,7 @@ def test_t_cli_01_apercu_dry_run(tmp_path):
     creer_master(racine)
     res = _lancer("scripts/nouvelle_facture.py", str(SPEC_EXEMPLE), "--data-root", str(racine), "--dry-run")
     assert res.returncode == 0, res.stderr
-    assert "TOTAL HT     : 1890.00 €" in res.stdout
+    assert "TOTAL HT     : 259.14 €" in res.stdout
     assert "[dry-run] Aucun fichier écrit." in res.stdout
     assert not (racine / "ROSARI" / "ABC").exists()
 
@@ -631,7 +631,7 @@ def _lignes_fac() -> list[dict]:
     """Deux lignes, la seconde à trois séances : une séance fautive y est la « séance 3 » de la « ligne 2 »."""
     return [
         {"promotion": "M1 S1", "libelle": "[2026][M1 S1][Module A][3H]",
-         "seances": [{"date": "2026-09-15", "heures": 3, "taux": 90}]},
+         "seances": [{"date": "2026-09-15", "heures": 3, "taux": 12.34}]},
         {"promotion": "M2 S1", "libelle": "[2026][M2 S1][Module B][6H]",
          "seances": [{"date": f"2026-09-{jour}", "heures": 2, "taux": 60} for jour in (16, 17, 18)]},
     ]
@@ -753,11 +753,11 @@ def test_t_fac_21_script_refuse_un_taux_negatif(tmp_path):
     """T-FAC-21 — taux négatif : refus avant toute écriture, code 1, message « [ERREUR] » qui nomme le taux et la
     valeur. Avant le correctif, la facture s'écrivait (code 0)."""
     spec = _spec_fac()
-    spec["lignes"][1]["seances"][2]["taux"] = -90
+    spec["lignes"][1]["seances"][2]["taux"] = -12.34
 
     message = _refus_du_script(tmp_path, spec)
 
-    assert "taux" in message and "-90" in message, message
+    assert "taux" in message and "-12.34" in message, message
 
 
 def test_t_fac_22_script_refuse_masquer_jour_non_booleen(tmp_path):

@@ -832,14 +832,14 @@ def test_t_fmt_26_montant_total_releve_exact(racine_fictive):
 @pytest.mark.parametrize("n", [1, 7, 59])
 def test_t_fmt_27_valeur_parasite_sous_la_derniere_seance(racine_fictive, n, parasite):
     """T-FMT-27 — une valeur parasite sous la dernière séance, dans la plage du `=SUM` du total (heures 5
-    et taux 90 à `cours_first_row + n`, ou un montant dans la colonne du total) : signalée par
+    et taux 12,34 à `cours_first_row + n`, ou un montant dans la colonne du total) : signalée par
     `verifier_facture`, avec la ligne en cause (garde cassée : la facture intacte n'a aucun écart)."""
     _, ws, dest, groupes = _facture(n)
     assert _verifier(ws, dest, groupes, n) == []
     ligne = fmt.LAYOUT_STANDARD["cours_first_row"] + n
     if parasite == "heures-et-taux":
         ws.cell(row=ligne, column=COLS["heures"]).value = 5
-        ws.cell(row=ligne, column=COLS["taux"]).value = 90
+        ws.cell(row=ligne, column=COLS["taux"]).value = 12.34
     else:
         ws.cell(row=ligne, column=COLS["total"]).value = 450
     ecarts = _verifier(ws, dest, groupes, n)

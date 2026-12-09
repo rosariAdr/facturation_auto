@@ -169,7 +169,7 @@ class FauxConvertisseur:
         self.echec = echec
         self.appels: list[tuple[Path, str, Path]] = []
 
-    def __call__(self, classeur, onglet, destination, *, soffice=None, delai_s=None):
+    def __call__(self, classeur, onglet, destination, *, soffice=None, delai_s=None, charge=None):
         classeur, destination = Path(classeur), Path(destination)
         self.appels.append((classeur, onglet, destination))
         if self.echec is not None:
