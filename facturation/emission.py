@@ -22,6 +22,14 @@ vérité est lue sur le disque, jamais seulement dans le journal :
 | `controle` | aucune (toujours refait) | onglet, montant relu, MASTER, PDF |
 | `finalisation` | PDF final, ligne `Factures` « émise », pièce finale | PDF déplacé dans le dossier de l'école, registre « émise », pièce finale, événement `emise` |
 
+**Temps de traitement (F-29)** : chaque événement final d'une étape porte sa durée (`duree_ms`) ; le
+recontrôle a son événement (`etape` « recontrole », sans N°) et la sonde du classeur la sienne
+(`sonde_ms`, sur l'événement `classeur`). Un gros classeur d'école se charge en entier quatre fois par
+facture au lieu de neuf : le contrôle de fidélité du recontrôle (deux chargements) vaut pour l'étape
+`classeur` tant que le sha256 du fichier n'a pas changé ; la sonde et l'écriture partagent un chargement ;
+le classeur relu après l'écriture sert à la copie à un onglet du PDF et aux écarts de l'onglet du
+`controle`, tant que le fichier garde le sha256 relevé à la relecture ; sinon, chacun recharge le fichier.
+
 Les étapes `numero` à `cours` se font sous `master.ecriture_master` (bloc A), `controle` et
 `finalisation` aussi (bloc B) ; le PDF se fait entre les deux, sans tenir le verrou pendant les
 180 s possibles de LibreOffice. `MasterVerrouille` à l'entrée d'un bloc, ou une `OSError` (disque
@@ -33,7 +41,8 @@ Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se ta
   motif cite le N° quand il existe ; un `PdfImpossible`, ou toute erreur imprévue, est « en échec » ;
 - le MASTER (une fois par exécution) et le classeur d'école sont soumis à
   `master.fidelite_aller_retour` dès le recontrôle, avant de consommer un numéro, puis de nouveau
-  avant d'y écrire (§ 15 et 17) : toute perte refuse l'écriture, sans rien modifier ; le classeur
+  avant d'y écrire (§ 15 et 17) — pour le classeur, sauf si son sha256 n'a pas changé depuis le
+  premier contrôle (F-29) : toute perte refuse l'écriture, sans rien modifier ; le classeur
   ouvert est refusé dès le recontrôle aussi ;
 - sans recontrôle de l'agenda, les blocages qui ne dépendent que du MASTER (bon de commande requis,
   destinataire, émetteur, NDA, SIRET, IBAN, BIC, et, comme la préparation, l'anti-doublon contre
@@ -71,6 +80,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
+from time import perf_counter
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
@@ -693,31 +703,53 @@ def _ecarts_onglet(ws, brouillon: prp.Brouillon, spec: dict) -> list[str]:
             + _ecarts_brouillon(ws, brouillon))
 
 
+def _ecarts_montant(ws, brouillon: prp.Brouillon) -> list[str]:
+    """Le montant relu dans l'onglet est-il le total HT du brouillon ?"""
+    try:
+        releve = arrondi_centime(fmt.montant_total_releve(ws, entite=brouillon.entite))
+    except (RuntimeError, ValueError) as exc:
+        return [f"montant relu impossible : {_message(exc)}"]
+    if releve != brouillon.total_ht:
+        return [f"montant relu dans l'onglet : {releve} au lieu de {brouillon.total_ht} (total HT)"]
+    return []
+
+
+def _ms(debut: float) -> int:
+    """Durée écoulée depuis `debut` (`perf_counter`), en millisecondes (F-29)."""
+    return round((perf_counter() - debut) * 1000)
+
+
 def _sonde_classeur(profil: "Profil", brouillon: prp.Brouillon, n_facture: str) -> tuple[str, list[str]]:
     """("faite", []) si l'onglet est présent et conforme ; ("à faire", []) s'il est absent sans conflit ;
     ("bloquée", raisons) s'il est présent mais non conforme, ou si le numéro figure déjà ailleurs."""
     classeur = chemins.classeur_ecole(profil, brouillon.ecole)
-    spec = brouillon.spec(n_facture)
-    onglet = spec["onglet"]
     if not classeur.is_file():
         return A_FAIRE, []
     wb = load_workbook(classeur)
     try:
-        if onglet in wb.sheetnames:
-            ecarts = _ecarts_onglet(wb[onglet], brouillon, spec)
-            if not ecarts:
-                return FAITE, []
-            return BLOQUEE, [
-                f"{n_facture} : onglet « {onglet} » présent dans {classeur.name} mais non conforme : ne pas l'envoyer ; "
-                f"`facturation emettre --refaire-onglet {n_facture}` ou `facturation emettre --abandonner {n_facture}` "
-                f"(écarts : {' ; '.join(ecarts)})"
-            ]
-        conflits = facture.conflits_ecriture(wb, onglet, n_facture, entite=brouillon.entite)
-        if conflits:
-            return BLOQUEE, [f"{n_facture} : {classeur.name} : {' ; '.join(conflits)} — rien n'est écrit par-dessus"]
-        return A_FAIRE, []
+        return _sonde_dans(wb, classeur, brouillon, n_facture)
     finally:
         wb.close()
+
+
+def _sonde_dans(wb: Workbook, classeur: Path, brouillon: prp.Brouillon, n_facture: str) -> tuple[str, list[str]]:
+    """`_sonde_classeur` sur le classeur déjà chargé `wb` ; ne le modifie pas (`conflits_ecriture` ne lit
+    que dans l'étendue des onglets)."""
+    spec = brouillon.spec(n_facture)
+    onglet = spec["onglet"]
+    if onglet in wb.sheetnames:
+        ecarts = _ecarts_onglet(wb[onglet], brouillon, spec)
+        if not ecarts:
+            return FAITE, []
+        return BLOQUEE, [
+            f"{n_facture} : onglet « {onglet} » présent dans {classeur.name} mais non conforme : ne pas l'envoyer ; "
+            f"`facturation emettre --refaire-onglet {n_facture}` ou `facturation emettre --abandonner {n_facture}` "
+            f"(écarts : {' ; '.join(ecarts)})"
+        ]
+    conflits = facture.conflits_ecriture(wb, onglet, n_facture, entite=brouillon.entite)
+    if conflits:
+        return BLOQUEE, [f"{n_facture} : {classeur.name} : {' ; '.join(conflits)} — rien n'est écrit par-dessus"]
+    return A_FAIRE, []
 
 
 def _ligne_comparable(ligne: Mapping[str, Any]) -> tuple[str, ...]:
@@ -1217,6 +1249,18 @@ def _ecrire_valeur(cellule: Any, valeur: Any) -> None:
         cellule.number_format = FORMAT_DATE
 
 
+@dataclass
+class _Relu:
+    """Classeur d'école relu juste après l'écriture d'un onglet (F-29) : son sha256, le classeur chargé
+    (jamais enregistré), que l'étape `pdf` réduit à l'onglet, et les écarts de l'onglet pour l'étape
+    `controle`. Ne sert que si le fichier a toujours ce sha256 ; sinon, il est rechargé."""
+
+    n_facture: str
+    sha256: str
+    wb: Workbook | None
+    ecarts_controle: list[str]
+
+
 class _Emission:
     """Une exécution d'`emettre`."""
 
@@ -1243,11 +1287,17 @@ class _Emission:
         self._erreur_entrees: BaseException | None = None
         self._pertes_master: list[str] | None = None
         self.sauvegardes: list[Path] = []
+        # F-29 : contrôle de fidélité d'un classeur d'école, par chemin : (sha256 contrôlé, pertes).
+        self._fidelites: dict[Path, tuple[str, list[str]]] = {}
+        self._relu: _Relu | None = None
+        self._debut_etape = perf_counter()
 
     # ── journal ──
 
     def _journaliser(self, c: _Candidate, n_facture: str | None, etape: str, statut: str, detail: str = "",
                      **extra: Any) -> None:
+        if statut != EV_DEBUT:
+            extra.setdefault("duree_ms", _ms(self._debut_etape))  # F-29 : durée de l'étape
         journal.ajouter_evenement(
             self.chemin_journal, "emission", poste=self.poste, entite=self.profil.entite, execution=self.execution,
             mois=self.mois, identifiant=c.identifiant, empreinte=c.brouillon.empreinte, n_facture=n_facture,
@@ -1269,18 +1319,28 @@ class _Emission:
                 f"{' ; '.join(pertes)} — corrigez le MASTER dans Excel, puis relancez ; rien n'a été modifié"
             ])
 
-    @staticmethod
-    def _refuser_perte_classeur(classeur: Path, etape: str) -> None:
-        try:
-            pertes = master.fidelite_aller_retour(classeur)
-        except master.MasterInvalide as exc:
-            raise EmissionBloquee(etape, [_message(exc)]) from exc
+    def _refuser_perte_classeur(self, classeur: Path, etape: str) -> str:
+        """Refuse l'écriture si un enregistrement perdrait quelque chose ; rend le sha256 contrôlé.
+
+        Un contrôle par classeur et par exécution, refait dès que le fichier a changé (F-29)."""
+        sha = _sha256(classeur)
+        connu = self._fidelites.get(classeur)
+        if connu is not None and connu[0] == sha:
+            pertes = connu[1]
+        else:
+            try:
+                pertes = master.fidelite_aller_retour(classeur)
+            except master.MasterInvalide as exc:
+                raise EmissionBloquee(etape, [_message(exc)]) from exc
+            if _sha256(classeur) == sha:  # inchangé pendant le contrôle : le résultat vaut pour ce sha256
+                self._fidelites[classeur] = (sha, pertes)
         if pertes:
             raise EmissionBloquee(etape, [
                 f"écriture refusée dans le classeur {classeur.name} : un enregistrement par l'outil perdrait : "
                 f"{' ; '.join(pertes)} — rien n'a été modifié ; faites cette facture à la main dans ce classeur, ou "
                 "retirez l'objet concerné, puis relancez"
             ])
+        return sha
 
     def _charger_entrees(self) -> None:
         if self._entrees is not None or self._erreur_entrees is not None:
@@ -1343,6 +1403,23 @@ class _Emission:
         if classeur.is_file():
             self._refuser_perte_classeur(classeur, "numero")
 
+    def _relu_inchange(self, n: str, classeur: Path) -> _Relu | None:
+        """Le classeur relu après l'écriture de `n` dans cette exécution, si le fichier n'a pas changé depuis."""
+        relu = self._relu
+        if relu is not None and relu.n_facture == n and _sha256(classeur) == relu.sha256:
+            return relu
+        return None
+
+    def _liberer_relu(self) -> None:
+        if self._relu is not None and self._relu.wb is not None:
+            self._relu.wb.close()
+        self._relu = None
+
+    def _etape(self, nom: str) -> str:
+        """Début d'une étape : sa durée court jusqu'à son événement final (F-29)."""
+        self._debut_etape = perf_counter()
+        return nom
+
     # ── étapes ──
 
     def _numero(self, c: _Candidate) -> str:
@@ -1392,53 +1469,75 @@ class _Emission:
 
     def _classeur(self, c: _Candidate, n: str) -> None:
         b = c.brouillon
-        etat, raisons = _sonde_classeur(self.profil, b, n)
-        if etat == FAITE:
-            self._journaliser(c, n, "classeur", EV_FAITE, "onglet présent et conforme")
-            return
-        if etat == BLOQUEE:
-            raise EmissionBloquee("classeur", raisons)
         spec = b.spec(n)
+        onglet = spec["onglet"]
+        debut_sonde = perf_counter()
+        classeur = chemins.classeur_ecole(self.profil, b.ecole)
+        # F-29 : un seul chargement pour la sonde et l'écriture ; le sha256 dit si le fichier a changé entre les deux.
+        sha_charge = _sha256(classeur) if classeur.is_file() else None
+        wb = load_workbook(classeur) if sha_charge is not None else None
         try:
-            classeur = chemins.classeur_ecole(self.profil, b.ecole)
-            alerte = alerte_classeur(self.profil, b.ecole)
-        except ValueError as exc:
-            raise EmissionBloquee("classeur", [_message(exc)]) from exc
-        reserve = c.piece.classeur if c.piece is not None else ""
-        if reserve and reserve != _relatif(self.profil, classeur):
-            # F-28 : le N° a été attribué sans lire ce classeur ; il n'est pas écrit à la suite d'une autre série.
-            raise EmissionBloquee("classeur", [
-                f"{n} a été réservé pour le classeur {reserve}, mais les factures de {b.ecole} vont désormais dans "
-                f"{_relatif(self.profil, classeur)} : rien n'est écrit ailleurs que là où le N° a été attribué ; "
-                f"rétablissez le classeur, ou abandonnez la facture (`facturation emettre --abandonner {n} --raison "
-                "…`) puis relancez (ADR029)"
-            ])
-        note = f" ; {alerte}" if alerte else ""
-        self._journaliser(c, n, "classeur", EV_DEBUT,
-                          f"écriture de l'onglet « {spec['onglet']} » dans {classeur.name}{note}")
-        master.verifier_classeur_non_ouvert(classeur)
-        if classeur.is_file():
-            self._refuser_perte_classeur(classeur, "classeur")
-            self.sauvegardes.append(fichiers.sauvegarder_fichier(classeur))
-            wb = load_workbook(classeur)
-        else:
-            classeur.parent.mkdir(parents=True, exist_ok=True)
-            wb = Workbook()
-            wb.remove(wb.active)
-        try:
+            etat, raisons = _sonde_dans(wb, classeur, b, n) if wb is not None else (A_FAIRE, [])
+            sonde_ms = _ms(debut_sonde)
+            if etat == FAITE:
+                self._journaliser(c, n, "classeur", EV_FAITE, "onglet présent et conforme", sonde_ms=sonde_ms)
+                return
+            if etat == BLOQUEE:
+                raise EmissionBloquee("classeur", raisons)
+            try:
+                alerte = alerte_classeur(self.profil, b.ecole)
+            except ValueError as exc:
+                raise EmissionBloquee("classeur", [_message(exc)]) from exc
+            reserve = c.piece.classeur if c.piece is not None else ""
+            if reserve and reserve != _relatif(self.profil, classeur):
+                # F-28 : le N° a été attribué sans lire ce classeur ; il n'est pas écrit à la suite d'une autre série.
+                raise EmissionBloquee("classeur", [
+                    f"{n} a été réservé pour le classeur {reserve}, mais les factures de {b.ecole} vont désormais dans "
+                    f"{_relatif(self.profil, classeur)} : rien n'est écrit ailleurs que là où le N° a été attribué ; "
+                    f"rétablissez le classeur, ou abandonnez la facture (`facturation emettre --abandonner {n} --raison "
+                    "…`) puis relancez (ADR029)"
+                ])
+            note = f" ; {alerte}" if alerte else ""
+            self._journaliser(c, n, "classeur", EV_DEBUT,
+                              f"écriture de l'onglet « {onglet} » dans {classeur.name}{note}", sonde_ms=sonde_ms)
+            master.verifier_classeur_non_ouvert(classeur)
+            if classeur.is_file():
+                sha_controle = self._refuser_perte_classeur(classeur, "classeur")
+                self.sauvegardes.append(fichiers.sauvegarder_fichier(classeur))
+                if wb is None or sha_controle != sha_charge:  # changé depuis la sonde : rechargé, comme avant F-29
+                    if wb is not None:
+                        wb.close()
+                    wb = load_workbook(classeur)
+            else:
+                if wb is not None:
+                    wb.close()
+                classeur.parent.mkdir(parents=True, exist_ok=True)
+                wb = Workbook()
+                wb.remove(wb.active)
             facture.ecrire_onglet(wb, spec, b.destinataire, entite=self.profil.entite)
             fichiers.enregistrer_classeur_atomique(wb, classeur)
         finally:
-            wb.close()
+            if wb is not None:
+                wb.close()
+        sha_ecrit = _sha256(classeur)
         relu = load_workbook(classeur)
+        garde = False
         try:
-            ecarts = _ecarts_onglet(relu[spec["onglet"]], b, spec) if spec["onglet"] in relu.sheetnames else [
-                f"onglet « {spec['onglet']} » absent du classeur relu"]
+            if onglet in relu.sheetnames:
+                ws = relu[onglet]
+                ecarts = _ecarts_onglet(ws, b, spec)
+                if not ecarts:
+                    # Calculés ici, avant que l'étape `pdf` ne réduise ce classeur à l'onglet.
+                    self._relu = _Relu(n, sha_ecrit, relu, ecarts + _ecarts_montant(ws, b))
+                    garde = True
+            else:
+                ecarts = [f"onglet « {onglet} » absent du classeur relu"]
         finally:
-            relu.close()
+            if not garde:
+                relu.close()
         if ecarts:
-            raise ControleNonConforme([f"{n} : onglet « {spec['onglet']} » écrit mais non conforme"] + ecarts)
-        self._journaliser(c, n, "classeur", EV_FAITE, f"onglet « {spec['onglet']} » écrit et relu conforme")
+            raise ControleNonConforme([f"{n} : onglet « {onglet} » écrit mais non conforme"] + ecarts)
+        self._journaliser(c, n, "classeur", EV_FAITE, f"onglet « {onglet} » écrit et relu conforme")
 
     def _master(self, c: _Candidate, n: str) -> None:
         b = c.brouillon
@@ -1499,7 +1598,10 @@ class _Emission:
             )
         destination = chemins.pdf_en_attente(self.profil, n)
         classeur = chemins.classeur_ecole(self.profil, b.ecole)
-        sha = pdf_.exporter_onglet_pdf(classeur, onglet, destination)
+        relu, charge = self._relu_inchange(n, classeur), None
+        if relu is not None:  # F-29 : la copie à un onglet part du classeur relu, sans le recharger
+            charge, relu.wb = relu.wb, None
+        sha = pdf_.exporter_onglet_pdf(classeur, onglet, destination, charge=charge)
         if not destination.is_file() or _sha256(destination) != sha:
             raise pdf_.PdfImpossible(f"le PDF déposé ({_relatif(self.profil, destination)}) ne correspond pas à celui produit")
         self._journaliser(c, n, "pdf", EV_FAITE,
@@ -1515,6 +1617,9 @@ class _Emission:
         classeur = chemins.classeur_ecole(self.profil, b.ecole)
         if not classeur.is_file():
             ecarts.append(f"classeur {classeur.name} absent")
+        elif (relu := self._relu_inchange(n, classeur)) is not None:
+            # F-29 : fichier identique (sha256) à celui relu après l'écriture : mêmes écarts, sans le recharger.
+            ecarts += relu.ecarts_controle
         else:
             wb = load_workbook(classeur)
             try:
@@ -1522,14 +1627,7 @@ class _Emission:
                     ecarts.append(f"onglet « {onglet} » absent de {classeur.name}")
                 else:
                     ws = wb[onglet]
-                    ecarts += _ecarts_onglet(ws, b, spec)
-                    try:
-                        releve = arrondi_centime(fmt.montant_total_releve(ws, entite=b.entite))
-                    except (RuntimeError, ValueError) as exc:
-                        ecarts.append(f"montant relu impossible : {_message(exc)}")
-                    else:
-                        if releve != b.total_ht:
-                            ecarts.append(f"montant relu dans l'onglet : {releve} au lieu de {b.total_ht} (total HT)")
+                    ecarts += _ecarts_onglet(ws, b, spec) + _ecarts_montant(ws, b)
             finally:
                 wb.close()
         etat, ecarts_master = _etat_master(self.profil, b, n, statuts=(registre.EN_EMISSION, registre.EMISE))
@@ -1601,33 +1699,37 @@ class _Emission:
 
     def traiter(self, c: _Candidate) -> None:
         n = c.piece.n_facture if c.piece is not None else None
-        etape = "numero"
+        etape = self._etape("numero")
         self.sauvegardes = []
+        self._liberer_relu()
         try:
             if c.piece is None:
                 self._recontroler(c)
+                self._journaliser(c, None, "recontrole", EV_FAITE,
+                                  "recontrôle sans écriture (agenda, MASTER, classeur de l'école)")
+                etape = self._etape("numero")
             with master.ecriture_master(self.profil.master, poste=self.poste) as sauvegarde:
                 self.sauvegardes.append(sauvegarde)
                 n = self._numero(c)
                 if c.piece.statut == journal.EMISE:  # émise entre-temps par une autre exécution
                     self.deja_emises.append(n)
                     return
-                etape = "classeur"
+                etape = self._etape("classeur")
                 self._classeur(c, n)
-                etape = "master"
+                etape = self._etape("master")
                 self._master(c, n)
-                etape = "cours"
+                etape = self._etape("cours")
                 statut_cours, detail_cours = cours.etape_cours(self.profil, c.brouillon, n, pertes=self._pertes_du_master())
                 self._journaliser(c, n, "cours", statut_cours, detail_cours)
                 if cours.action_requise(statut_cours, detail_cours):
                     self.avertissements.append((n, detail_cours))
-            etape = "pdf"
+            etape = self._etape("pdf")
             self._pdf(c, n)
-            etape = "controle"
+            etape = self._etape("controle")
             with master.ecriture_master(self.profil.master, poste=self.poste) as sauvegarde:
                 self.sauvegardes.append(sauvegarde)
                 self._controle(c, n)
-                etape = "finalisation"
+                etape = self._etape("finalisation")
                 self._finalisation(c, n)
         except master.MasterVerrouille as exc:
             self._signaler(c, n, etape, EV_BLOQUEE, _message(exc))
@@ -1654,6 +1756,8 @@ class _Emission:
             self._signaler(c, n, etape, EV_ECHEC, motif)
             self.en_echec.append((c.identifiant, etape, f"{n} : {motif}" if n else motif))
             return
+        finally:
+            self._liberer_relu()
         self.emises.append(n)
 
     def rapport(self) -> RapportEmission:

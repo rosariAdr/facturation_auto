@@ -5,7 +5,8 @@ classeur d'origine :
 
 1. **Copie** du classeur dans un dossier temporaire du système (`tempfile`) ; la copie est chargée,
    ses autres onglets sont retirés (un onglet absent lève `PdfImpossible`, avant tout lancement de
-   LibreOffice), puis elle est enregistrée ;
+   LibreOffice), puis elle est enregistrée. L'appelant qui vient de charger le classeur peut le passer
+   (`charge`) : il est réduit et enregistré à la place de la copie, sans second chargement (F-29) ;
 2. **Conversion** : `soffice --headless --norestore -env:UserInstallation=<profil temporaire>
    --convert-to pdf --outdir <dossier> <copie>`. Chaque conversion a son propre profil LibreOffice,
    rangé dans le dossier temporaire : une instance déjà ouverte sur le poste, ou une autre
@@ -36,7 +37,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from facturation import verification
 
@@ -86,18 +87,22 @@ def _nettoyer(dossier: Path) -> None:
     shutil.rmtree(dossier, ignore_errors=True)
 
 
-def _copie_d_un_onglet(classeur: Path, onglet: str, copie: Path) -> None:
-    """Copie le classeur et n'y garde que l'onglet demandé.
+def _copie_d_un_onglet(classeur: Path, onglet: str, copie: Path, charge: Workbook | None = None) -> None:
+    """Copie le classeur et n'y garde que l'onglet demandé ; `charge`, s'il est donné, est ce classeur
+    déjà chargé (jamais enregistré), réduit et enregistré sous le nom de la copie, puis fermé.
 
     Raises:
         PdfImpossible: classeur illisible, ou onglet absent (le message le nomme).
     """
     copie.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(classeur, copie)
-    try:
-        wb = load_workbook(copie)
-    except Exception as exc:  # classeur abîmé : l'export ne peut pas se faire
-        raise PdfImpossible(f"classeur {classeur.name} illisible ({type(exc).__name__} : {exc})") from exc
+    if charge is not None:
+        wb = charge
+    else:
+        shutil.copyfile(classeur, copie)
+        try:
+            wb = load_workbook(copie)
+        except Exception as exc:  # classeur abîmé : l'export ne peut pas se faire
+            raise PdfImpossible(f"classeur {classeur.name} illisible ({type(exc).__name__} : {exc})") from exc
     try:
         if onglet not in wb.sheetnames:
             raise PdfImpossible(
@@ -170,7 +175,7 @@ def _convertir(executable: Path, copie: Path, profil: Path, delai_s: int) -> Non
 
 
 def exporter_onglet_pdf(classeur: Path, onglet: str, destination: Path, *, soffice: Path | None = None,
-                        delai_s: int = DELAI_PDF_S) -> str:
+                        delai_s: int = DELAI_PDF_S, charge: Workbook | None = None) -> str:
     """Rend en PDF le seul onglet `onglet` du classeur, déposé à `destination`.
 
     Args:
@@ -179,6 +184,8 @@ def exporter_onglet_pdf(classeur: Path, onglet: str, destination: Path, *, soffi
         destination: chemin du PDF ; un fichier déjà présent n'est remplacé que par un PDF contrôlé.
         soffice: exécutable LibreOffice ; par défaut, celui que trouve `verification.trouver_libreoffice`.
         delai_s: délai de la conversion, en secondes.
+        charge: le classeur `classeur` déjà chargé par l'appelant et jamais enregistré, ou None ; il
+            est réduit à l'onglet pour la copie, puis fermé (F-29).
 
     Returns:
         Le sha256 du PDF déposé.
@@ -189,14 +196,16 @@ def exporter_onglet_pdf(classeur: Path, onglet: str, destination: Path, *, soffi
     """
     classeur, destination = Path(classeur), Path(destination)
     executable = Path(soffice) if soffice is not None else verification.trouver_libreoffice()
-    if executable is None:
-        raise PdfImpossible(MESSAGE_INTROUVABLE)
-    if not classeur.is_file():
+    if executable is None or not classeur.is_file():
+        if charge is not None:
+            charge.close()
+        if executable is None:
+            raise PdfImpossible(MESSAGE_INTROUVABLE)
         raise PdfImpossible(f"classeur introuvable : {classeur}")
     dossier = Path(tempfile.mkdtemp(prefix="facturation_pdf_"))
     try:
         copie = dossier / "conversion" / NOM_COPIE
-        _copie_d_un_onglet(classeur, onglet, copie)
+        _copie_d_un_onglet(classeur, onglet, copie, charge)
         _convertir(executable, copie, dossier / "profil", delai_s)
         sortie = copie.with_suffix(".pdf")
         if not sortie.is_file():
