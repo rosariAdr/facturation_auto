@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from facturation import config
+from facturation.fichiers import DOSSIER_SAUVEGARDES
 
 if TYPE_CHECKING:  # agenda importe les bibliothèques iCal : pas à l'exécution
     from facturation.agenda import Seance
@@ -230,8 +231,9 @@ def dossier_ecole(profil: "Profil", ecole: str) -> Path:
     `Écoles` du MASTER (ADR037, F-28) ; colonne absente ou vide, ou MASTER absent : `<racine>/<E>/<ECOLE>/`.
 
     Raises:
-        ValueError: « Dossier » qui sortirait du dossier de l'entité (séparateur, « .. », lecteur), ou deux
-            dossiers différents pour la même école ; le message nomme l'école.
+        ValueError: « Dossier » qui sortirait du dossier de l'entité (séparateur, « .. », lecteur), qui
+            désigne un dossier technique de l'outil (`_sorties`, `sauvegardes`), ou deux dossiers différents
+            pour la même école ; le message nomme l'école.
     """
     code = _nom_sur(ecole, "Code école")
     try:
@@ -246,7 +248,13 @@ def dossier_ecole(profil: "Profil", ecole: str) -> Path:
         )
     if not dossiers:
         return profil.dossier_entite / code
-    return profil.dossier_entite / _nom_sur(dossiers[0], f"École {code} : « {COLONNE_DOSSIER} » de l'onglet Écoles")
+    dossier = _nom_sur(dossiers[0], f"École {code} : « {COLONNE_DOSSIER} » de l'onglet Écoles")
+    if dossier.casefold() in {DOSSIER_SORTIES.casefold(), DOSSIER_SAUVEGARDES.casefold()}:
+        raise ValueError(
+            f"École {code} : la colonne « {COLONNE_DOSSIER} » de l'onglet Écoles du MASTER vaut « {dossier} », un "
+            f"dossier technique de l'outil (journaux, sauvegardes) : donnez à l'école son propre dossier, puis relancez."
+        )
+    return profil.dossier_entite / dossier
 
 
 def classeur_attendu(profil: "Profil", ecole: str) -> Path:

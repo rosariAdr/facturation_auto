@@ -254,6 +254,17 @@ def test_f28_dossier_invalide_refuse_pour_cette_ecole_seulement(tmp_path, dossie
     assert chemins.classeur_ecole(p, "ECO") == p.dossier_entite / DOSSIER_ECO / "ROSARI_ECO.xlsx"
 
 
+@pytest.mark.parametrize("dossier", ["_sorties", "Sauvegardes"])
+def test_dossier_technique_refuse(tmp_path, dossier):
+    """Un « Dossier » qui vaut un dossier technique de la racine de l'entité est refusé, en français, et
+    nomme l'école ; les autres écoles ne sont pas retenues."""
+    p = installer(tmp_path)
+    poser_dossiers(p.master, ABC=dossier, ECO=DOSSIER_ECO)
+    with pytest.raises(ValueError, match=f"École ABC .*« {dossier} », un dossier technique"):
+        chemins.classeur_ecole(p, "ABC")
+    assert chemins.classeur_ecole(p, "ECO") == p.dossier_entite / DOSSIER_ECO / "ROSARI_ECO.xlsx"
+
+
 def test_f28_deux_dossiers_pour_une_ecole_refuses(tmp_path):
     """F-28 — deux lignes de `Écoles` donnent deux dossiers différents au même code : refusé, jamais deviné."""
     p = installer(tmp_path, ecoles=[*aide.ecoles_standard(), {"École": "ÉCOLE FICTIVE A BIS", "Code facturation": "ABC"}])
