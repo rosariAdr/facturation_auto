@@ -52,6 +52,8 @@ from openpyxl.worksheet.pagebreak import Break, RowBreak
 from openpyxl.worksheet.views import SheetView
 from openpyxl.worksheet.worksheet import Worksheet
 
+from facturation.fichiers import affichable
+
 try:  # API interne d'openpyxl : voir _recopier_cellules et tests/unit/test_clonage.py
     from openpyxl.styles.cell_style import StyleArray
 except ImportError:  # pragma: no cover - openpyxl a déplacé la classe : copie lente mais juste
@@ -1962,8 +1964,8 @@ def verifier_facture(
         "penalites": MENTION_PENALITES,
         "indemnite": MENTION_INDEMNITE,
     }
-    ecarts = [
-        f"ERREUR sur cellule {cle} : attendu {valeur!r}, trouvé {pm[cle]!r}"
+    ecarts = [  # comparaison sur la valeur complète ; SIRET, IBAN et BIC masqués dans le message (F-26c)
+        f"ERREUR sur cellule {cle} : attendu {affichable(cle, valeur)!r}, trouvé {affichable(cle, pm[cle])!r}"
         for cle, valeur in attendu.items()
         if pm[cle] != valeur
     ]

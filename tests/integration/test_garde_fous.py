@@ -410,6 +410,25 @@ def test_cellule_alteree_signalee(racine, fmt_isole, cellule, valeur, cle):
     assert len(ecarts) == 1 and ecarts[0].startswith(f"ERREUR sur cellule {cle}"), ecarts
 
 
+@pytest.mark.parametrize(
+    ("cellule", "valeur", "cle", "attendu", "masques"),
+    [("D88", "FR39 9999 9876 5432 1098 7654 321", "iban", "FR76 0000 0000 0000 0000 0000 000",
+      ("'FR76 **** **** **** **** ***0 000'", "'FR39 **** **** **** **** ***4 321'")),
+     ("D89", "FICTFRPP", "bic", "TESTFRPP", ("'TE****PP'", "'FI****PP'")),
+     ("D16", "98765432100017", "siret", "00000000000000", ("'000********000'", "'987********017'"))],
+    ids=["iban", "bic", "siret"],
+)
+def test_f26c_ecart_de_coordonnee_signale_masque(racine, fmt_isole, cellule, valeur, cle, attendu, masques):
+    """F-26c (ADR037 D6) — le contrôle après écriture compare la valeur complète (l'écart est vu), mais son
+    message affiche le SIRET, l'IBAN ou le BIC attendu et trouvé masqués en partie."""
+    ws, dest = _facture_en_memoire(racine)
+    ws[cellule] = valeur
+    ecarts = _verifier(ws, dest)
+    assert len(ecarts) == 1 and ecarts[0].startswith(f"ERREUR sur cellule {cle}"), ecarts
+    assert all(m in ecarts[0] for m in masques), ecarts
+    assert valeur not in ecarts[0] and attendu not in ecarts[0], ecarts
+
+
 def test_post_mortem_conforme_annonce_ok(tmp_path, racine):
     res = lancer(tmp_path, spec_fictive(), "--data-root", str(racine))
 

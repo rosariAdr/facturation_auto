@@ -59,6 +59,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from facturation import config
 from facturation import pcf_format as fmt
+from facturation.fichiers import affichable
 
 __all__ = [
     "EcritureRefusee",
@@ -777,7 +778,7 @@ def generer(spec: dict, dry_run: bool = False, *, prefixe: str | None = None) ->
     pm = fmt.post_mortem(ws_relu, entite=entite)
     print("\n── Post-mortem (PCF étape 7.2) ──")
     for cle, valeur in pm.items():
-        print(f"  {cle:<18} : {valeur!r}")
+        print(f"  {cle:<18} : {affichable(cle, valeur)!r}")  # SIRET, IBAN, BIC masqués (F-26c)
 
     ecarts = verifier_onglet(ws_relu, spec, dest, entite=entite)
     if ecarts:

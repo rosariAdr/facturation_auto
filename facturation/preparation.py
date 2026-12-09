@@ -1775,8 +1775,8 @@ def _bloc_facture(b: Brouillon) -> list[str]:
     """Aperçu de la facture (PCF étape 6), par `facture.apercu` quand le brouillon est prêt."""
     fichier = b.classeur or f"{b.entite}/{b.ecole}/{b.entite}_{b.ecole}.xlsx"
     numero = f"attribué à l'émission (probable : {b.numero_probable or '—'})"
-    infos = [f"SIRET         : {b.info.get('SIRET') or '—'}", f"IBAN          : {b.info.get('IBAN') or '—'}",
-             f"BIC           : {b.info.get('BIC') or '—'}"]
+    infos = [f"{cle:<14}: {fichiers.masquer_coordonnee(b.info.get(cle)) or '—'}"  # masquées (F-26c)
+             for cle in fichiers.COORDONNEES_MASQUEES]
     if b.statut == PRET and b.numero_probable and b.destinataire and b.emetteur:
         try:
             texte = facture.apercu(b.spec(b.numero_probable), b.groupes(), b.destinataire, emetteur=b.emetteur,

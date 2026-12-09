@@ -13,7 +13,11 @@ Primitives partagées par la préparation, l'émission, le registre et les signa
   lecture, et coupée avant l'ajout suivant ;
 - **empreintes** (`empreinte`, `empreinte_fichier`) : sha256 du JSON canonique (clés triées,
   séparateurs `(",", ":")`, `ensure_ascii=False`, encodé en UTF-8) ; aucun `float` n'y entre ;
-- **secrets** (`masquer_secrets`) : toute adresse `schéma://…` devient « <adresse masquée> ».
+- **secrets** (`masquer_secrets`) : toute adresse `schéma://…` devient « <adresse masquée> », et tout
+  IBAN (clé de contrôle juste) est masqué en partie ;
+- **coordonnées** (`masquer_coordonnee`, `affichable`, F-26c, ADR037 D6) : l'IBAN, le BIC et le SIRET
+  s'affichent et se journalisent masqués en partie ; le classeur, le PDF, le MASTER, les brouillons et
+  leurs empreintes gardent la valeur complète.
 
 Lectures retenues (validées par Adrian le 28/11/2026) : `en_json` refuse un `set` (non figé, donc sans
 ordre stable) et un nombre non fini (`float` ou `Decimal`) ; un `datetime` sans fuseau s'écrit
@@ -45,6 +49,13 @@ DOSSIER_SAUVEGARDES = "sauvegardes"
 _FORMAT_HORODATAGE = "%Y%m%d-%H%M%S"
 _ADRESSE_RE = re.compile(r"\w+://\S+")
 ADRESSE_MASQUEE = "<adresse masquée>"
+COORDONNEES_MASQUEES = ("SIRET", "IBAN", "BIC")
+# IBAN dans un texte : pays, clé, puis 11 à 30 caractères d'un bloc, ou par groupes de 4 séparés d'une espace.
+# shortcut: le BIC (un mot de 8 majuscules) et le SIRET (14 chiffres) ne se reconnaissent pas dans un texte
+# libre sans fausse alerte ; ils sont masqués là où l'outil les met dans un message (`affichable`).
+_IBAN_RE = re.compile(
+    r"(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?)(?![A-Za-z0-9])"
+)
 
 
 class FichierAbime(ValueError):
@@ -150,8 +161,43 @@ def empreinte_fichier(chemin: Path) -> str:
 
 
 def masquer_secrets(texte: str) -> str:
-    """Remplace toute adresse (`https://…`, `webcal://…`) par « <adresse masquée> »."""
-    return _ADRESSE_RE.sub(ADRESSE_MASQUEE, texte)
+    """Remplace toute adresse (`https://…`, `webcal://…`) par « <adresse masquée> », et masque en partie
+    tout IBAN du texte (`masquer_coordonnee`, F-26c)."""
+    texte = _ADRESSE_RE.sub(ADRESSE_MASQUEE, texte)
+    return _IBAN_RE.sub(lambda m: masquer_coordonnee(m[0]) if _iban_valide(m[0].replace(" ", "")) else m[0], texte)
+
+
+def masquer_coordonnee(valeur: Any) -> Any:
+    """IBAN, BIC ou SIRET masqué en partie pour l'écran et les journaux (F-26c, ADR037 D6).
+
+    Seuls restent visibles ses premiers et ses derniers caractères, quatre au plus de chaque côté et
+    jamais plus d'un quart de la valeur de chaque côté : la moitié au moins est masquée.
+    `💡 [proposé — à valider]` Ce quart règle les valeurs courtes : un BIC de 8 ou 11 caractères garde
+    2 + 2 caractères visibles, un SIRET 3 + 3, un IBAN 4 + 4. Les espaces ne comptent pas et restent en
+    place ; chaque caractère masqué devient « * ». `None` et le texte vide sont rendus tels quels.
+    """
+    if valeur is None or valeur == "":
+        return valeur
+    texte = str(valeur)
+    total = sum(not c.isspace() for c in texte)
+    visibles = min(4, total // 4)
+    rang, sortie = 0, []
+    for c in texte:
+        if not c.isspace():
+            c = c if rang < visibles or rang >= total - visibles else "*"
+            rang += 1
+        sortie.append(c)
+    return "".join(sortie)
+
+
+def affichable(cle: str, valeur: Any) -> Any:
+    """`valeur` telle qu'un message peut l'afficher : masquée si `cle` nomme le SIRET, l'IBAN ou le BIC."""
+    return masquer_coordonnee(valeur) if cle.upper() in COORDONNEES_MASQUEES else valeur
+
+
+def _iban_valide(compact: str) -> bool:
+    """Clé de contrôle d'un IBAN (ISO 13616, modulo 97) : dans un texte, seul un vrai IBAN est masqué."""
+    return 15 <= len(compact) <= 34 and int("".join(str(int(c, 36)) for c in compact[4:] + compact[:4])) % 97 == 1
 
 
 # ──────────────────────────────────────────────────────────────────────

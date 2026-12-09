@@ -682,7 +682,8 @@ def _ecarts_brouillon(ws, brouillon: prp.Brouillon) -> list[str]:
         "nda": brouillon.nda,
     }
     return [
-        f"ERREUR sur cellule {cle} : attendu (brouillon validé) {valeur!r}, trouvé {pm.get(cle)!r}"
+        f"ERREUR sur cellule {cle} : attendu (brouillon validé) {fichiers.affichable(cle, valeur)!r}, "
+        f"trouvé {fichiers.affichable(cle, pm.get(cle))!r}"
         for cle, valeur in attendus.items() if _texte(pm.get(cle)) != _texte(valeur)
     ]
 

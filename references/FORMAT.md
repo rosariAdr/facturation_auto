@@ -149,7 +149,7 @@ Toutes les fonctions qui touchent une facture exigent l'entité en argument nomm
 | `apply_rib(ws, *, entite)` | IBAN (réduit pour tenir dans sa fusion) + BIC |
 | `apply_print_setup(ws, *, entite)` | A4 portrait ; une page jusqu'à 20 séances environ, sinon échelle fixe de 0,44 avec sauts manuels ; en-tête répété ; zone d'impression `B1:S95`, marges, cadre de page (F-27) |
 | `post_mortem(ws, *, entite)` | Dictionnaire des cellules clés, dont échéance, NDA, contrat, n° de commande (`bon_commande` : texte entier de `C14`, depuis F-27 ; la clé `bon_commande_libelle` a disparu) et textes fixes du bas ; valeurs `None` pour le bas si la formule du total est introuvable |
-| `verifier_facture(ws, *, entite, n_facture, date_emission, dest, ecole_name, groups, echeance=None, ref_contrat=None, ref_bon_commande=None)` | Liste des écarts entre la facture relue et les valeurs attendues |
+| `verifier_facture(ws, *, entite, n_facture, date_emission, dest, ecole_name, groups, echeance=None, ref_contrat=None, ref_bon_commande=None)` | Liste des écarts entre la facture relue et les valeurs attendues ; la comparaison porte sur la valeur complète, mais le message montre le SIRET, l'IBAN et le BIC masqués en partie (F-26c, ADR037 D6) |
 | `calculer_echeance(date_emission, echeance=None)` | Échéance donnée, sinon émission + 30 jours ; refuse une échéance antérieure |
 | `emetteur_porte_ei(nom)` | Le nom de l'émetteur porte-t-il « EI » ou « Entrepreneur individuel » ? |
 | `get_nda(*, entite)` | Texte de `Coordonnées` / `Info` / `NDA` ; erreur s'il manque |
