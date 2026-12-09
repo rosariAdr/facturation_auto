@@ -13,10 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows : poste réel des utilisateurs. Ubuntu : contrôle croisé.
-        os: [windows-latest, ubuntu-latest]
-        # 3.11 : plancher de requires-python (pyproject.toml). 3.12 : version du poste.
-        python: ["3.11", "3.12"]
+        # Push sur main ou dev : Windows (poste réel) et Ubuntu (contrôle croisé), Python 3.11 (plancher
+        # de requires-python) et 3.12. PR et branches de travail : Windows et 3.12 seulement, la
+        # configuration du poste (process allégé à l'essai, AGENTS.md §7).
+        os: ${{ fromJSON(github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && '["windows-latest", "ubuntu-latest"]' || '["windows-latest"]') }}
+        python: ${{ fromJSON(github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && '["3.11", "3.12"]' || '["3.12"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
