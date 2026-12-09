@@ -121,6 +121,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Spec : chaque séance accepte une clé facultative `horaire`, un texte non vide (refusé sinon, avec la ligne, la séance et la valeur). Une spec sans horaire s'affiche, s'écrit et se contrôle comme avant.
 - L'horaire se déduit du début et de la fin de chaque séance, déjà dans l'empreinte du brouillon : un créneau déplacé, même à durée égale, demande une nouvelle validation. Un brouillon préparé avant F-27b garde son empreinte et s'émet sans horaire, comme il a été validé, y compris à la reprise d'une émission commencée ; recontrôlé sur l'agenda, il est à revalider, et la nouvelle préparation le dit (« horaires des créneaux : absents → imprimés sous la date »). Une facture émise avant F-27b n'est pas annoncée « séances modifiées depuis l'émission » pour autant.
 
+### Modifié (F-26c, coordonnées masquées à l'écran)
+- L'IBAN, le BIC et le SIRET ne s'affichent ni ne se journalisent plus en entier (ADR037, D6) : aperçu de chaque facture, à la console (`preparer`, `apercu`, `emettre`) et dans `apercus/<identifiant>.txt` et `apercu.txt` ; écarts du contrôle après écriture (`verifier_facture`) et de l'écart avec le brouillon validé, dans le plan, l'état et le journal d'émission ; relevé imprimé par `facture.generer`. Exemple fictif : `FR39 **** **** **** **** ***4 321`.
+- Règle : les premiers et derniers caractères restent visibles, 4 au plus de chaque côté ; les espaces restent en place, le reste devient « * ». `💡 [proposé — à valider]` Jamais plus d'un quart de la valeur de chaque côté, pour qu'un BIC de 8 caractères ne reste pas entier : BIC 2 + 2 (`FI****PP`), SIRET 3 + 3, IBAN 4 + 4.
+- Filet : tout journal et tout message déjà masqué (`masquer_secrets`) masque aussi un IBAN repéré dans le texte, avec ou sans espaces, s'il a une clé de contrôle juste. Le BIC et le SIRET ne se repèrent pas dans un texte libre sans fausses alertes : ils sont masqués là où l'outil les met dans un message.
+- Inchangés : le classeur, le PDF, le MASTER, les brouillons, leurs empreintes (un brouillon déjà validé s'émet), le registre, et le contrôle après écriture, qui compare toujours la valeur complète.
+
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 
 ### Ajouté

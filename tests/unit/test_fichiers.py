@@ -383,6 +383,64 @@ def test_t_fic_04_masquer_secrets():
     assert fic.masquer_secrets("Rien à masquer : 1 800,00 €") == "Rien à masquer : 1 800,00 €"
 
 
+# Coordonnées fictives (F-26c) : IBAN à la clé de contrôle juste, banque 99999, BIC et SIRET inventés.
+IBAN_FICTIF = "FR39 9999 9876 5432 1098 7654 321"
+IBAN_COMPACT = IBAN_FICTIF.replace(" ", "")
+
+
+def _visibles(masque: str) -> str:
+    return "".join(c for c in masque if not c.isspace() and c != "*")
+
+
+@pytest.mark.parametrize(
+    ("valeur", "attendu"),
+    [(IBAN_FICTIF, "FR39 **** **** **** **** ***4 321"), (IBAN_COMPACT, "FR39*******************4321")],
+    ids=["avec-espaces", "sans-espace"],
+)
+def test_f26c_masquer_coordonnee_iban(valeur, attendu):
+    """F-26c (ADR037 D6) — un IBAN, avec ou sans espaces, garde ses 4 premiers et ses 4 derniers caractères ; les
+    espaces restent en place, le reste devient « * », et la valeur entière ne se lit plus."""
+    masque = _fic().masquer_coordonnee(valeur)
+    assert IBAN_COMPACT not in masque.replace(" ", "") and len(_visibles(masque)) == 8
+    assert masque == attendu
+
+
+@pytest.mark.parametrize(
+    ("valeur", "attendu"),
+    [("FICTFRPP", "FI****PP"), ("FICTFRPPXXX", "FI*******XX"), ("98765432100017", "987********017"),
+     (98765432100017, "987********017"), ("ABC", "***"), ("", ""), (None, None)],
+    ids=["bic-8", "bic-11", "siret", "siret-nombre", "court", "vide", "absent"],
+)
+def test_f26c_masquer_coordonnee_valeurs_courtes(valeur, attendu):
+    """F-26c, 💡 règle proposée — jamais plus d'un quart visible de chaque côté : un BIC de 8 caractères ne reste
+    pas entier (2 + 2), un SIRET garde 3 + 3 ; un SIRET lu comme nombre est masqué ; vide et absent inchangés."""
+    masque = _fic().masquer_coordonnee(valeur)
+    if valeur:
+        assert str(valeur) not in masque and len(_visibles(masque)) * 2 <= len(str(valeur))
+    assert masque == attendu
+
+
+def test_f26c_affichable_ne_masque_que_siret_iban_bic():
+    """F-26c — `affichable` masque la valeur d'une clé SIRET, IBAN ou BIC (casse indifférente), pas les autres."""
+    fic = _fic()
+    assert fic.affichable("iban", IBAN_FICTIF) == "FR39 **** **** **** **** ***4 321"
+    assert fic.affichable("BIC", "FICTFRPP") == "FI****PP" and fic.affichable("siret", None) is None
+    assert fic.affichable("n_facture", "R_ABC001") == "R_ABC001"
+
+
+def test_f26c_masquer_secrets_masque_les_iban_d_un_texte():
+    """F-26c — `masquer_secrets` (journaux, messages d'erreur) masque tout IBAN du texte, avec ou sans espaces, et
+    garde le reste : adresse masquée, mots en majuscules, nombres de 14 chiffres, IBAN à la clé fausse ; le
+    résultat ne change plus si on le masque à nouveau."""
+    fic = _fic()
+    texte = (f"attendu {IBAN_FICTIF!r}, trouvé {IBAN_COMPACT!r} ; NOVEMBRE R_ABC001 98765432100017 "
+             f"FR76 9999 9999 9999 9999 9999 999 {ADRESSE_FICTIVE}")
+    masque = fic.masquer_secrets(texte)
+    assert masque == ("attendu 'FR39 **** **** **** **** ***4 321', trouvé 'FR39*******************4321' ; NOVEMBRE "
+                      "R_ABC001 98765432100017 FR76 9999 9999 9999 9999 9999 999 <adresse masquée>")
+    assert fic.masquer_secrets(masque) == masque
+
+
 def test_t_fic_19_lire_json_abime_nomme_le_fichier(tmp_path):
     """T-FIC-19 — `lire_json` d'un fichier abîmé lève une `ValueError` (`FichierAbime` attendu) qui
     nomme le fichier, pas une `JSONDecodeError` muette sur son emplacement."""

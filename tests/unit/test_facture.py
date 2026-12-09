@@ -275,7 +275,8 @@ def test_t_fac_03_onglet_ecrit_puis_relu_conforme(racine_fictive, dest, tmp_path
 
 def test_t_fac_04_iban_altere_signale(racine_fictive, dest, tmp_path):
     """T-FAC-04 — un IBAN altéré dans l'onglet relu est signalé par `verifier_onglet` (garde cassée : le même
-    onglet, conforme avant l'altération, donne un seul écart, sur l'IBAN, qui cite la valeur trouvée)."""
+    onglet, conforme avant l'altération, donne un seul écart, sur l'IBAN, qui cite la valeur trouvée, masquée en
+    partie depuis F-26c : ADR037 D6, l'IBAN ne s'affiche jamais en entier)."""
     facture = _module()
     spec = _spec()
     ws_relu = _ecrire_et_relire(facture, spec, dest, tmp_path)
@@ -287,7 +288,7 @@ def test_t_fac_04_iban_altere_signale(racine_fictive, dest, tmp_path):
 
     ecarts = facture.verifier_onglet(ws_relu, spec, dest, entite=ENTITE)
     assert _cles(ecarts) == ["iban"], ecarts
-    assert "FR76 9999 9999 9999 9999 9999 999" in ecarts[0]
+    assert "FR76 **** **** **** **** ***9 999" in ecarts[0] and "FR76 9999 9999 9999 9999 9999 999" not in ecarts[0]
 
 
 def _onglet_de_reference(wb: Workbook, spec: dict, dest: dict):

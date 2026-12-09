@@ -1031,8 +1031,9 @@ def test_t_prp_32_numeros_courts(tmp_path):
 
 def test_t_prp_33_apercu_facture(tmp_path):
     """T-PRP-33 — `apercu_facture` : N° « attribué à l'émission (probable : R_ABC001) », onglet nommé à
-    l'émission, période, SIRET, IBAN, BIC, NDA, marque `[tenue]` / `[à venir]` et numéro court de chaque
-    ligne, état, différences, empreinte et commande de validation."""
+    l'émission, période, SIRET, IBAN et BIC masqués en partie (F-26c, ADR037 D6 : jamais en entier à l'écran),
+    NDA, marque `[tenue]` / `[à venir]` et numéro court de chaque ligne, état, différences, empreinte et
+    commande de validation."""
     P = prp()
     abc = brouillon(preparer(installer(tmp_path)), "ABC-2026-12")
     difference = P.Difference(identifiant="ABC-2026-12", nature="taux modifié", detail="60 → 62 €/h")
@@ -1040,10 +1041,12 @@ def test_t_prp_33_apercu_facture(tmp_path):
 
     for attendu in (
         "attribué à l'émission", "R_ABC001", "nommé à l'émission", "Déc 2026", "ÉCOLE FICTIVE A",
-        SIRET_FICTIF, IBAN_FICTIF, BIC_FICTIF, NDA_FICTIF, "à valider", "taux modifié", "540.00",
+        "SIRET         : 000********000", "IBAN          : FR76 **** **** **** **** ***0 000",
+        "BIC           : TE****PP", NDA_FICTIF, "à valider", "taux modifié", "540.00",
         f"Empreinte : {abc.empreinte[:12]}", "facturation valider", f"--empreinte {abc.empreinte[:8]}",
     ):
         assert attendu in texte, attendu
+    assert all(entier not in texte for entier in (SIRET_FICTIF, IBAN_FICTIF, BIC_FICTIF)), texte
     assert texte.count("[tenue]") == 2 and texte.count("[à venir]") == 1
     assert len(set(re.findall(r"\bS[0-9]+\b", texte))) >= len(abc.lignes)
 
