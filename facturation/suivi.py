@@ -29,8 +29,8 @@ Décidé (F-35) :
 - états : payée ou abandonnée → fait ; émise, envoyée, en émission → en cours ; à compléter → à
   faire ; échue → urgent ; source illisible → bloqué ; une anomalie est urgente, un créneau non
   reconnu ou des heures non facturées sont à faire ;
-- volume contractuel : alerte « urgent » à partir de 80 % du volume facturé, « bloqué » à 100 % et
-  au-delà (plafond atteint) ; une ligne sans volume est « à faire » (volume non renseigné), jamais
+- volume contractuel : aucune alerte (décision d'Adrian du 10/12/2026) ; « en cours » sous le
+  volume, « fait » une fois le volume atteint ou dépassé (le mot le dit) ; une ligne sans volume est « à faire » (volume non renseigné), jamais
   devinée.
 """
 
@@ -53,7 +53,6 @@ if TYPE_CHECKING:
     from facturation.config import Profil
 
 DOSSIER_SUIVI = "suivi"
-SEUIL_ALERTE_VOLUME = Decimal("0.80")   # Décidé : alerte à 80 % du volume contractuel
 
 _ETAT_DU_STATUT = {
     "payée": FAIT, "abandonnée": FAIT, "émise": EN_COURS, "envoyée": EN_COURS, "en émission": EN_COURS,
@@ -129,7 +128,7 @@ class VolumeCours:
     facturees: Decimal | None
     part: Decimal | None      # facturées / volume
     etat: str
-    mot: str                  # « proche du plafond », « plafond atteint »…
+    mot: str                  # « sous le volume », « volume atteint »…
 
 
 @dataclass
@@ -350,12 +349,11 @@ def _volumes(modele: ModeleSuivi, m: Any) -> None:
             etat, mot = A_FAIRE, "heures facturées non renseignées"
         else:
             part = facturees / volume
+            # Aucune alerte (décision d'Adrian du 10/12/2026) : la page montre seulement où l'on en est.
             if part >= 1:
-                etat, mot = BLOQUE, "plafond atteint" if part == 1 else "plafond dépassé"
-            elif part >= SEUIL_ALERTE_VOLUME:
-                etat, mot = URGENT, "proche du plafond"
+                etat, mot = FAIT, "volume atteint" if part == 1 else "volume dépassé"
             else:
-                etat, mot = EN_COURS, "sous le plafond"
+                etat, mot = EN_COURS, "sous le volume"
         modele.volumes.append(VolumeCours(
             ecole=ecole, module=str(brute.get("Module / Matière") or ""), classe=str(brute.get("Classe / Groupe") or ""),
             reference=str(brute.get("N° Devis lié") or ""), volume=volume, facturees=facturees, part=part,
@@ -658,7 +656,7 @@ def _bloc_volumes(modele: ModeleSuivi) -> str:
     elif not modele.volumes:
         corps.append('<p class="vide">Onglet « Cours » vide : aucun volume à suivre.</p>')
     else:
-        corps.append(f'<p class="meta">Alerte à partir de {int(SEUIL_ALERTE_VOLUME * 100)} % du volume contractuel. '
+        corps.append('<p class="meta">Suivi sans alerte. '
                      "Le volume se lit par ligne de cours ; le MASTER ne porte pas encore les heures commandées par "
                      "bon de commande.</p>")
         corps.append('<table><thead><tr><th>École</th><th>Module</th><th>Classe</th><th>Devis lié</th>'

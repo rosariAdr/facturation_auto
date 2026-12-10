@@ -137,9 +137,9 @@ def test_parcours_page_quatre_blocs(tmp_path):
     bloc_ca = _section(page, "ca")
     assert "290,00 €" in bloc_ca and "100,00 €" in bloc_ca
 
-    # Volumes (F-65) : 18/20 h → proche du plafond ; volume vide → à faire, jamais deviné.
+    # Volumes (F-65) : 18/20 h → en cours, sans alerte (décision du 10/12/2026) ; volume vide → à faire.
     volumes = {(v.ecole, v.module): v for v in modele.volumes}
-    assert (volumes[("ABC", "Statistiques")].etat, volumes[("ABC", "Statistiques")].mot) == ("urgent", "proche du plafond")
+    assert (volumes[("ABC", "Statistiques")].etat, volumes[("ABC", "Statistiques")].mot) == ("en cours", "sous le volume")
     assert volumes[("ECO", "Atelier")].etat == "à faire"
 
     # Design system : jetons, trois origines, cinq états, date de génération, sans JavaScript.
