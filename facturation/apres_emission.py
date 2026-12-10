@@ -18,7 +18,7 @@ ni dans le MASTER ni dans les classeurs.
 
 Contrat : contrats des vagues 3 à 5, § 1 et § 10, avec les § 15 et 16, qui priment.
 
-Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
+Lectures retenues (Décidé : choix mineurs, `AGENTS.md` §0, règle du 10/12/2026), là où le contrat se tait :
 - écarts « après − avant », exacts (`Decimal`) : au taux facturé pour une séance déplacée dans la
   période ou de durée modifiée ; −(heures, montant facturés) pour une séance supprimée, déplacée
   hors période ou reclassée (la ligne facturée n'est plus juste) ; +(heures × taux de `Tarifs`)
@@ -127,7 +127,7 @@ class Signalement:
 
 @dataclass(frozen=True)
 class Suivi:
-    """💡 Un signalement enregistré et ce qu'il est devenu : ouvert, traité (suite, commentaire),
+    """Un signalement enregistré et ce qu'il est devenu : ouvert, traité (suite, commentaire),
     disparu, ou remplacé par un constat plus récent de la même ligne facturée (pour
     `facturation signalements --tous`)."""
 
@@ -513,7 +513,7 @@ def _ligne(s: Signalement) -> tuple[str, str]:
 
 
 def suivis(profil: Profil) -> list[Suivi]:
-    """💡 Chaque signalement enregistré et ce qu'il est devenu, dans l'ordre des constats.
+    """Chaque signalement enregistré et ce qu'il est devenu, dans l'ordre des constats.
 
     Raises:
         ValueError: événement d'une autre entité (le message la nomme), constat illisible.
@@ -572,7 +572,7 @@ def _seance(etat: Mapping[str, str]) -> str:
 
 
 def decrire(s: Signalement, *, ne_pas_envoyer: bool = False) -> str:
-    """💡 Une ligne lisible : N°, école, nature, séance (avant → après), écarts, statut, source, id ;
+    """Une ligne lisible : N°, école, nature, séance (avant → après), écarts, statut, source, id ;
     avec `ne_pas_envoyer`, l'avertissement « ne pas envoyer en l'état » (`a_ne_pas_envoyer`)."""
     if s.nature == AJOUTEE and s.apres:
         seance = _seance(s.apres)

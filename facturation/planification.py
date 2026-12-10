@@ -17,7 +17,7 @@ Le journal de la tâche, à côté du profil (`chemins.journal_tache`), sert d'�
 
 Contrat : contrats des vagues 3 à 5, § 11, avec les § 15 et 16, qui priment.
 
-Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
+Lectures retenues (Décidé : choix mineurs, `AGENTS.md` §0, règle du 10/12/2026), là où le contrat se tait :
 - `regles` est le dictionnaire de `regles.regles_par_ecole` (clé (école, n° de contrat)) : le code
   se lit dans `RegleEcole.ecole` ; une école à cycle « Plus tard » ou mensuelle n'est jamais
   préparée seule ;
@@ -29,7 +29,7 @@ Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait
 - une date limite illisible (« 15 à 12 h ») n'est jamais préparée seule : l'école est préparée le
   jour de préparation avec les autres. Avant ce jour (et avant le 25), une notification « date
   limite illisible » part une fois par mois, un jour sans autre notification, **sans code d'école**
-  (Q-H4 l'emporte sur le « pour <code> » du § 11 : contradiction à trancher par Adrian) ; elle
+  (Décidé : Q-H4 l'emporte sur le « pour <code> » du § 11 ; la notification ne va qu'à Adrian) ; elle
   renvoie à `profil verifier`, qui nomme l'école (onglet et colonne) ; code 3 ;
 - le journal de la tâche porte un nom fixe à côté du profil : deux profils d'un même dossier le
   partagent, et chaque entité n'y lit que ses propres événements (ADR001) ;

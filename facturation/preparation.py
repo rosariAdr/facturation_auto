@@ -88,7 +88,7 @@ Constats de revue de F-16a (validés par Adrian le 28/11/2026) :
   la préparation précédente ; un échec d'écriture ou du journal remet chaque fichier du mois tel
   qu'il était ; une cellule que JSON ne porte pas (durée) est écrite en texte.
 
-Constats des recettes du 30/11 et du 01/12/2026 (F-26, `💡 [proposé — à valider]`) :
+Constats des recettes du 30/11 et du 01/12/2026 (F-26, Décidé : aperçu et N° probable seulement, hors empreinte) :
 - une école du lot sans séance reconnue dans sa période, mais dont la période contient des créneaux
   à classer, n'est pas « sans séance » (un créneau à classer n'a pas d'école : il peut être le sien) ;
   elle est dans `Preparation.ecoles_sans_seance_reconnue` (champ ajouté, facultatif) ;
@@ -109,11 +109,12 @@ Constats des recettes du 30/11 et du 01/12/2026 (F-26, `💡 [proposé — à va
   le classeur d'un autre dossier qui porte déjà la série de l'école, son alerte (F-28, décision du
   03/12/2026) est un avertissement du brouillon.
 
-Horaires dans la facture (F-27b, ADR037 D2, `💡 [proposé — à valider]`) :
+Horaires dans la facture (F-27b, ADR037 D2 ; Décidé, sauf le forfait) :
 - chaque séance de la spec porte l'horaire de son créneau, « HH:MM–HH:MM » en heure locale de l'agenda,
   imprimé sous la date et montré dans l'aperçu ; en regroupement « jour », les horaires des créneaux du
-  jour, un par ligne ; aucun quand la colonne Jour est masquée. Une séance au forfait garde l'horaire de son
-  créneau (les heures facturées restent celles du forfait) ;
+  jour, un par ligne ; aucun quand la colonne Jour est masquée. `💡 [proposé — à valider]` Une séance au forfait
+  garde l'horaire de son créneau (les heures facturées restent celles du forfait) : l'école lit alors un horaire
+  dont la durée diffère des heures facturées ;
 - l'horaire se déduit du début, de la fin, de `masquer_jour` et du regroupement, déjà dans l'empreinte ;
   `Brouillon.horaires`, vrai pour tout brouillon préparé depuis F-27b, n'y entre que vrai : un brouillon
   préparé avant (clé absente de `preparation.json` ou de sa pièce d'émission) garde son empreinte et s'émet

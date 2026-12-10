@@ -16,7 +16,7 @@ dispensées », que l'outil ne tient pas (F-26b, D6b). Le suivi ne bloque jamais
 la facture. À l'abandon d'une facture dont le N° figure dans `Cours`, `rappel_abandon` demande de l'en
 retirer à la main : l'outil ne le fait jamais lui-même.
 
-Lectures retenues (`💡 [proposé — à valider]`), là où le contrat se tait :
+Lectures retenues (Décidé : choix mineurs, `AGENTS.md` §0, règle du 10/12/2026), là où le contrat se tait :
 - tout ou rien : au moindre avertissement, aucune ligne du brouillon n'est écrite (un refus porte sur
   toute la ligne retenue, et un brouillon à deux cours n'est jamais à moitié inscrit) ; l'avertissement
   nomme aussi chaque cours sans problème laissé non écrit ;
@@ -132,7 +132,7 @@ def lignes_cours(ws: Worksheet, brouillon: Brouillon, *, ecoles: Sequence[Mappin
 def _depassements(ws: Worksheet, brouillon: Brouillon, *, ecoles: Sequence[Mapping[str, Any]]) -> list[str]:
     """Lignes retenues qui portent plus d'heures facturées que dispensées, une phrase par ligne (F-26b, D6b :
     l'outil ne tient pas « Heures dispensées », il avertit seulement). Une cellule d'heures vide ou qui n'est
-    pas un nombre n'est pas comparée `💡 [proposé — à valider]`."""
+    pas un nombre n'est pas comparée (Décidé : prudence, rien n'est deviné)."""
     index = master.index_colonnes(ws, COLONNES, onglet=ONGLET)
     trouves: list[str] = []
     for (module, promotion), rangs in lignes_cours(ws, brouillon, ecoles=ecoles).items():
