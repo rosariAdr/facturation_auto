@@ -19,6 +19,7 @@ Lectures retenues (Décidé : choix mineurs, `AGENTS.md` §0, règle du 10/12/20
 dernier jour du mois), comme pour `audit`, et ne se combine pas avec `--du` / `--au`, qui vont
 ensemble ; sans période, la fenêtre va du 1er du mois M−2 à la fin du mois M+1 (date du poste) ;
 `--tous` montre aussi les signalements traités (avec leur suite), disparus et remplacés.
+`signalements --json` (F-61) : les mêmes signalements et le même code, en JSON (`version_format`).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from facturation import chemins
+from facturation import chemins, fichiers
 from facturation.commandes import ERREUR, ETIQUETTES, argument_date, argument_mois, charger_profil
 from facturation.fichiers import masquer_secrets
 
@@ -54,6 +55,7 @@ def ajouter(sous) -> None:
     signalements = sous.add_parser("signalements", help="Lister les signalements après émission, ou leur donner une suite")
     signalements.add_argument("--tous", action="store_true", help="Montrer aussi les signalements traités ou disparus")
     signalements.add_argument("--profil", type=Path, default=None, help=_AIDE_PROFIL)
+    signalements.add_argument("--json", action="store_true", help="Sortie JSON (F-61), sans rien écrire")
     signalements.set_defaults(func=_lister)
     actions = signalements.add_subparsers(dest="action", metavar="ACTION")
     traiter = actions.add_parser("traiter", help="Enregistrer la suite donnée à un signalement")
@@ -133,8 +135,23 @@ def _lister(args: argparse.Namespace) -> int:
     try:
         suivis = apres_emission.suivis(profil)
     except (ValueError, OSError) as exc:
-        return _erreur("Signalements", exc)
+        code = _erreur("Signalements", exc)
+        if getattr(args, "json", False):
+            from facturation import sorties_json
+
+            return sorties_json.erreur("signalements", profil.entite, f"Signalements — {exc}", code)
+        return code
     ouverts = [s for s in suivis if s.etat == apres_emission.OUVERT]
+    if getattr(args, "json", False):
+        from facturation import sorties_json
+
+        montres = suivis if args.tous else ouverts
+        return sorties_json.sortir("signalements", profil.entite, 3 if ouverts else 0, ouverts=len(ouverts),
+                                   tous=args.tous, signalements=[{
+                                       "etat": suivi.etat, "suite": suivi.suite, "commentaire": suivi.commentaire,
+                                       "description": apres_emission.decrire(suivi.signalement),
+                                       **fichiers.en_json(suivi.signalement),
+                                   } for suivi in montres])
     print(f"Signalements ouverts — entité {profil.entite} : {len(ouverts)}")
     montres = suivis if args.tous else ouverts
     for suivi in montres:

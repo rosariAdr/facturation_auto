@@ -12,6 +12,10 @@ préparation est impossible ou le profil invalide ; 2 pour `--ecoles` sans aucun
 `apercu` relit `preparation.json` et le journal du mois, sans relire l'agenda ni rien écrire.
 Codes : 1 sans préparation du mois (« lancez `facturation preparer --mois …` »), 0 sinon.
 
+`--json` (F-61, `facturation.sorties_json`) : mêmes écritures et mêmes codes, mais le mois préparé
+est rendu en JSON (`version_format`) au lieu de l'aperçu texte ; `apercu --json` ignore `--facture`
+et `--ouvrir`. Décidé : une erreur donne aussi un document JSON avec `erreur`.
+
 Lectures retenues (validées par Adrian le 28/11/2026) : le mois par défaut se calcule sur la date du jour
 de la machine ; `--ecoles` accepte des codes séparés par des virgules (casse et espaces ignorés) ;
 `apercu --ouvrir` ouvre le dossier du mois sans afficher l'aperçu, et affiche seulement son chemin
@@ -41,6 +45,7 @@ def ajouter(sous) -> None:
     preparer.add_argument("--fichier", type=Path, default=None,
                           help="Lire un fichier .ics local au lieu de télécharger l'agenda")
     preparer.add_argument("--profil", type=Path, default=None, help="Profil à utiliser (défaut : emplacement standard)")
+    preparer.add_argument("--json", action="store_true", help="Sortie JSON (F-61) au lieu de l'aperçu texte")
     preparer.set_defaults(func=_preparer)
 
     apercu = sous.add_parser("apercu", help="Relire l'aperçu du mois préparé, sans relire l'agenda")
@@ -48,11 +53,33 @@ def ajouter(sous) -> None:
     apercu.add_argument("--facture", default=None, help="Une facture : son identifiant ou son numéro court (F1…)")
     apercu.add_argument("--ouvrir", action="store_true", help="Ouvrir le dossier du mois")
     apercu.add_argument("--profil", type=Path, default=None, help="Profil à utiliser (défaut : emplacement standard)")
+    apercu.add_argument("--json", action="store_true", help="Sortie JSON (F-61) du mois préparé, sans rien écrire")
     apercu.set_defaults(func=_apercu)
 
 
 def _erreur(message: str) -> None:
     print(f"{ETIQUETTES[ERREUR]}{message}", file=sys.stderr)
+
+
+def _echec(args: argparse.Namespace, profil, mois: str, message: str, code: int = 1) -> int:
+    """L'erreur sur la sortie d'erreur (et l'en-tête), ou, avec `--json`, aussi le document d'erreur."""
+    if getattr(args, "json", False):
+        from facturation import sorties_json
+
+        _erreur(message)
+        return sorties_json.erreur(args.commande, profil.entite, message, code)
+    print(entete(profil, mois))
+    _erreur(message)
+    return code
+
+
+def _json(args: argparse.Namespace, profil, preparation, etats, code: int) -> int:
+    from facturation import preparation as prp
+    from facturation import sorties_json
+
+    donnees = sorties_json.preparation(preparation, etats=etats, taches=prp.taches_a_faire(preparation, etats=etats),
+                                       dossier=chemins.dossier_mois(profil, preparation.mois))
+    return sorties_json.sortir(args.commande, profil.entite, code, **donnees)
 
 
 def _code_de_retour(preparation, etats) -> int:
@@ -75,26 +102,23 @@ def _preparer(args: argparse.Namespace) -> int:
     if args.ecoles is not None:
         ecoles = [code.strip().upper() for code in args.ecoles.split(",") if code.strip()]
         if not ecoles:  # erreur d'usage (§ 1.6) : la préparation précédente n'est pas remplacée
-            print(entete(profil, mois))
-            _erreur(f"Préparation — --ecoles « {args.ecoles} » ne donne aucun code d'école (ex. --ecoles ABC,ECO)")
-            return 2
+            return _echec(args, profil, mois,
+                          f"Préparation — --ecoles « {args.ecoles} » ne donne aucun code d'école (ex. --ecoles ABC,ECO)", 2)
     contenu = None
     if args.fichier is not None:
         try:
             contenu = args.fichier.read_bytes()
         except OSError as exc:
-            print(entete(profil, mois))
             raison = "fichier introuvable" if isinstance(exc, FileNotFoundError) else (exc.strerror or str(exc))
-            _erreur(f"Agenda — impossible de lire {args.fichier} : {raison}")
-            return 1
+            return _echec(args, profil, mois, f"Agenda — impossible de lire {args.fichier} : {raison}")
     try:
         preparation = prp.lancer_preparation(profil, mois, contenu_ics=contenu, ecoles=ecoles)
         etats = prp.etats_de_validation(profil, preparation)
         sections = prp.sections_annexes(profil, aujourd_hui=preparation.prepare_le.date())
     except (prp.PreparationImpossible, ValueError, OSError) as exc:
-        print(entete(profil, mois))
-        _erreur(f"Préparation — {exc}")
-        return 1
+        return _echec(args, profil, mois, f"Préparation — {exc}")
+    if args.json:
+        return _json(args, profil, preparation, etats, _code_de_retour(preparation, etats))
     print(prp.apercu_global(preparation, etats=etats, sections=sections), end="")
     print(f"\nDossier : {chemins.dossier_mois(profil, mois)}")
     return _code_de_retour(preparation, etats)
@@ -111,13 +135,16 @@ def _apercu(args: argparse.Namespace) -> int:
     try:
         preparation = prp.lire_preparation(profil, mois)
     except ValueError as exc:
-        print(entete(profil, mois))
-        _erreur(f"Aperçu — {exc}")
-        return 1
+        return _echec(args, profil, mois, f"Aperçu — {exc}")
     if preparation is None:
-        print(entete(profil, mois))
-        _erreur(f"Aperçu — aucune préparation pour ce mois : lancez `facturation preparer --mois {mois}`")
-        return 1
+        return _echec(args, profil, mois,
+                      f"Aperçu — aucune préparation pour ce mois : lancez `facturation preparer --mois {mois}`")
+    if args.json:
+        try:
+            etats = prp.etats_de_validation(profil, preparation)
+        except (ValueError, OSError) as exc:
+            return _echec(args, profil, mois, f"Aperçu — {exc}")
+        return _json(args, profil, preparation, etats, 0)
     if args.facture is not None or args.ouvrir:
         print(entete(profil, mois))
     if args.ouvrir:
