@@ -81,6 +81,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - 03/12/2026 : nouveau ticket F-27b (horaires dans la facture), découpé de F-27 : le gabarit imprime l'horaire, sa transmission depuis l'agenda touche `preparation.py` et `facture.py`. `PLAN_ATTAQUE.md` : vague 3 = F-13b ‖ F-27b, puis F-26c.
 - 03/12/2026 : ADR038, facture d'une école rangée dans le classeur d'un autre dossier (décision d'Adrian pendant F-28) ; critère de F-28 mis à jour dans `ROADMAP.md`.
 - 03/12/2026 : ADR039, tranches horaires : couverture d'une tranche, séance entamée en file à classer (décision d'Adrian pendant F-13b).
+- 10/12/2026 : `references/REVUE_LOT1.md`, revue complète du lot 1 (gate de release) : 31 constats vérifiés (2 bloquants, 9 avant le premier mois réel, 20 plus tard), reprise des 29 points du journal, lots de correctifs R1 à R7 et questions pour Adrian.
 
 ### Retiré
 - Données réelles des documents de référence et de l'exemple par bon de commande, renommé `examples/factures_par_bon_de_commande.py` (données fictives, comportement inchangé). Restent à traiter : `examples/spec_exemple.json`, les tests et deux docstrings, liés entre eux (ticket à part).
