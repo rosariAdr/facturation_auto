@@ -1385,6 +1385,30 @@ def test_t_emi_15_commande_abandonner(tmp_path, monkeypatch, capsys):
     assert (chemins.dossier_abandonnees(p) / f"{N_ABC}.json").exists()
 
 
+@pytest.mark.parametrize("option", ["abandonner", "refaire-onglet"])
+def test_f_17c_dry_run_respecte_par_abandonner_et_refaire_onglet(tmp_path, monkeypatch, capsys, option):
+    """F-17c (R-01) — `emettre --abandonner … --dry-run --oui` et `--refaire-onglet … --dry-run --oui` : aperçu
+    seul, code 0, aucun fichier de la racine modifié (journaux compris)."""
+    if option == "abandonner":
+        p = _emission_arretee_au_pdf(tmp_path, monkeypatch)
+        extra = ["--raison", "Contrôle rouge (fictif)"]
+    else:  # onglet non conforme, étape `master` pas faite (comme T-EMI-16)
+        faux_convertisseur(monkeypatch)
+        p, _ = scenario(tmp_path, valides=(ABC,))
+        creer_classeur_ecole(p, "ABC")
+        with monkeypatch.context() as m:
+            _alterer_la_tva(m)
+            emettre(p)
+        extra = []
+    avant = arborescence(p.racine)
+
+    code, sortie, erreur = _cli(["emettre", "--mois", MOIS, f"--{option}", N_ABC, *extra, "--dry-run", "--oui",
+                                 "--profil", str(p.chemin)], capsys)
+
+    assert arborescence(p.racine) == avant, sortie + erreur
+    assert "[dry-run] Rien n'a été écrit." in sortie and code == 0, sortie + erreur
+
+
 def test_t_emi_29_commande_etat(tmp_path, monkeypatch, capsys):
     """T-EMI-29 (§ 8.9) — `facturation etat` affiche l'état de chaque facture du mois, sans rien écrire."""
     p, prep = scenario(tmp_path, valides=(ABC,))
