@@ -479,6 +479,31 @@ def test_t_reg_22_fin_de_mois(delai, emission, attendu):
 
 
 @pytest.mark.parametrize(
+    "delai, emission, attendu",
+    [
+        ("le 15 du mois suivant", date(2026, 12, 1), date(2027, 1, 15)),
+        ("le 15 du mois suivant", date(2026, 11, 30), date(2026, 12, 15)),
+        (" Le 15 du mois suivant ", date(2027, 1, 1), date(2027, 2, 15)),
+        ("15 du mois suivant", date(2027, 3, 31), date(2027, 4, 15)),
+        ("le 31 du mois suivant", date(2027, 1, 20), date(2027, 2, 28)),
+        ("le 30 du mois suivant", date(2028, 1, 5), date(2028, 2, 29)),
+    ],
+)
+def test_t_reg_22b_jour_du_mois_suivant(delai, emission, attendu):
+    """T-REG-22b — « le J du mois suivant » : jour J du mois qui suit l'émission, ramené au
+    dernier jour d'un mois plus court (contrats ESG, F-69)."""
+    assert _module().echeance_selon_regle(emission, delai) == attendu
+
+
+@pytest.mark.parametrize("delai", ["le 0 du mois suivant", "le 32 du mois suivant", "le 15 du mois"])
+def test_t_reg_22c_jour_du_mois_suivant_hors_plage(delai):
+    """T-REG-22c — un jour hors de 1 à 31, ou une forme incomplète, est refusé : jamais
+    d'échéance devinée."""
+    with pytest.raises(ValueError, match="Délai de paiement"):
+        _module().echeance_selon_regle(date(2026, 12, 1), delai)
+
+
+@pytest.mark.parametrize(
     "delai",
     ["à réception", "trente jours", "jours", "30 jours fin de semaine", "fin de trimestre", "payable fin de mois"],
 )

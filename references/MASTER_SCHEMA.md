@@ -164,7 +164,7 @@ L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en
 | Rythme | `mensuel` (défaut), `fin de module`, ou `cycle`. Une école en `fin de module` n'est pas préparée par l'outil : elle est listée « à préparer à la main » |
 | Début de cycle | Jour du mois où commence le cycle de l'école, de 2 à 28, exigé si `cycle` |
 | Date limite d'envoi | Jour du mois et heure limites fixés par l'école, s'il y en a (texte libre, ex. « 15 à 12 h ») |
-| Délai de paiement | Délai du contrat ou de l'école : vide = date d'émission + 30 jours (ADR030) ; `N jours` ; `fin de mois` ; `N jours fin de mois` = date d'émission + N jours, puis fin de ce mois-là ; N au plus 365 |
+| Délai de paiement | Délai du contrat ou de l'école : vide = date d'émission + 30 jours (ADR030) ; `N jours` ; `fin de mois` ; `N jours fin de mois` = date d'émission + N jours, puis fin de ce mois-là ; `le J du mois suivant` = jour J du mois qui suit l'émission (ramené au dernier jour d'un mois plus court) ; N au plus 365, J de 1 à 31 |
 | N° de contrat | Référence affichée sur la facture ; distincte pour chaque ligne d'une même école |
 | Une facture par contrat | `oui` / `non` (vide = non) |
 | Bon de commande requis | `oui` / `non` (vide = non). Avec `oui`, la facture préparée est bloquée tant que la référence du bon de commande n'est pas saisie (décision `bon_commande`, F-16b) ; une facture par ligne de bon de commande se fait par un script dédié, sur le modèle de `examples/factures_par_bon_de_commande.py` |

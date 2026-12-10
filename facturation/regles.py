@@ -31,8 +31,8 @@ Lecture d'une ligne :
   vide = non ;
 - `Début de cycle` est un jour du mois entier, de 2 à 28, exigé quand le rythme est `cycle` ;
   pour un autre rythme, la colonne ne sert pas mais doit rester un jour du mois (1 à 31) ;
-- `Délai de paiement` est contrôlé dès la lecture : vide, « N jours », « N jours fin de mois »
-  ou « fin de mois », N au plus 365 ;
+- `Délai de paiement` est contrôlé dès la lecture : vide, « N jours », « N jours fin de mois »,
+  « fin de mois » ou « le J du mois suivant », N au plus 365, J de 1 à 31 ;
 - `Date limite d'envoi` est un texte libre (« 15 à 12 h ») : une date ou une heure qu'Excel a
   convertie est refusée ;
 - `Tranches`, colonne facultative (F-13b, ADR037 D3), porte la grille horaire d'une école au mode
@@ -121,9 +121,11 @@ COLONNE_TRANCHES = "Tranches"
 _DELAI_JOURS_RE = re.compile(r"([0-9]+) jours?")
 _DELAI_JOURS_FIN_DE_MOIS_RE = re.compile(r"([0-9]+) jours? fin de mois")
 _FIN_DE_MOIS = "fin de mois"
+# « le 15 du mois suivant » (contrats ESG : paiement le 15 du mois qui suit la facture).
+_DELAI_JOUR_MOIS_SUIVANT_RE = re.compile(r"(?:le )?([0-9]{1,2}) du mois suivant")
 _FORMES_DELAI = (
-    "vide (date d'émission + 30 jours, ADR030), « N jours », « N jours fin de mois » "
-    f"ou « fin de mois », N au plus {DELAI_MAX_JOURS}"
+    "vide (date d'émission + 30 jours, ADR030), « N jours », « N jours fin de mois », "
+    f"« fin de mois » ou « le J du mois suivant », N au plus {DELAI_MAX_JOURS}, J de 1 à 31"
 )
 
 
@@ -306,8 +308,11 @@ def _verifier_cycle(ecole: str, debut: Any) -> int:
     return debut
 
 
-def _lire_delai(delai: Any) -> tuple[int, bool]:
-    """Délai de paiement → (nombre de jours, aller à la fin du mois).
+def _lire_delai(delai: Any) -> tuple[int, bool, int | None]:
+    """Délai de paiement → (nombre de jours, aller à la fin du mois, jour du mois suivant).
+
+    Le troisième élément ne vaut pas `None` pour la seule forme « le J du mois suivant » : il
+    porte alors J (de 1 à 31) et les deux premiers sont sans objet.
 
     Raises:
         ValueError: texte qui n'est aucune des formes reconnues, ou délai de plus de
@@ -315,10 +320,17 @@ def _lire_delai(delai: Any) -> tuple[int, bool]:
     """
     texte = _texte(delai)
     if not texte:
-        return DELAI_DEFAUT_JOURS, False
+        return DELAI_DEFAUT_JOURS, False, None
     forme = _forme(texte)
     if forme == _FIN_DE_MOIS:
-        return 0, True
+        return 0, True, None
+    jour = _DELAI_JOUR_MOIS_SUIVANT_RE.fullmatch(forme)
+    if jour:
+        if not 1 <= int(jour.group(1)) <= 31:
+            raise ValueError(
+                f"« {_DELAI} » illisible : « {texte} ». Le jour du mois suivant va de 1 à 31."
+            )
+        return 0, False, int(jour.group(1))
     for motif, fin_de_mois in ((_DELAI_JOURS_FIN_DE_MOIS_RE, True), (_DELAI_JOURS_RE, False)):
         trouve = motif.fullmatch(forme)
         if not trouve:
@@ -331,7 +343,7 @@ def _lire_delai(delai: Any) -> tuple[int, bool]:
                 f"« {_DELAI} » démesuré : « {texte} ». Au plus {DELAI_MAX_JOURS} jours : "
                 "au-delà, c'est sans doute une faute de saisie."
             )
-        return int(chiffres), fin_de_mois
+        return int(chiffres), fin_de_mois, None
     raise ValueError(f"« {_DELAI} » illisible : « {texte} ». Formes reconnues : {_FORMES_DELAI}.")
 
 
@@ -713,7 +725,9 @@ def echeance_selon_regle(date_emission: date, delai_paiement: str | None) -> dat
     - vide : date d'émission + 30 jours ;
     - « N jours » : date d'émission + N jours ;
     - « N jours fin de mois » : dernier jour du mois de (date d'émission + N jours) ;
-    - « fin de mois » : dernier jour du mois d'émission.
+    - « fin de mois » : dernier jour du mois d'émission ;
+    - « le J du mois suivant » : jour J du mois qui suit l'émission, ramené au dernier jour de ce
+      mois s'il est plus court (« le 31 du mois suivant » émis en janvier → 28 ou 29 février).
     La casse et les espaces ne comptent pas ; N vaut au plus `DELAI_MAX_JOURS` (365).
 
     Raises:
@@ -725,7 +739,12 @@ def echeance_selon_regle(date_emission: date, delai_paiement: str | None) -> dat
         date_emission = date_emission.date()
     if not isinstance(date_emission, date):
         raise TypeError(f"Date d'émission attendue (datetime.date), reçu : {date_emission!r}.")
-    jours, fin_de_mois = _lire_delai(delai_paiement)
+    jours, fin_de_mois, jour_mois_suivant = _lire_delai(delai_paiement)
+    if jour_mois_suivant is not None:
+        annee = date_emission.year + (date_emission.month == 12)
+        mois = date_emission.month % 12 + 1  # mois suivant
+        dernier = _dernier_jour(annee, mois)
+        return dernier.replace(day=min(jour_mois_suivant, dernier.day))
     try:
         echeance = date_emission + timedelta(days=jours)
     except OverflowError as exc:
