@@ -155,6 +155,7 @@ class ModeleSuivi:
     factures: list[FactureSuivi] = field(default_factory=list)
     bloc_factures: Bloc = field(default_factory=Bloc)
     heures: list[HeuresEcole] = field(default_factory=list)
+    heures_hors_lot: list[HeuresEcole] = field(default_factory=list)   # écoles « Plus tard », sans règle…
     bloc_heures: Bloc = field(default_factory=Bloc)
     anomalies: list[Constat] = field(default_factory=list)
     non_reconnus: list[Constat] = field(default_factory=list)
@@ -296,7 +297,21 @@ def _audit(modele: ModeleSuivi, profil: "Profil", m: Any, contenu_ics: bytes | N
     for ligne in rapport.lignes_non_datees:
         modele.anomalies.append(Constat(f"Sessions, ligne {ligne.rang} : date de séance vide (non rapprochée)",
                                         source, URGENT))
-    modele.heures = [HeuresEcole(ecole, c["n"], c["h"], c["inc"], c["br"]) for ecole, c in sorted(par_ecole.items())]
+    du_lot = _ecoles_du_lot(m)
+    for ecole, c in sorted(par_ecole.items()):
+        ligne = HeuresEcole(ecole, c["n"], c["h"], c["inc"], c["br"])
+        (modele.heures if du_lot is None or ecole.upper() in du_lot else modele.heures_hors_lot).append(ligne)
+
+
+def _ecoles_du_lot(m: Any) -> set[str] | None:
+    """Codes (majuscules) des écoles `Lot 1` de `Règles_facturation` ; None si l'onglet est illisible
+    (tout reste alors dans le tableau principal, comme dans l'audit)."""
+    from facturation import regles
+
+    try:
+        return {e.upper() for e in regles.ecoles_du_lot(regles.regles_par_ecole(m.regles_facturation))}
+    except (ValueError, AttributeError):
+        return None
 
 
 def _nombre(valeur: Any) -> Decimal | None:
@@ -550,7 +565,7 @@ def _bloc_heures(modele: ModeleSuivi) -> str:
     corps = ['<section id="heures" data-bloc="heures"><h2>Heures faites, pas encore facturées</h2>']
     if modele.bloc_heures.bloque:
         corps.append(_bloque(modele.bloc_heures))
-    elif not modele.heures:
+    elif not modele.heures and not modele.heures_hors_lot:
         corps.append(f'<p class="vide">{_etat(FAIT)} Aucune séance tenue sans facture sur la période.</p>')
     else:
         total = sum((h.heures for h in modele.heures), Decimal(0))
@@ -567,6 +582,14 @@ def _bloc_heures(modele: ModeleSuivi) -> str:
                 dont.append(f"{h.incalculables} aux heures incalculables")
             corps.append(f'<tr><td>{_e(h.ecole)}</td><td class="n">{h.seances}</td><td class="n">{_heures(h.heures)}</td>'
                          f"<td>{_e(' ; '.join(dont) or '—')}</td><td>{_etat(A_FAIRE)}</td></tr>")
+        corps.append("</tbody></table>")
+    if not modele.bloc_heures.bloque and modele.heures_hors_lot:
+        corps.append('<h3 id="heures-hors-lot">Écoles hors du lot (« Plus tard », sans règle), à part</h3>'
+                     '<table><thead><tr><th>École</th><th class="n">Séances</th><th class="n">Heures</th>'
+                     "<th>État</th></tr></thead><tbody>")
+        for h in modele.heures_hors_lot:
+            corps.append(f'<tr><td>{_e(h.ecole)}</td><td class="n">{h.seances}</td><td class="n">{_heures(h.heures)}</td>'
+                         f"<td>{_etat(A_FAIRE, 'hors lot')}</td></tr>")
         corps.append("</tbody></table>")
     corps.append(_source(modele, MOTEUR, f"agenda et onglet « Sessions », du {du:%d/%m/%Y} au {au:%d/%m/%Y}"))
     corps.append("</section>")

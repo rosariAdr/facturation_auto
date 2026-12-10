@@ -117,6 +117,10 @@ def test_parcours_page_quatre_blocs(tmp_path):
     heures = _section(page, "heures")
     abc = next(h for h in modele.heures if h.ecole == "ABC")
     assert (abc.seances, abc.heures) == (2, 6)
+    # Écoles hors du lot (« Plus tard », sans règle) montrées à part (décision d'Adrian du 10/12/2026).
+    assert {h.ecole for h in modele.heures} == {"ABC", "ECO"}
+    assert {h.ecole for h in modele.heures_hors_lot} == {"FUT", "SRG"}
+    assert 'id="heures-hors-lot"' in heures and "hors lot" in heures
     assert "ABC" in heures and "6 h" in heures
 
     # Créneau non reconnu.
