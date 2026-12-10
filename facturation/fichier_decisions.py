@@ -472,9 +472,10 @@ def examiner(profil: "Profil", document: Document, preparation: "Preparation", l
 
 def toujours_a_adrian(d: "DecisionFichier", factures: set[str]) -> bool:
     """Vrai pour une décision qu'Adrian tranche toujours lui-même, quelle que soit la confiance
-    (10/12/2026) : un bon de commande, imprimé sur la facture, ou `inclure` qui vise une facture
-    (`factures` : identifiants des brouillons de la préparation)."""
-    return d.nature == D.BON_COMMANDE or (d.nature == D.INCLURE and d.cible in factures)
+    (10/12/2026) : `inclure` qui vise une facture (`factures` : identifiants des brouillons de la
+    préparation). Un bon de commande suit le seuil comme le reste : Claude le vérifie dans les
+    mails et l'applique seul s'il est confirmé (décision d'Adrian du 10/12/2026, 20 h 18)."""
+    return d.nature == D.INCLURE and d.cible in factures
 
 
 def appliquer(profil: "Profil", examen: Examen, preparation: "Preparation") -> list[D.Decision]:

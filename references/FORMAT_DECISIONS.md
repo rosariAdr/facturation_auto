@@ -164,7 +164,7 @@ Tout autre champ est refusé.
 
 Une seule décision refusée suffit : rien n'est appliqué. Le fichier est à corriger, puis à relancer.
 
-**À demander à Adrian** : une décision valide de confiance < 0,90 n'est jamais appliquée, même avec `--oui`. La commande la liste et rend le code 4. Deux décisions reviennent toujours à Adrian, quelle que soit la confiance (10/12/2026) : `bon_commande`, car la référence est imprimée sur la facture, et `inclure` qui vise une facture (levée du blocage « période déjà facturée hors outil »).
+**À demander à Adrian** : une décision valide de confiance < 0,90 n'est jamais appliquée, même avec `--oui`. La commande la liste et rend le code 4. Une décision revient toujours à Adrian, quelle que soit la confiance (10/12/2026) : `inclure` qui vise une facture (levée du blocage « période déjà facturée hors outil »). Un `bon_commande` suit le seuil : la référence est vérifiée dans les mails avant d'être proposée, et appliquée seule à 0,90 ou plus (décision d'Adrian du 10/12/2026, 20 h 18).
 
 ## 5. Appliquer : `facturation decisions appliquer`
 

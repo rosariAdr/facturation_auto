@@ -187,18 +187,22 @@ def test_t_fdl_03_confiance_sous_le_seuil_jamais_appliquee(tmp_path, capsys):
     assert rapport["appliquees"] == [] and decisions_ecrites(p) == []
 
 
-def test_t_fdl_03b_bon_de_commande_toujours_a_adrian(tmp_path, capsys):
-    """T-FDL-03b — Un bon de commande proposé à 0,99 n'est jamais appliqué seul (il est imprimé sur la
-    facture) : code 4, « à demander », rien au journal (décision d'Adrian du 10/12/2026)."""
+def test_t_fdl_03b_bon_de_commande_suit_le_seuil(tmp_path, capsys):
+    """T-FDL-03b — Un bon de commande suit le seuil (décision d'Adrian du 10/12/2026, 20 h 18) : à 0,99
+    il est appliqué seul, à 0,80 il est « à demander » (code 4) et rien n'est écrit."""
     p = installer(tmp_path)
     _lancer(p)
-    fichier = _fichier(tmp_path, [_decision("bon_commande", "ABC-2026-12", 0.99, bon_commande="BC-FICTIF-1")])
-
-    code, rapport = _appliquer(capsys, p, fichier)
-
+    bas = _fichier(tmp_path, [_decision("bon_commande", "ABC-2026-12", 0.80, bon_commande="BC-FICTIF-1")])
+    code, rapport = _appliquer(capsys, p, bas)
     assert code == 4
     assert [d["cible"] for d in rapport["a_demander"]] == ["ABC-2026-12"]
     assert rapport["appliquees"] == [] and decisions_ecrites(p) == []
+
+    haut = _fichier(tmp_path, [_decision("bon_commande", "ABC-2026-12", 0.99, bon_commande="BC-FICTIF-1")])
+    code, rapport = _appliquer(capsys, p, haut)
+    assert code == 0
+    assert len(rapport["appliquees"]) == 1 and rapport["a_demander"] == []
+    assert len(decisions_ecrites(p)) == 1
 
 
 def test_t_fdl_04_preparation_relancee_depuis_les_questions(tmp_path, capsys):
