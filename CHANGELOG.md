@@ -144,6 +144,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Données d'exemple : le taux de `examples/spec_exemple.json`, de la docstring de `facturation/facture.py` et de trois fichiers de tests, qui coïncidait avec un vrai taux, devient 12,34 €/h, manifestement fictif (reste de l'entrée « Retiré » plus haut).
 - Documentation : l'horaire des créneaux s'écrit à l'heure du fuseau du profil (Europe/Paris par défaut), et non « heure de Paris » (CHANGELOG de F-27b, `references/FORMAT.md`).
 
+### Ajouté (F-35, page de suivi, volet F-65)
+- `facturation suivi [--mois AAAA-MM] [--ouvrir] [--fichier AGENDA.ics]` écrit une page HTML autonome sous `_sorties/suivi/` (factures émises, payées, échues ; heures faites et pas encore facturées ; anomalies et créneaux non reconnus ; CA par école ; heures facturées contre volume contractuel de `Cours`, alerte à 80 %), lue dans le MASTER et l'agenda sans rien écrire ; jetons du design system dans `facturation/jetons.py` ; export d'une ligne par facture pour la future synchronisation Notion (F-68).
+
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 
 ### Ajouté
