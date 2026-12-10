@@ -1,6 +1,6 @@
 # ROADMAP — Lots, critères de sortie et fonctionnalités
 
-**Dernière mise à jour** : 2026-12-02
+**Dernière mise à jour** : 2026-12-10
 
 > Ce fichier fait foi pour le découpage en lots, les critères de sortie et les critères d'acceptation des fonctionnalités (ADR025). Le **statut** de chaque fonctionnalité (à faire, en cours, bloqué, fait) et les derniers résultats de tests vivent dans Notion (base « Fonctionnalités », « Banque de tests »).
 >
@@ -30,6 +30,13 @@ Ce qui est disponible aujourd'hui, et ce qui ne l'est pas : `README.md`, section
 | **2 — Appli** | Tout piloter depuis un .exe, sans ligne de commande | **Condition d'entrée** : phase de design terminée (ADR032). **Sortie** : parcours Playwright au vert ; un mois entier validé depuis l'appli ; usage rapide ; comparaison des factures pour valider vite ; brouillons de mail avec PDF (quand Gmail est accepté) ; tableau de bord de suivi ; installation sur deux postes (celui d'Adrian et celui de Parv). | À fixer après le lot 1 |
 | **3 — Parv** | Parv facture seule ses écoles (entité KAUR) | Premier mois préparé ensemble ; le mois suivant, Parv émet un mois complet sans aide | À fixer |
 | **4 — Plus tard** | Facturation électronique, pont avec un service tiers, ouverture | Réception testée sur Tiime ; émission électronique conforme avant l'échéance de septembre 2027 ; ouverture à d'autres formateurs après un cycle réussi pour les deux entités, avec un testeur de plus | Septembre 2027 pour l'émission électronique |
+
+> **Note du 10/12/2026 (ADR040).** Le lot 2 est renommé **« Jonction LLM »** : un LLM, sur le PC d'Adrian, fait le lien entre l'agenda, la fiche de l'entrepreneur, les règles des écoles, les contrats et les bons de commande, en choisissant parmi des lignes du MASTER ; le code calcule toujours. Il n'y a plus d'appli : **F-30** (application .exe) et **F-33** (tests Playwright) sont abandonnés, et la phase de design ci-dessous n'a plus d'objet. Le tableau de suivi reste prévu, en page HTML régénérée par le moteur, branchée à une base Notion pour la traçabilité. Les lignes du tableau des lots, les actions de l'appli et les critères ci-dessous restent tels qu'écrits, pour l'historique ; leurs critères seront repris par ticket.
+>
+> Nouvelles fonctionnalités, critères à écrire :
+> - **Lot 2 — Jonction LLM** : **F-60** fiches école proposées par le LLM ; **F-61** sorties JSON et fichier de décisions ; **F-62** skill pilote ; **F-63** lecture continue des contrats ; **F-64** jeu d'essai des mois passés ; **F-65** suivi des bons de commande ; **F-66** relances de paiement en brouillon ; **F-67** source unique des taux ; **F-68** registre recopié dans Notion.
+> - **Lot 3 — Parv** : **F-43** règles manquantes pour KAUR.
+> - **Lot 4 — Plus tard** : **F-53** ajout d'école guidé ; **F-54** offre et licence.
 
 ### Actions de la première version de l'appli (lot 2)
 Choisir le mois et les écoles ; relire les aperçus et les différences ; valider et suivre l'émission ; ouvrir les classeurs, les PDF et les résultats du contrôle.
@@ -127,6 +134,8 @@ Deux passes sur une copie locale des vraies données, avec le code de `dev` du 3
 **Ce que les recettes disent d'elles-mêmes** (pour la prochaine) : durées mesurées sous charge trois fois trop longues ; porte lancée pendant que des agents tournaient (28 min, un échec de rendu PDF qui passe seul) ; un rapport annonçait 30 onglets pour 16. Une recette se mesure sur machine calme, et ses chiffres se relisent contre les fichiers.
 
 ### Lot 2 — Appli
+
+> Lot renommé « Jonction LLM » le 10/12/2026 (ADR040) : F-30 et F-33 abandonnés ; nouvelles fonctionnalités F-60 à F-68, voir la note sous le tableau des lots.
 
 | Réf | Fonctionnalité | Priorité | Critère d'acceptation |
 |---|---|---|---|

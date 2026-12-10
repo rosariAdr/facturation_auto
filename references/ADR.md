@@ -1,6 +1,6 @@
 # ADR — Architecture Decision Records
 
-**Dernière mise à jour** : 2026-12-03
+**Dernière mise à jour** : 2026-12-10
 
 > **Ce fichier fait foi pour toutes les décisions du projet** (ADR025). Il réunit les ADR001 à 011 (v1), les ADR012 à 024 (v2, rapatriés du journal de décisions Notion le 23/11/2026) et les décisions suivantes. Notion n'en garde que l'index.
 >
@@ -25,18 +25,18 @@
 | ADR009 | Conventions horaires formalisées en table | Repris par ADR016 |
 | ADR010 | Nomenclature des fichiers .md | Acté pour le dépôt ; `CONTEXT.md` abandonné (ADR026) |
 | ADR011 | Onboarding d'une école en checklist | Acté |
-| ADR012 | Exécution par le code, pas par MCP | Acté |
+| ADR012 | Exécution par le code, pas par MCP | Acté, amendé par ADR040 |
 | ADR013 | Fichiers plats : ni base de données ni serveur | Acté |
 | ADR014 | Multi-utilisateur par configuration | Acté (remplace ADR008) |
 | ADR015 | Gabarit unique par entité + règles par école | Acté |
 | ADR016 | Rapprochement agenda : code, sinon table Correspondances | Acté, précisé par ADR028 |
 | ADR017 | Lancement en fin de mois | Remplacé par ADR024 |
-| ADR018 | Ordre de livraison : moteur, appli, Parv | Acté |
+| ADR018 | Ordre de livraison : moteur, appli, Parv | Acté ; lot 2 redéfini par ADR040 (jonction LLM, plus d'appli) |
 | ADR019 | Lecture de l'agenda par adresse iCal secrète | Acté |
-| ADR020 | Appli du lot 2 : appli web locale empaquetée en .exe | Acté, précisé par ADR032 |
+| ADR020 | Appli du lot 2 : appli web locale empaquetée en .exe | Remplacé par ADR040 |
 | ADR021 | PDF par LibreOffice sans interface | Acté |
 | ADR022 | Documentation : Notion pour piloter, le dépôt pour la référence technique | Remplacé par ADR025 |
-| ADR023 | Tests : pytest, Playwright et banque de tests documentée | Acté |
+| ADR023 | Tests : pytest, Playwright et banque de tests documentée | Acté ; volet Playwright abandonné par ADR040 |
 | ADR024 | Lancement le 25 sur le mois entier, émission au 1er | Remplacé par ADR027 |
 | ADR025 | La documentation fait foi dans le dépôt | Acté (23/11/2026) |
 | ADR026 | Les règles réelles des écoles vivent uniquement dans le MASTER | Acté (23/11/2026) |
@@ -45,7 +45,7 @@
 | ADR029 | Numérotation : codes conservés, aucun numéro réutilisé | Acté (23/11/2026) |
 | ADR030 | Contenu légal de la facture | Acté (23/11/2026) |
 | ADR031 | Émission : validation par facture, reprise, suivi d'envoi et de paiement | Acté (23/11/2026), précisé par ADR034 |
-| ADR032 | Lot 2 : le design d'abord, deux postes, un seul écrivain | Acté (23/11/2026) |
+| ADR032 | Lot 2 : le design d'abord, deux postes, un seul écrivain | Remplacé par ADR040 pour l'appli et la phase de design ; un seul poste écrivain par MASTER et brouillons Gmail toujours en vigueur |
 | ADR033 | Facturation électronique : Tiime pour la réception | Acté (23/11/2026) |
 | ADR034 | État d'exécution et émission | Acté (28/11/2026) |
 | ADR035 | Tâche quotidienne et notifications | Acté (28/11/2026) |
@@ -53,6 +53,7 @@
 | ADR037 | Directives du 02/12/2026 : gabarit, tranches, dossiers, messages, calendrier | Acté (02/12/2026), critère de F-28 précisé par ADR038, D3 précisé par ADR039 |
 | ADR038 | Facture d'une école rangée dans le classeur d'un autre dossier | Acté (03/12/2026) |
 | ADR039 | Tranches horaires : couverture d'une tranche, séance entamée en file à classer | Acté (03/12/2026) |
+| ADR040 | Le LLM fait la jonction, le code calcule (amende ADR012) | Acté (10/12/2026) |
 
 ---
 
@@ -862,3 +863,40 @@ D3 (ADR037) veut que les bornes et la valeur des tranches d'une école se lisent
 ### Alternatives écartées
 - Compter les tranches couvertes et ignorer la tranche entamée (lecture littérale du critère de F-13b) : écartée, elle découperait la séance à la place de l'utilisateur.
 - Grille de tranches commune ou par défaut, dans le code ou partagée entre utilisateurs : écartée, les tranches dépendent de l'école et de l'utilisateur.
+
+---
+
+# Décisions du 10/12/2026 (ADR040)
+
+## ADR040 — Le LLM fait la jonction, le code calcule (amende ADR012)
+
+**Date** : 2026-12-10
+**Statut** : Acté (10/12/2026), décision d'Adrian ; amende ADR012 ; remplace ADR020 et, pour l'appli et la phase de design, ADR032 ; lot 2 de l'ADR018 redéfini ; volet Playwright de l'ADR023 abandonné
+
+### Contexte
+L'ADR012 voulait qu'au moment de facturer seul du code déterministe s'exécute, sans aucun modèle d'IA. La recette sur copie des vraies données a montré que le blocage n'est pas le calcul, mais le lien entre des sources que le code lit mal : l'agenda et la façon dont il est tenu, la fiche de l'entrepreneur, les règles de chaque école, les contrats et les bons de commande. Sans règles au MASTER, aucune séance n'est reconnue (`references/ROADMAP.md`, constats du 30/11 et du 01/12/2026). Le lot 2 prévoyait une appli .exe (ADR020, ADR032) pour piloter l'outil sans ligne de commande.
+
+### Décision
+- **Architecture hybride.** Du code déterministe aux deux bouts : lecture de l'agenda, calcul des heures et des montants, numérotation, classeur XLSX et PDF, registre, contrôles. Au milieu, un LLM fait la **jonction** entre l'agenda, la fiche de l'entrepreneur, les règles de l'école, la façon de tenir l'agenda, les contrats et les bons de commande.
+- **Le LLM choisit, il n'écrit pas de valeur.** Il lit, propose et choisit uniquement parmi des lignes existantes du MASTER (`Correspondances`, `Tarifs`, `Règles_facturation`). Il n'écrit jamais un montant, un taux ni un numéro de facture. Le moteur refuse toute décision qui sort du MASTER.
+- **Interface ouverte.** Les décisions passent par un fichier JSON que lit le moteur, quel que soit le modèle qui l'a écrit. Claude d'abord ; un modèle local (Ollama) ou entraîné reste possible plus tard, sans réécrire le moteur : reporté, pas abandonné.
+- **Autonomie.** Le LLM applique seul une décision dont la confiance est d'au moins 90 % ; en dessous, il demande à Adrian. Toute décision est journalisée avec sa source, sa confiance et le modèle qui l'a prise.
+- **Règles des écoles.** Le LLM les propose à partir des contrats, des bons de commande et des factures passées. Si les taux divergent, le bon de commande fait foi et l'écart est signalé. Adrian ne relit que les lignes sous 90 %.
+- **Une seule source pour les taux : le MASTER.** Les copies tenues ailleurs (récapitulatif mensuel, suivi du chiffre d'affaires) lisent le MASTER.
+- **Validation humaine inchangée.** Chaque facture est validée par Adrian avant émission (protocole PCF, étapes 1, 4 et 6, `references/PROC00_pcf.md`). Les mails restent des brouillons, jamais envoyés automatiquement.
+- **Le LLM tourne sur le PC d'Adrian** (Claude Code), pas dans le cloud : il atteint le moteur et les données locales.
+- **Pas d'application.** L'appli .exe (ADR020, ADR032, F-30) et les tests Playwright (F-33) sont abandonnés : le terminal et le LLM suffisent. Un tableau de suivi reste prévu, en page HTML régénérée par le moteur, branchée à une base Notion pour la traçabilité.
+
+### Conséquences
+- L'ADR012 est amendé : au moment de facturer, un LLM peut intervenir, mais seulement pour choisir des lignes du MASTER par le fichier de décisions ; tout ce qui donne un montant, un taux ou un numéro reste du code testé. Les autres points de l'ADR012 tiennent (règles en données ou en code testé, résultat reproductible à décisions égales).
+- Le moteur gagne des sorties lisibles par le LLM (JSON) et la lecture d'un fichier de décisions qu'il contrôle contre le MASTER avant tout calcul.
+- Le lot 2 devient « Jonction LLM » : nouvelles fonctionnalités F-60 à F-68 (`references/ROADMAP.md`, note du 10/12/2026). F-30 et F-33 sont abandonnés ; la phase de design de l'ADR032 n'a plus d'objet.
+- `AGENTS.md` §7 suit : le calcul reste dans du code testé ; l'E2E Playwright n'est plus prévu.
+- Point à préciser au ticket qui écrira les règles proposées au MASTER : la règle « aperçu avant toute écriture dans le MASTER, puis validation explicite » (`AGENTS.md` §7) s'applique telle quelle ; la façon d'y faire entrer les lignes à 90 % ou plus, qu'Adrian ne relit pas, reste à décider par lui.
+
+### Alternatives écartées
+- **Tout en code, sans modèle (ADR012 tel quel)** : les correspondances, règles et taux à écrire à la main restent le premier blocage.
+- **Laisser le LLM calculer ou écrire les montants** : écarté, le résultat ne serait plus reproductible ni vérifiable.
+- **Lier le moteur à un seul modèle** : écarté au profit du fichier de décisions JSON, lisible quel que soit le modèle.
+- **Appli .exe (ADR020, ADR032)** : abandonnée, le terminal et le LLM suffisent.
+- **LLM dans le cloud** : écarté, il n'atteindrait ni le moteur ni les données locales.
