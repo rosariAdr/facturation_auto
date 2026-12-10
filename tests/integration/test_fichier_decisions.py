@@ -187,6 +187,20 @@ def test_t_fdl_03_confiance_sous_le_seuil_jamais_appliquee(tmp_path, capsys):
     assert rapport["appliquees"] == [] and decisions_ecrites(p) == []
 
 
+def test_t_fdl_03b_bon_de_commande_toujours_a_adrian(tmp_path, capsys):
+    """T-FDL-03b — Un bon de commande proposé à 0,99 n'est jamais appliqué seul (il est imprimé sur la
+    facture) : code 4, « à demander », rien au journal (décision d'Adrian du 10/12/2026)."""
+    p = installer(tmp_path)
+    _lancer(p)
+    fichier = _fichier(tmp_path, [_decision("bon_commande", "ABC-2026-12", 0.99, bon_commande="BC-FICTIF-1")])
+
+    code, rapport = _appliquer(capsys, p, fichier)
+
+    assert code == 4
+    assert [d["cible"] for d in rapport["a_demander"]] == ["ABC-2026-12"]
+    assert rapport["appliquees"] == [] and decisions_ecrites(p) == []
+
+
 def test_t_fdl_04_preparation_relancee_depuis_les_questions(tmp_path, capsys):
     """T-FDL-04 — Des décisions faites sur une préparation plus ancienne que la courante sont refusées."""
     p = installer(tmp_path)

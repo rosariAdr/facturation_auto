@@ -28,7 +28,9 @@ Refus (Décidé, F-61) :
   même cible deux fois dans le fichier, ou tout refus de `decisions.controler_decision` ; une seule
   décision refusée suffit pour que rien ne soit appliqué (le fichier est à corriger, puis à relancer).
 Une décision valide de confiance < `SEUIL_CONFIANCE` n'est jamais appliquée : elle est rendue « à
-demander à Adrian » (`Examen.a_demander`).
+demander à Adrian » (`Examen.a_demander`). Deux natures lui reviennent toujours, quelle que soit la
+confiance (décision d'Adrian du 10/12/2026) : `bon_commande`, dont la référence est imprimée sur la
+facture, et `inclure` qui vise une facture (levée du blocage « période déjà facturée hors outil »).
 
 Rejeu (`exporter`) : les décisions actives du journal du mois, au format du fichier de décisions ;
 appliquées à une copie préparée sur les mêmes données, elles redonnent le même mois. Une décision
@@ -445,6 +447,7 @@ def examiner(profil: "Profil", document: Document, preparation: "Preparation", l
     if motifs:
         raise FichierRefuse(motifs)
     tous = candidats(lu)
+    factures = {b.identifiant for b in preparation.brouillons}
     examen = Examen()
     vues: set[str] = set()
     for d in document.decisions:
@@ -462,8 +465,16 @@ def examiner(profil: "Profil", document: Document, preparation: "Preparation", l
         except ValueError as exc:
             examen.refusees.append((d, str(exc)))
             continue
-        (examen.a_appliquer if d.confiance >= SEUIL_CONFIANCE else examen.a_demander).append((d, decision))
+        autonome = d.confiance >= SEUIL_CONFIANCE and not toujours_a_adrian(d, factures)
+        (examen.a_appliquer if autonome else examen.a_demander).append((d, decision))
     return examen
+
+
+def toujours_a_adrian(d: "DecisionFichier", factures: set[str]) -> bool:
+    """Vrai pour une décision qu'Adrian tranche toujours lui-même, quelle que soit la confiance
+    (10/12/2026) : un bon de commande, imprimé sur la facture, ou `inclure` qui vise une facture
+    (`factures` : identifiants des brouillons de la préparation)."""
+    return d.nature == D.BON_COMMANDE or (d.nature == D.INCLURE and d.cible in factures)
 
 
 def appliquer(profil: "Profil", examen: Examen, preparation: "Preparation") -> list[D.Decision]:
