@@ -108,9 +108,9 @@ Si le budget manque : F-26b (évite de lancer à l'aveugle), F-26 (fausses alert
 | # | Quoi | Vérification |
 |---|---|---|
 | 1 | Chemin de la racine dans le profil (le dossier a changé de nom) | `facturation profil verifier` : « dossier trouvé » |
-| 2 | `.git` dans la racine des données : Adrian le retire (D5) | `facturation preparer --dry-run` ne refuse plus |
+| 2 | `.git` dans la racine des données : Adrian le retire (D5) | `facturation preparer --mois AAAA-MM` ne refuse plus (il n'écrit que sous `_sorties/`) |
 | 3 | Verrou Excel resté dans le dossier d'une école | fichier `~$…xlsx` supprimé, Excel fermé partout |
-| 4 | **F-21** : `Correspondances`, `Règles_facturation`, tarifs manquants, coordonnées et contrat d'une école absente du MASTER | `profil verifier` sans alerte ; `preparer --dry-run` reconnaît les séances |
+| 4 | **F-21** : `Correspondances`, `Règles_facturation`, tarifs manquants, coordonnées et contrat d'une école absente du MASTER | `profil verifier` sans alerte ; `preparer --mois AAAA-MM` reconnaît les séances |
 | 5 | Registre repris : dates d'émission, d'envoi et de paiement | après F-28 (marquage groupé), sinon une par une |
 | 6 | Jour de lancement du profil : passer de 25 à 20 (ADR037) | `profil verifier`, point « Lancement » |
 | 7 | Temps d'un mois fait à la main : environ 6 h (ADR037) | fait |
