@@ -169,7 +169,7 @@ Condition d'entrée : D11 ; appli installable (F-34) ou ligne de commande, au ch
 
 ## 8. Exécution en sessions parallèles
 
-- Une vague = au plus deux sessions, chacune dans son propre worktree, sur les fichiers de la §3 et un port de test distinct (`PORT_E2E=3101`, `3102` dès le lot 2).
+- Depuis le 10/12/2026 (process allégé, `AGENTS.md` §7) : une seule session de code à la fois, qui porte un lot de 2 ou 3 tickets liés. Avant : une vague = au plus deux sessions, chacune dans son propre worktree, sur les fichiers de la §3 et un port de test distinct (`PORT_E2E=3101`, `3102` dès le lot 2).
 - Chaque session : test rouge, correctif, porte verte, PR vers `dev`. La session principale relit, fusionne en squash et met Notion à jour.
 - La vague suivante part quand la précédente est fusionnée sur `dev`.
 - Les relevés (nombre de tests, durée de la porte) se font une fois sur `dev`, après la dernière fusion de la vague.

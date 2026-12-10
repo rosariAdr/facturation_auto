@@ -127,8 +127,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Filet : tout journal et tout message déjà masqué (`masquer_secrets`) masque aussi un IBAN repéré dans le texte, avec ou sans espaces, s'il a une clé de contrôle juste. Le BIC et le SIRET ne se repèrent pas dans un texte libre sans fausses alertes : ils sont masqués là où l'outil les met dans un message.
 - Inchangés : le classeur, le PDF, le MASTER, les brouillons, leurs empreintes (un brouillon déjà validé s'émet), le registre, et le contrôle après écriture, qui compare toujours la valeur complète.
 
-### Modifié (process allégé, à l'essai depuis le 09/12/2026)
-- `AGENTS.md` §7 : lots de 2 ou 3 tickets par session, tests ciblés sur le critère, garde cassée une fois pour la seule garde principale, banque complète une fois avant le push, revue renforcée par un seul relecteur, Notion et 💡 une fois par vague, recette sur copie en fin de lot. D'abord appliqué à F-29.
+### Modifié (process allégé, à l'essai le 09/12/2026, en vigueur depuis le 10/12/2026)
+- `AGENTS.md` §7 : lots de 2 ou 3 tickets par session, tests ciblés sur le critère, garde cassée une fois pour la seule garde principale, banque complète une fois avant le push, revue renforcée par un seul relecteur, Notion et 💡 une fois par vague, recette sur copie en fin de lot. Essayé sur F-29, puis rendu permanent par Adrian le 10/12/2026.
 - CI : une PR ou une branche de travail ne rejoue la banque que sous Windows et Python 3.12 ; un push sur `main` ou `dev` garde les quatre configurations.
 
 ### Modifié (F-29, temps de traitement de l'émission, et correctifs du lot)
