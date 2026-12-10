@@ -28,9 +28,10 @@ Refus (Décidé, F-61) :
   même cible deux fois dans le fichier, ou tout refus de `decisions.controler_decision` ; une seule
   décision refusée suffit pour que rien ne soit appliqué (le fichier est à corriger, puis à relancer).
 Une décision valide de confiance < `SEUIL_CONFIANCE` n'est jamais appliquée : elle est rendue « à
-demander à Adrian » (`Examen.a_demander`). Deux natures lui reviennent toujours, quelle que soit la
-confiance (décision d'Adrian du 10/12/2026) : `bon_commande`, dont la référence est imprimée sur la
-facture, et `inclure` qui vise une facture (levée du blocage « période déjà facturée hors outil »).
+demander à Adrian » (`Examen.a_demander`). Une nature lui revient toujours, quelle que soit la
+confiance (décision d'Adrian du 10/12/2026) : `inclure` qui vise une facture (levée du blocage
+« période déjà facturée hors outil »). Un `bon_commande` suit le seuil : la référence est vérifiée
+dans les mails avant d'être proposée (décision du 10/12/2026, 20 h 18).
 
 Rejeu (`exporter`) : les décisions actives du journal du mois, au format du fichier de décisions ;
 appliquées à une copie préparée sur les mêmes données, elles redonnent le même mois. Une décision
