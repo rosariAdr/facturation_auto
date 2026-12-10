@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from facturation.fichiers import masquer_secrets
 from facturation.pcf_format import valider_entite
 
 NOM_FICHIER = "profil.toml"
@@ -64,7 +65,8 @@ class ProfilInvalide(ValueError):
 
     def __init__(self, chemin: Path, erreurs: list[str]):
         self.chemin = chemin
-        self.erreurs = erreurs
+        # L'adresse iCal n'est recopiée dans aucun message, quelle que soit la clé où elle est collée (F-02b).
+        self.erreurs = erreurs = [masquer_secrets(e) for e in erreurs]
         detail = "\n".join(f"  - {e}" for e in erreurs)
         super().__init__(f"Profil invalide ({chemin}) :\n{detail}")
 

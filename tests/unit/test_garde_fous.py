@@ -206,6 +206,18 @@ def test_adresse_collee_a_la_place_du_fichier_refusee_sans_recopie(tmp_path, val
     assert "calendar.example.org" not in str(exc.value)
 
 
+@pytest.mark.parametrize("section,cle", sorted((s, c) for s, cles in config.SCHEMA.items() for c in cles))
+def test_f_02b_adresse_collee_dans_n_importe_quelle_cle_jamais_recopiee(tmp_path, section, cle):
+    """F-02b (R-02) — l'adresse iCal collée dans n'importe quelle clé du profil n'apparaît dans aucun message
+    d'erreur (une section inconnue fait toujours refuser le profil)."""
+    brut = _brut("agenda.secret") | {"section_inconnue": {}}
+    brut.setdefault(section, {})[cle] = URL_FICTIVE
+    with pytest.raises(config.ProfilInvalide) as exc:
+        config.valider(brut, tmp_path / "profil.toml")
+    assert JETON not in str(exc.value) and "calendar.example.org" not in str(exc.value), str(exc.value)
+    assert not any(JETON in e for e in exc.value.erreurs)
+
+
 def test_nom_de_fichier_accepte(tmp_path):
     profil = config.valider(_brut("agenda.secret"), tmp_path / "profil.toml")
     assert profil.agenda_fichier_url_secrete == tmp_path / "agenda.secret"
