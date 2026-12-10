@@ -170,7 +170,7 @@ def _actions(resultat) -> list[tuple]:
     return [(a.nature, a.mois, a.motif, None if a.ecoles is None else tuple(a.ecoles)) for a in resultat.actions]
 
 
-_MONTANT = re.compile(r"€|\d+[,.]\d{2}\b|\b540\b|\b270\b")
+_MONTANT = re.compile(r"€|\d+[,.]\d{2}\b|\b111\b|\b270\b")
 
 
 def _sans_montant_ni_code(texte: str) -> None:
@@ -593,7 +593,7 @@ def test_t_pla_07_ni_valider_ni_emettre(tmp_path, monkeypatch):
 
 FACTURE_ECHUE = {
     "N° facture": "R_ABC001", "École": "ABC", "Période": "Octobre 2026", "Date d'émission": datetime(2026, 11, 1),
-    "Échéance": datetime(2026, 12, 1), "Total HT": 540, "Date d'envoi": datetime(2026, 11, 2), "Statut": "envoyée",
+    "Échéance": datetime(2026, 12, 1), "Total HT": 111.06, "Date d'envoi": datetime(2026, 11, 2), "Statut": "envoyée",
 }
 
 

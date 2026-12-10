@@ -30,7 +30,9 @@ BIC = "FICTFRPP"
 SIRET = "98765432100017"
 ENTIERS = (IBAN, IBAN.replace(" ", ""), BIC, SIRET)
 IBAN_MASQUE, BIC_MASQUE, SIRET_MASQUE = "FR39 **** **** **** **** ***4 321", "FI****PP", "987********017"
-EMPREINTE_ABC_AVANT_F26C = "5e185c75c0ce4735318c65c9e851c2aaeac51ef6e5b8e0f158ef4e30799653a7"
+# Taux du jeu standard passé de 60 à 12,34 €/h (Q3, revue du lot 1) : l'empreinte recalculée par le code
+# de fix/lot-r1, qui rendait encore 5e185c75… sur l'ancien taux, donc sans changement du calcul.
+EMPREINTE_ABC_AVANT_F26C = "a783de84567895be925f27bae30c0ab19c776ed87a7c92cd08a084aa60bee30a"
 
 
 def _installer(tmp_path: Path):
@@ -105,7 +107,7 @@ def test_f26c_parcours_complet_aucune_sortie_ni_journal_ne_montre_les_coordonnee
 
 def test_f26c_empreinte_et_brouillon_inchanges(tmp_path):
     """F-26c (garde) — le masquage ne touche ni le contenu d'un brouillon ni son empreinte : celle du brouillon
-    ABC du jeu standard est celle calculée sur `dev` avant F-26c (e2c2f5c), et le brouillon garde le SIRET,
+    ABC du jeu standard est celle calculée sur `dev` avant F-26c (e2c2f5c, recalculée pour le taux fictif de Q3), et le brouillon garde le SIRET,
     l'IBAN et le BIC complets. Sinon, un brouillon déjà validé serait refusé à l'émission."""
     p = installer(tmp_path)
     abc = aide.brouillon(aide.preparer(p), ABC)

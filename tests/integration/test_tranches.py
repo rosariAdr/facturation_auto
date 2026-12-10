@@ -11,6 +11,7 @@ après sa création (`tests.conftest.creer_master` n'écrit que les colonnes de 
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -42,7 +43,7 @@ def _ajouter_tranches(chemin_master: Path, ecole: str, grille: str) -> None:
 
 
 def _installer_en_tranches(tmp_path: Path, grille: str, entite: str = "ROSARI"):
-    """Jeu standard dont ABC (`#ABC-M1-STATS`, 60 €/h) passe au mode tranches, avec sa grille."""
+    """Jeu standard dont ABC (`#ABC-M1-STATS`, 12,34 €/h) passe au mode tranches, avec sa grille."""
     correspondances = aide.correspondances_standard()
     correspondances[0]["Mode heures"] = "tranches"
     p = aide.installer(tmp_path, entite, correspondances=correspondances)
@@ -52,7 +53,7 @@ def _installer_en_tranches(tmp_path: Path, grille: str, entite: str = "ROSARI"):
 
 def test_t_tra_18_preparation_du_mois_en_tranches(tmp_path):
     """T-TRA-18 — `preparer` : avec la grille « 09:00-11:00=2 ; 11:15-13:15=2 », les séances de 2 h, 2 h 15,
-    4 h 15 et 4 h 30 font un brouillon ABC de 2 + 2 + 4 + 4 = 12 h à 60 €/h ; la séance de 14 h à 16 h
+    4 h 15 et 4 h 30 font un brouillon ABC de 2 + 2 + 4 + 4 = 12 h à 12,34 €/h ; la séance de 14 h à 16 h
     (hors tranche) et celle de 9 h à 12 h (tranche entamée, ADR039) sont dans la file à classer, et dans
     aucun brouillon."""
     comptees = [_abc(f"abc-tr-{i}", jour, "09:00", fin)
@@ -66,7 +67,7 @@ def test_t_tra_18_preparation_du_mois_en_tranches(tmp_path):
     b = aide.brouillon(preparation, "ABC-2026-12")
     assert [(ligne.uid, ligne.heures) for ligne in b.lignes] == [
         (s.uid, h) for s, h in zip(comptees, [2.0, 2.0, 4.0, 4.0])]
-    assert b.total_ht == 720
+    assert b.total_ht == Decimal("148.08")
     assert {aide.cle(s) for s in a_classer} <= aide.cles_a_classer(preparation)
     assert not {s.uid for s in a_classer} & aide.uids_factures(preparation)
 

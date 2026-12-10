@@ -10,7 +10,7 @@ Jeu d'émission (mois 2026-12, préparé le 20/12/2026 à 16 h, émis le 31/12/2
 
 | Brouillon | Séances | Total | N° attendu |
 |---|---|---|---|
-| ABC-2026-12 | 03/12, 10/12, 22/12, 9 h–12 h, 60 €/h | 540,00 € | R_ABC001 |
+| ABC-2026-12 | 03/12, 10/12, 22/12, 9 h–12 h, 12,34 €/h | 111,06 € | R_ABC001 |
 | ECO-2026-12 | 08/12, 28/12, 14 h–17 h, « 45 €/h » | 270,00 € | R_ECO001 |
 
 Ce module n'importe ni `facturation.validation`, ni `facturation.emission`, ni `facturation.pdf` :

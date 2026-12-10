@@ -357,8 +357,8 @@ def _spec(n: int, seances: list[dict]) -> dict:
     }
 
 
-SEANCES_1 = [_seance("2026-11-03", 3.5, 60), _seance("2026-11-10", 3.5, 60)]
-SEANCES_2 = [_seance("2026-11-04", 1.5, 33.33), _seance("2026-11-12", 3.5, 60), _seance("2026-11-19", 3.5, 60)]
+SEANCES_1 = [_seance("2026-11-03", 3.5, 12.34), _seance("2026-11-10", 3.5, 12.34)]
+SEANCES_2 = [_seance("2026-11-04", 1.5, 33.33), _seance("2026-11-12", 3.5, 12.34), _seance("2026-11-19", 3.5, 12.34)]
 
 
 def _classeur_de_factures(dossier: Path, *specs: dict) -> Path:
@@ -393,7 +393,7 @@ def test_t_pdf_01_pdf_d_un_seul_onglet_par_libreoffice(racine_fictive, tmp_path)
 
 
 def _total_du_csv(texte: str) -> Decimal:
-    """Valeur qui suit « Total HT » dans l'export CSV de l'onglet (« 469.995 », « 470,00 € »…)."""
+    """Valeur qui suit « Total HT » dans l'export CSV de l'onglet (« 136.375 », « 136,38 € »…)."""
     for ligne in csv.reader(io.StringIO(texte)):
         cellules = [c.strip() for c in ligne]
         if "Total HT" in cellules:
@@ -419,6 +419,6 @@ def test_t_pdf_04_libreoffice_recalcule_le_total(racine_fictive, tmp_path):
         check=True, capture_output=True, timeout=240,
     )
     attendu = arrondi_centime(sum((montant_exact(s["heures"], s["taux"]) for s in SEANCES_2), Decimal(0)))
-    assert attendu == Decimal("470.00")  # 1,5 × 33,33 + 2 × 3,5 × 60 = 469,995 → 470,00
+    assert attendu == Decimal("136.38")  # 1,5 × 33,33 + 2 × 3,5 × 12,34 = 136,375 → 136,38
     total = _total_du_csv((sortie / "ROSARI_ECO.csv").read_text(encoding="utf-8", errors="replace"))
     assert arrondi_centime(total) == attendu, total

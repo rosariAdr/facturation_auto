@@ -8,7 +8,7 @@ Jeu standard (mois 2026-12, préparé le 20/12/2026 à 16 h, Europe/Paris) :
 
 | École | Règle | Séances de décembre | Taux | Attendu |
 |---|---|---|---|---|
-| ABC | Lot 1, mensuel, « 45 jours fin de mois » | 03/12, 10/12 (tenues), 22/12 (à venir), 9 h–12 h, code `#ABC-M1-STATS` | 60 | 9 h, 540,00 € |
+| ABC | Lot 1, mensuel, « 45 jours fin de mois » | 03/12, 10/12 (tenues), 22/12 (à venir), 9 h–12 h, code `#ABC-M1-STATS` | 12,34 | 9 h, 111,06 € |
 | ECO | Lot 1, mensuel, délai vide (30 jours) | 08/12 (tenue), 28/12 (à venir), 14 h–17 h, intitulé exact | « 45 €/h » (texte, § 15) | 6 h, 270,00 € |
 | FUT | Plus tard | 15/12 | 50 | hors lot |
 | SRG | aucune ligne de `Règles_facturation` | 16/12 | 40 | école sans règle |
@@ -163,7 +163,7 @@ def ecoles_standard() -> list[dict[str, Any]]:
 
 def tarifs_standard() -> list[dict[str, Any]]:
     return [
-        tarif("ABC", "Statistiques", "M1", 60),
+        tarif("ABC", "Statistiques", "M1", 12.34),
         tarif("ECO", "Économie", "L3", "45 €/h"),
         tarif("FUT", "Projet", "B2", 50),
         tarif("SRG", "Atelier", "B1", 40),
@@ -258,7 +258,7 @@ def retirer_info(chemin_master: Path, entite: str, nom: str) -> None:
 
 
 def ligne_sessions(s: SeanceFictive, *, ecole: str, n_facture: str, debut_: Any = None, fin_: Any = None,
-                   heures: float = 3, taux: float = 60) -> dict[str, Any]:
+                   heures: float = 3, taux: float = 12.34) -> dict[str, Any]:
     """Ligne fictive de `Sessions` pour la séance ; `debut_`/`fin_` : texte « HH:MM » ou None."""
     return {
         "Date_log": "2026-12-05", "École": ecole, "Période_facture": "Décembre 2026", "N°_Facture": n_facture,

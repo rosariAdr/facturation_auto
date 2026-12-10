@@ -53,7 +53,7 @@ def _module():
 def _session(numero: str) -> list:
     """Ligne fictive de `Sessions`, colonnes dans l'ordre de MASTER_SCHEMA."""
     return [date(2026, 10, 1), "ABC", "Sept 2026", numero, date(2026, 9, 15), "09:00", "12:30", 3.5,
-            "M1 S1", "Module A", 60, 210, "#ABC-M1 Cours fictif"]
+            "M1 S1", "Module A", 12.34, 43.19, "#ABC-M1 Cours fictif"]
 
 
 def _retirer_colonne(chemin: Path, onglet: str, entete: str):
@@ -474,9 +474,9 @@ def test_t_mst_22_tarifs_se_lit_sans_ref_contrat(tmp_path):
     assert [(t["École"], t["Taux HT/h"]) for t in lu.tarifs] == [("ABC", 45)]
     assert lu.suivi_invalide == {}
 
-    avec = creer_master(tmp_path / "avec", tarifs=[["ABC", "Statistiques fictives", "M1", "60 €/h", "", "CT-FICTIF-01"]])
+    avec = creer_master(tmp_path / "avec", tarifs=[["ABC", "Statistiques fictives", "M1", "12,34 €/h", "", "CT-FICTIF-01"]])
     lu = module.lire_master(avec)
-    assert [(t["Taux HT/h"], t["Réf. contrat"]) for t in lu.tarifs] == [("60 €/h", "CT-FICTIF-01")]
+    assert [(t["Taux HT/h"], t["Réf. contrat"]) for t in lu.tarifs] == [("12,34 €/h", "CT-FICTIF-01")]
     assert lu.suivi_invalide == {}
 
 

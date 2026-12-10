@@ -159,7 +159,7 @@ def test_t_prp_01_un_brouillon_par_ecole_du_lot(tmp_path):
     assert {u: ligne.tenue for u, ligne in _par_uid(eco).items()} == {"eco-1": True, "eco-2": False}
     assert (abc.ecole, abc.ecole_label, abc.destinataire["nom"]) == ("ABC", "ÉCOLE FICTIVE A", "ÉCOLE FICTIVE A")
     assert (eco.ecole, eco.ecole_label) == ("ECO", "ÉCOLE FICTIVE B")
-    assert (abc.total_heures, abc.total_ht) == (9.0, Decimal("540.00"))
+    assert (abc.total_heures, abc.total_ht) == (9.0, Decimal("111.06"))
     assert (eco.total_heures, eco.total_ht) == (6.0, Decimal("270.00"))
     assert (abc.numero_probable, eco.numero_probable) == ("R_ABC001", "R_ECO001")
 
@@ -172,7 +172,7 @@ def test_t_prp_01_un_brouillon_par_ecole_du_lot(tmp_path):
     assert (ligne.ecole, ligne.promotion, ligne.module, ligne.libelle, ligne.cle_tarif) == (
         "ABC", "M1", "Statistiques", "Statistiques", "ABC|Statistiques|M1")
     assert ligne.classee_par == "code"
-    assert (ligne.duree_agenda_h, ligne.heures, ligne.taux, ligne.montant) == (3.0, 3.0, 60.0, Decimal("180"))
+    assert (ligne.duree_agenda_h, ligne.heures, ligne.taux, ligne.montant) == (3.0, 3.0, 12.34, Decimal("37.02"))
     assert ligne.ref_contrat is None
     # Taux saisi en texte « 45 €/h » (§ 15), séance reconnue par son intitulé exact.
     assert {(l.classee_par, l.taux) for l in eco.lignes} == {("exact", 45.0)}
@@ -194,8 +194,8 @@ def _contrats_abc() -> dict:
             regle("ECO"),
         ],
         tarifs=[
-            tarif("ABC", "Statistiques", "M1", 60, "CT-0001"),
-            tarif("ABC", "Économétrie", "M2", 70, "CT-0002"),
+            tarif("ABC", "Statistiques", "M1", 12.34, "CT-0001"),
+            tarif("ABC", "Économétrie", "M2", 23.45, "CT-0002"),
             tarif("ECO", "Économie", "L3", 45),
         ],
         correspondances=[
@@ -221,7 +221,7 @@ def test_t_prp_02_une_facture_par_contrat(tmp_path):
     assert (c2.contrat, set(_par_uid(c2))) == ("CT-0002", {"abc-m2"})
     assert {l.ref_contrat for l in c1.lignes} == {"CT-0001"}
     assert c1.statut == c2.statut == "prêt"
-    assert (c1.total_ht, c2.total_ht) == (Decimal("360.00"), Decimal("140.00"))
+    assert (c1.total_ht, c2.total_ht) == (Decimal("74.04"), Decimal("46.90"))
     assert c1.spec("R_ABC001")["ref_contrat"] == "CT-0001"
     assert c2.spec("R_ABC002")["ref_contrat"] == "CT-0002"
     assert brouillon(prep, "ECO-2026-12").contrat is None
@@ -232,7 +232,7 @@ def test_t_prp_02_plusieurs_contrats_sans_regle_ni_numero_bloque(tmp_path):
     brouillon, bloqué (« plusieurs contrats (…) : renseignez … (Règles_facturation) ») ; la mention du
     contrat est obligatoire (ADR030 §3). L'autre école reste prête."""
     tarifs = [
-        tarif("ABC", "Statistiques", "M1", 60),
+        tarif("ABC", "Statistiques", "M1", 12.34),
         tarif("ECO", "Économie", "L3", 45, "CT-0003"),
         tarif("ECO", "Gestion", "L3", 45, "CT-0004"),
     ]
@@ -257,7 +257,7 @@ def test_t_prp_02_seances_sans_reference_de_contrat(tmp_path):
     (Tarifs, colonne « Réf. contrat », clé … ») ; le brouillon du contrat reste prêt."""
     donnees = _contrats_abc()
     donnees["regles"] = [donnees["regles"][0], regle("ECO")]
-    donnees["tarifs"][1] = tarif("ABC", "Économétrie", "M2", 70, None)
+    donnees["tarifs"][1] = tarif("ABC", "Économétrie", "M2", 23.45, None)
     prep = preparer(installer(tmp_path, **donnees), ics([standard("abc-1"), SEANCE_M2, standard("eco-1")]))
 
     assert identifiants(prep) == {"ABC-2026-12-CT0001", "ABC-2026-12-SANS-CONTRAT", "ECO-2026-12"}
@@ -279,7 +279,7 @@ def test_t_prp_02_suffixe_des_identifiants_par_contrat(tmp_path):
     references = ("CT-0001", "CT 0001", longue)
     regles = [regle("ABC", **{"N° de contrat": r, "Une facture par contrat": "oui"}) for r in references]
     modules = ("Statistiques", "Économétrie", "Algèbre")
-    tarifs = [tarif("ABC", m, "M1", 60, r) for m, r in zip(modules, references)]
+    tarifs = [tarif("ABC", m, "M1", 12.34, r) for m, r in zip(modules, references)]
     codes = ("#ABC-M1-STATS", "#ABC-M1-ECONO", "#ABC-M1-ALGEBRE")
     corr = [correspondance(c, "code", "ABC", m, "M1") for c, m in zip(codes, modules)]
     seances = [SeanceFictive(f"abc-{i}", f"2026-12-0{i + 1}", "09:00", "10:00", m, c)
@@ -370,7 +370,7 @@ def test_t_prp_05_creneaux_a_classer_jamais_factures(tmp_path):
     apres = preparer(p, ics(seances))
     assert cle(inconnu) in cles_facturees(apres)
     ligne = _par_uid(brouillon(apres, "ABC-2026-12"))["inconnu-1"]
-    assert (ligne.classee_par, ligne.ecole, ligne.heures, ligne.taux) == ("décision", "ABC", 1.0, 60.0)
+    assert (ligne.classee_par, ligne.ecole, ligne.heures, ligne.taux) == ("décision", "ABC", 1.0, 12.34)
     assert "inconnu-1" not in {a.seance.uid for a in apres.a_classer}
     assert not {cle(AMBIGUE), cle(CODE_INCONNU)} & cles_facturees(apres)
 
@@ -622,8 +622,8 @@ def test_t_prp_17_regroupement_par_jour(tmp_path):
     assert abc.regroupement == "jour"
     assert len(abc.lignes) == 3
     # Depuis F-27b, chaque séance porte aussi l'horaire de ses créneaux, un par ligne (ADR037, D2).
-    assert _groupes(abc) == [("M1", "Statistiques", [(date(2026, 12, 3), 6.0, 60.0, "09:00–12:00" + chr(10) + "13:00–16:00"),
-                                                     (date(2026, 12, 10), 3.0, 60.0, "09:00–12:00")])]
+    assert _groupes(abc) == [("M1", "Statistiques", [(date(2026, 12, 3), 6.0, 12.34, "09:00–12:00" + chr(10) + "13:00–16:00"),
+                                                     (date(2026, 12, 10), 3.0, 12.34, "09:00–12:00")])]
     seances_spec = abc.spec("R_ABC001")["lignes"][0]["seances"]
     assert [(s["date"], s["heures"]) for s in seances_spec] == [("2026-12-03", 6.0), ("2026-12-10", 3.0)]
 
@@ -929,7 +929,7 @@ def test_t_prp_30_spec_conforme_a_facture(tmp_path):
         p.racine / "ROSARI" / "ABC" / "ROSARI_ABC.xlsx")
     assert facture.echeance_de_la_spec(relue) == date(2027, 2, 28)
     assert facture.construire_groupes(relue["lignes"]) == [
-        ("M1", "Statistiques", [(date(2026, 12, d), 3.0, 60.0, "09:00–12:00") for d in (3, 10, 22)])]  # horaire : F-27b
+        ("M1", "Statistiques", [(date(2026, 12, d), 3.0, 12.34, "09:00–12:00") for d in (3, 10, 22)])]  # horaire : F-27b
 
 
 def test_t_prp_30_colonne_jour_masquee(tmp_path):
@@ -1036,13 +1036,13 @@ def test_t_prp_33_apercu_facture(tmp_path):
     commande de validation."""
     P = prp()
     abc = brouillon(preparer(installer(tmp_path)), "ABC-2026-12")
-    difference = P.Difference(identifiant="ABC-2026-12", nature="taux modifié", detail="60 → 62 €/h")
+    difference = P.Difference(identifiant="ABC-2026-12", nature="taux modifié", detail="12,34 → 13,45 €/h")
     texte = P.apercu_facture(abc, differences=[difference], etat="à valider")
 
     for attendu in (
         "attribué à l'émission", "R_ABC001", "nommé à l'émission", "Déc 2026", "ÉCOLE FICTIVE A",
         "SIRET         : 000********000", "IBAN          : FR76 **** **** **** **** ***0 000",
-        "BIC           : TE****PP", NDA_FICTIF, "à valider", "taux modifié", "540.00",
+        "BIC           : TE****PP", NDA_FICTIF, "à valider", "taux modifié", "111.06",
         f"Empreinte : {abc.empreinte[:12]}", "facturation valider", f"--empreinte {abc.empreinte[:8]}",
     ):
         assert attendu in texte, attendu
@@ -1172,7 +1172,7 @@ def test_t_prp_47_preparer_pure_et_deterministe(tmp_path):
 # ──────────────────────────────────────────────────────────────────────
 
 _REGLE_ABC_CT0001 = regle("ABC", **{"N° de contrat": "CT-0001", "Une facture par contrat": "oui"})
-_TARIFS_ABC_CT0001 = [tarif("ABC", "Statistiques", "M1", 60, "CT-0001") if t["École"] == "ABC" else t
+_TARIFS_ABC_CT0001 = [tarif("ABC", "Statistiques", "M1", 12.34, "CT-0001") if t["École"] == "ABC" else t
                       for t in tarifs_standard()]
 
 
@@ -1285,7 +1285,7 @@ def test_t_prp_52_reference_de_tarif_differente_du_contrat_de_la_regle(tmp_path)
     bloquant qu'en facturation par contrat). Garde : tarif relié à CT-0001 → prêt, contrat CT-0001."""
     regles = [regle("ABC", **{"Délai de paiement": "45 jours fin de mois", "N° de contrat": "CT-0001"}), regle("ECO"),
               regle("FUT", "Plus tard")]
-    tarifs = [tarif("ABC", "Statistiques", "M1", 60, "CT-0002") if t["École"] == "ABC" else t for t in tarifs_standard()]
+    tarifs = [tarif("ABC", "Statistiques", "M1", 12.34, "CT-0002") if t["École"] == "ABC" else t for t in tarifs_standard()]
     prep = preparer(installer(tmp_path, regles=regles, tarifs=tarifs))
 
     abc = brouillon(prep, "ABC-2026-12")

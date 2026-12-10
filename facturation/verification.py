@@ -6,7 +6,7 @@ d'ATTENTION ne bloque pas encore mais le deviendra à un lot suivant.
 
 Depuis F-20, elle signale aussi en ATTENTION un jour de préparation autre que le 20 (ADR027) et,
 sous Windows, une tâche planifiée absente ou qui pointe vers un interpréteur introuvable (lecture
-seule : `schtasks /Query`). `💡 [proposé — à valider]` Elle signale aussi la `Date limite d'envoi`
+seule : `schtasks /Query`). Décidé : elle signale aussi la `Date limite d'envoi`
 illisible d'une école à cycle (onglet, colonne, école) : la notification de la tâche, elle, ne nomme
 pas l'école (Q-H4).
 

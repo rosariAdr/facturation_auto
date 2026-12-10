@@ -200,14 +200,14 @@ def test_t_emi_14_parcours_complet(tmp_path, monkeypatch):
     # MASTER
     lignes = sorted(sessions_du_numero(p, N_ABC), key=lambda l: a_la_date(l["Date_séance"]))
     assert [(a_la_date(l["Date_séance"]), l["Début"], l["Fin"], l["Durée_h"], l["Total HT"]) for l in lignes] == [
-        (date(2026, 12, 3), "09:00", "12:00", 3, 180), (date(2026, 12, 10), "09:00", "12:00", 3, 180),
-        (date(2026, 12, 22), "09:00", "12:00", 3, 180),
+        (date(2026, 12, 3), "09:00", "12:00", 3, 37.02), (date(2026, 12, 10), "09:00", "12:00", 3, 37.02),
+        (date(2026, 12, 22), "09:00", "12:00", 3, 37.02),
     ]
     assert {(l["Date_log"], l["École"], l["Période_facture"], l["Promotion"], l["Module / UE"], l["Taux"],
              l["Summary calendrier verbatim"]) for l in lignes} == {
-        (DATE_LOG, "ABC", "Décembre 2026", "M1", "Statistiques", 60, "Statistiques M1")}
+        (DATE_LOG, "ABC", "Décembre 2026", "M1", "Statistiques", 12.34, "Statistiques M1")}
     (registre,) = factures_du_numero(p, N_ABC)
-    assert (registre["École"], registre["Statut"], registre["Total HT"]) == ("ABC", "émise", 540)
+    assert (registre["École"], registre["Statut"], registre["Total HT"]) == ("ABC", "émise", 111.06)
     assert (a_la_date(registre["Date d'émission"]), a_la_date(registre["Échéance"])) == (date(2027, 1, 1), date(2027, 2, 28))
     assert registre["Période"] in ("Déc 2026", "Décembre 2026")
     assert registre["Date d'envoi"] is None and registre["Date de paiement"] is None
@@ -241,7 +241,7 @@ def _contrats_abc() -> dict:
         regles=[regle("ABC", **{"N° de contrat": "CT-0001", "Une facture par contrat": "oui"}),
                 regle("ABC", **{"N° de contrat": "CT-0002", "Une facture par contrat": "oui"}),
                 regle("ECO")],
-        tarifs=[tarif("ABC", "Statistiques", "M1", 60, "CT-0001"), tarif("ABC", "Économétrie", "M2", 70, "CT-0002"),
+        tarifs=[tarif("ABC", "Statistiques", "M1", 12.34, "CT-0001"), tarif("ABC", "Économétrie", "M2", 23.45, "CT-0002"),
                 tarif("ECO", "Économie", "L3", 45)],
         correspondances=[correspondance("#ABC-M1-STATS", "code", "ABC", "Statistiques", "M1"),
                          correspondance("#ABC-M2-ECONO", "code", "ABC", "Économétrie", "M2"),
@@ -586,7 +586,7 @@ def test_t_val_07_emission_recalcule_les_blocages(tmp_path, monkeypatch):
 
 def _facture_passee(n_facture: str, mois: int, statut: str = "émise") -> dict:
     return {"N° facture": n_facture, "École": "ABC", "Période": f"{('Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil')[mois - 1]} 2026",
-            "Date d'émission": date(2026, mois + 1, 1), "Échéance": date(2026, mois + 2, 28), "Total HT": 180,
+            "Date d'émission": date(2026, mois + 1, 1), "Échéance": date(2026, mois + 2, 28), "Total HT": 37.02,
             "Statut": statut}
 
 
@@ -909,7 +909,7 @@ def test_t_emi_14_registre_en_emission_puis_emise(tmp_path, monkeypatch):
     assert cite(rapport.en_echec, ABC, N_ABC), rapport
 
     (ligne,) = factures_du_numero(p, N_ABC)
-    assert (ligne["École"], ligne["Statut"], ligne["Total HT"]) == ("ABC", "en émission", 540)
+    assert (ligne["École"], ligne["Statut"], ligne["Total HT"]) == ("ABC", "en émission", 111.06)
     assert (a_la_date(ligne["Date d'émission"]), a_la_date(ligne["Échéance"])) == (date(2027, 1, 1), date(2027, 2, 28))
     assert not pdf_final(p, "ABC", ONGLET_ABC).exists()
 
@@ -1176,7 +1176,7 @@ def test_t_emi_18_a_envoyer_complet(tmp_path, monkeypatch):
     for attendu in (N_ABC, "ABC", f"{ONGLET_ABC}.pdf", "Plateforme fictive", "Feuille d'émargement fictive",
                     "5 à 12 h", "contact@ecole-a.example"):
         assert attendu in texte, f"« {attendu} » absent de a_envoyer.txt :\n{texte}"
-    assert re.search(r"540[,.]00", texte), texte
+    assert re.search(r"111[,.]06", texte), texte
     assert "28/02/2027" in texte or "2027-02-28" in texte, texte
     assert N_ECO not in texte and "ECO-2026-12" not in texte, "seules les factures émises sont à envoyer"
     assert re.search(r"Rien n'a été envoyé : programmez l'envoi vous-même\.?\s*\Z", texte), texte[-200:]
@@ -1383,6 +1383,30 @@ def test_t_emi_15_commande_abandonner(tmp_path, monkeypatch, capsys):
     assert code == 0, sortie + erreur
     assert [l["Statut"] for l in factures_du_numero(p, N_ABC)] == ["abandonnée"]
     assert (chemins.dossier_abandonnees(p) / f"{N_ABC}.json").exists()
+
+
+@pytest.mark.parametrize("option", ["abandonner", "refaire-onglet"])
+def test_f_17c_dry_run_respecte_par_abandonner_et_refaire_onglet(tmp_path, monkeypatch, capsys, option):
+    """F-17c (R-01) — `emettre --abandonner … --dry-run --oui` et `--refaire-onglet … --dry-run --oui` : aperçu
+    seul, code 0, aucun fichier de la racine modifié (journaux compris)."""
+    if option == "abandonner":
+        p = _emission_arretee_au_pdf(tmp_path, monkeypatch)
+        extra = ["--raison", "Contrôle rouge (fictif)"]
+    else:  # onglet non conforme, étape `master` pas faite (comme T-EMI-16)
+        faux_convertisseur(monkeypatch)
+        p, _ = scenario(tmp_path, valides=(ABC,))
+        creer_classeur_ecole(p, "ABC")
+        with monkeypatch.context() as m:
+            _alterer_la_tva(m)
+            emettre(p)
+        extra = []
+    avant = arborescence(p.racine)
+
+    code, sortie, erreur = _cli(["emettre", "--mois", MOIS, f"--{option}", N_ABC, *extra, "--dry-run", "--oui",
+                                 "--profil", str(p.chemin)], capsys)
+
+    assert arborescence(p.racine) == avant, sortie + erreur
+    assert "[dry-run] Rien n'a été écrit." in sortie and code == 0, sortie + erreur
 
 
 def test_t_emi_29_commande_etat(tmp_path, monkeypatch, capsys):
@@ -1657,7 +1681,7 @@ def test_t_emi_17b_sans_recontrole_seances_deja_facturees(tmp_path, monkeypatch,
     else:
         _ajouter_lignes(p.master, "Factures", [{
             "N° facture": "R_ABC050", "École": "ABC", "Période": "Déc 2026", "Date d'émission": date(2026, 12, 21),
-            "Total HT": 540, "Statut": "émise",
+            "Total HT": 111.06, "Statut": "émise",
         }])
 
     rapport = emettre(p, recontrole=False)

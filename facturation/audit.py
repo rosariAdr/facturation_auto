@@ -73,7 +73,7 @@ Lectures retenues (validées par Adrian le 28/11/2026), là où le contrat se ta
 - un créneau à classer tenu est signalé même quand l'audit est limité à des écoles : son école
   est inconnue ; une école demandée qui n'existe nulle part (`Règles_facturation`, `Écoles`,
   `Correspondances`, `Sessions`) lève `ValueError` ;
-- F-26 (`💡 [proposé — à valider]`) : une ligne de `Sessions` restée seule qui retrouve un créneau à
+- F-26 (Décidé) : une ligne de `Sessions` restée seule qui retrouve un créneau à
   classer le même jour, au même début et à la même fin (à la minute, sans école) n'est jamais
   « facturée absente » : elle rejoint la « tenue non reconnue » de ce créneau, sous l'école de la
   ligne ; un créneau ne couvre qu'une ligne ; un créneau à venir et sa ligne ne donnent rien

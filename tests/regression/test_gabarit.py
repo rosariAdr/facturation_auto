@@ -92,7 +92,7 @@ HORAIRES = ("09:00–12:30", "13:30–17:00")  # créneaux fictifs de 3 h 30, en
 def _groupes(n: int) -> list:
     """n séances fictives, en modules de 10 séances au plus, sur deux promotions en alternance ;
     chaque séance porte son horaire (F-27)."""
-    seances = [(date(2026, 11, 2) + timedelta(days=i % 28), 3.5, 60, HORAIRES[i % 2]) for i in range(n)]
+    seances = [(date(2026, 11, 2) + timedelta(days=i % 28), 3.5, 12.34, HORAIRES[i % 2]) for i in range(n)]
     return [
         (f"M{1 + k % 2} S1", f"Module {chr(65 + k)}", seances[debut:debut + 10])
         for k, debut in enumerate(range(0, n, 10))
@@ -771,7 +771,7 @@ def test_t_fmt_24_verifier_onglet_controle_le_bon_de_commande(racine_fictive):
         "entite": ENTITE, "ecole": "ECO", "ecole_label": ECOLE, "fichier_sortie": "ROSARI/ECO/ROSARI_ECO.xlsx",
         "onglet": "R_ECO001 Nov 2026", "n_facture": "R_ECO001", "date_emission": "2026-12-01",
         "ref_bon_commande": BON, "ref_contrat": CONTRAT,
-        "lignes": [{"promotion": "L3", "libelle": "Économie", "seances": [{"date": "2026-11-03", "heures": 3.5, "taux": 60}]}],
+        "lignes": [{"promotion": "L3", "libelle": "Économie", "seances": [{"date": "2026-11-03", "heures": 3.5, "taux": 12.34}]}],
     }
     wb = Workbook()
     wb.remove(wb.active)
@@ -814,18 +814,18 @@ def test_t_fmt_26_montant_total_releve(racine_fictive, n):
     _, ws, _, groupes = _facture(n)
     attendu = sum((montant_exact(h, t) for _, _, seances in groupes for _, h, t, _ in seances), Decimal(0))
     assert fmt.montant_total_releve(ws, entite=ENTITE) == attendu
-    ws.cell(row=20, column=COLS["heures"]).value = 4.0  # 3,5 h → 4 h : + 0,5 × 60
-    assert fmt.montant_total_releve(ws, entite=ENTITE) == attendu + Decimal(30)
+    ws.cell(row=20, column=COLS["heures"]).value = 4.0  # 3,5 h → 4 h : + 0,5 × 12,34
+    assert fmt.montant_total_releve(ws, entite=ENTITE) == attendu + Decimal("6.17")
 
 
 def test_t_fmt_26_montant_total_releve_exact(racine_fictive):
-    """T-FMT-26 — la somme rendue est exacte, sans arrondi : 1,5 h × 33,33 € + 3,5 h × 60 € = 259,995 €."""
+    """T-FMT-26 — la somme rendue est exacte, sans arrondi : 1,5 h × 33,33 € + 3,5 h × 12,34 € = 93,185 €."""
     wb = Workbook()
     wb.remove(wb.active)
     ws = fmt.clone_template(wb, "R_ECO001 Nov 2026", entite=ENTITE)
     fmt.place_sessions(ws, ecole_name=ECOLE, entite=ENTITE,
-                       groups=[("L3", "Économie", [(date(2026, 11, 2), 1.5, 33.33), (date(2026, 11, 3), 3.5, 60)])])
-    assert fmt.montant_total_releve(ws, entite=ENTITE) == Decimal("259.995")
+                       groups=[("L3", "Économie", [(date(2026, 11, 2), 1.5, 33.33), (date(2026, 11, 3), 3.5, 12.34)])])
+    assert fmt.montant_total_releve(ws, entite=ENTITE) == Decimal("93.185")
 
 
 @pytest.mark.parametrize("parasite", ["heures-et-taux", "total"])
@@ -1076,8 +1076,8 @@ def test_t_fmt_35_horaires_des_creneaux_sous_la_date(racine_fictive):
 
 
 def _ecritures_de_l_euro(ws) -> dict[str, list[str]]:
-    """Cellules de la zone d'impression qui montrent l'euro, par écriture : « préfixe » (€ 60,00) ou
-    « suffixe » (60,00 €), lue dans le format de nombre d'une cellule remplie ou dans un texte."""
+    """Cellules de la zone d'impression qui montrent l'euro, par écriture : « préfixe » (€ 12,34) ou
+    « suffixe » (12,34 €), lue dans le format de nombre d'une cellule remplie ou dans un texte."""
     cmin, rmin, cmax, rmax = _zone(ws)
     ecritures: dict[str, list[str]] = {}
     for ligne in ws.iter_rows(min_row=rmin, max_row=rmax, min_col=cmin, max_col=cmax):
@@ -1099,7 +1099,7 @@ def _ecritures_de_l_euro(ws) -> dict[str, list[str]]:
 def test_t_fmt_36a_une_seule_ecriture_de_l_euro(racine_fictive):
     """T-FMT-36a — l'euro s'écrit d'une seule façon sur la page (D2) : après le nombre, comme dans la
     mention de l'indemnité forfaitaire (« 40 € », texte de l'ADR030), y compris dans les formats des taux,
-    des totaux et du net à payer (garde cassée : le format comptable du gabarit écrit « € 60,00 »)."""
+    des totaux et du net à payer (garde cassée : le format comptable du gabarit écrit « € 12,34 »)."""
     _, ws, _, _ = _facture(4)
     ecritures = _ecritures_de_l_euro(ws)
     assert set(ecritures) == {"suffixe"}, ecritures
@@ -1114,4 +1114,4 @@ def test_t_fmt_36b_une_seule_ecriture_de_l_euro_dans_le_pdf(rendu_17):
     euros = [texte for _, _, texte in fragments if "€" in texte]
     assert euros, "aucun euro dans le PDF"
     autres = [texte for texte in euros if not re.search(r"\d\s?€", texte)]
-    assert not autres, f"{len(autres)} euros hors de la forme « 60,00 € », dont {autres[:6]}"
+    assert not autres, f"{len(autres)} euros hors de la forme « 12,34 € », dont {autres[:6]}"

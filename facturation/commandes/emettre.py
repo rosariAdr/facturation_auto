@@ -5,8 +5,8 @@
                         [--profil CHEMIN]
     facturation emettre [--mois AAAA-MM] [--facture ID …] [--fichier AGENDA.ics] [--sans-recontrole] [--dry-run]
                         [--oui] [--profil CHEMIN]
-    facturation emettre --abandonner N° --raison "…" [--oui]
-    facturation emettre --refaire-onglet N° [--oui]
+    facturation emettre --abandonner N° --raison "…" [--dry-run] [--oui]
+    facturation emettre --refaire-onglet N° [--dry-run] [--oui]
     facturation etat [--mois AAAA-MM] [--profil CHEMIN]
 
 `valider` sans décision relit chaque facture à valider ou à revalider (aperçu complet, différences,
@@ -25,7 +25,7 @@ Lectures retenues (validées par Adrian le 28/11/2026) : en mode interactif, l'a
 à la première décision, pour toutes les validations ; une facture dont des créneaux sont à classer
 dans la période demande une seconde confirmation avant `oui` ; « non » à la question de lancement, ou
 la fin de la saisie, n'écrivent rien et rendent 3 s'il restait des factures à émettre (0 sinon) ;
-`--dry-run` rend 0 ; `etat` rend 3 tant qu'une facture demande une action (à valider, à revalider, à
+`--dry-run` rend 0, et avec `--abandonner` ou `--refaire-onglet` n'affiche que leur aperçu (F-17c) ; `etat` rend 3 tant qu'une facture demande une action (à valider, à revalider, à
 corriger, bloquée, prête à émettre, en émission, incohérente), 0 sinon, 1 sans préparation du mois ;
 `--abandonner` sans `--raison` est une erreur d'usage (code 2).
 """
@@ -304,6 +304,9 @@ def _abandonner(args, profil, mois) -> int:
     except (ValueError, OSError) as exc:
         _erreur(f"Abandon — {exc}")
         return 1
+    if args.dry_run:
+        print("\n[dry-run] Rien n'a été écrit.")
+        return 0
     if not _confirmer(args.oui, f"Abandonner la facture {args.abandonner} ?"):
         print("Abandon annulé : rien n'a été écrit.")
         return 0
@@ -328,6 +331,9 @@ def _refaire_onglet(args, profil, mois) -> int:
     except (ValueError, OSError) as exc:
         _erreur(f"Onglet — {exc}")
         return 1
+    if args.dry_run:
+        print("\n[dry-run] Rien n'a été écrit.")
+        return 0
     if not _confirmer(args.oui, f"Retirer cet onglet de {args.refaire_onglet} ?"):
         print("Rien n'a été modifié.")
         return 0

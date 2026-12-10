@@ -587,13 +587,13 @@ def _remplacer_master(p, autre) -> None:
     shutil.copyfile(autre.master, p.master)
 
 
-@pytest.mark.parametrize(("mois", "total"), [("2026-09", Decimal("0")), ("2026-11", Decimal("-180"))],
+@pytest.mark.parametrize(("mois", "total"), [("2026-09", Decimal("0")), ("2026-11", Decimal("-37.02"))],
                          ids=["piece-hors-fenetre", "piece-dans-la-fenetre"])
 def test_t_sig_26_recontrole_seance_d_une_serie_deplacee_dans_la_periode(tmp_path, mois, total):
     """T-SIG-26 — série hebdomadaire (un seul UID) : R_ABC000 a facturé abc-2 le 10 du mois `mois`
     (septembre, hors de la fenêtre du 15/01/2027 ; ou novembre, dedans) ; abc-2 du 10/12 passe au
     17/12. R_ABC001 a un seul signalement, « déplacée dans la période », écarts nuls ; le total des
-    écarts signalés vaut celui de la seule séance qui manque (0, ou −180 € pour le 10/11), pas −180 € de
+    écarts signalés vaut celui de la seule séance qui manque (0, ou −37,02 € pour le 10/11), pas −37,02 € de
     plus pour une séance qui a bien eu lieu."""
     p = emettre_fictif(tmp_path)
     ecrire_piece_copiee(p, "R_ABC000", [deplacee("abc-2", f"{mois}-10")], periode=chemins.mois_valide(mois))
@@ -643,7 +643,7 @@ def test_t_sig_28_ligne_deja_traitee_ne_rouvre_pas_sous_une_autre_nature(tmp_pat
     (« avoir à faire »). Au recontrôle suivant, l'agenda n'a pas bougé, seul le contexte change : la
     fenêtre (premier recontrôle sur décembre, qui ne lit pas le 07/01 ; le suivant sur la fenêtre par
     défaut), ou la séance du 07/01 facturée entre-temps par R_ABC002 (janvier). La même ligne
-    facturée, aux mêmes écarts (−3 h, −180 €), ne rouvre pas sous une autre nature : rien de nouveau,
+    facturée, aux mêmes écarts (−3 h, −37,02 €), ne rouvre pas sous une autre nature : rien de nouveau,
     rien d'ouvert (sinon, un second avoir pour la même séance)."""
     p = emettre_fictif(tmp_path)
     janvier = deplacee("abc-1", "2027-01-07")
@@ -653,7 +653,7 @@ def test_t_sig_28_ligne_deja_traitee_ne_rouvre_pas_sous_une_autre_nature(tmp_pat
     else:
         s = un_seul(recontroler(p, agenda), N_ABC)
         assert s.nature == DEPLACEE_HORS
-    assert (s.delta_heures, s.delta_ht) == (-3, -180)
+    assert (s.delta_heures, s.delta_ht) == (-3, Decimal("-37.02"))
     ae().traiter(p, s.id, suite="avoir à faire")
     if contexte == "facturee-en-janvier":
         ecrire_piece_copiee(p, "R_ABC002", [janvier], periode=(date(2027, 1, 1), date(2027, 1, 31)))

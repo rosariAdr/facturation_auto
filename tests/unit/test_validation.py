@@ -433,12 +433,12 @@ def test_t_val_07_blocage_retire_a_la_main_ne_rend_pas_validable(tmp_path, monke
 
 
 def test_t_val_07_contenu_et_empreinte_retouches_ensemble(tmp_path, monkeypatch):
-    """T-VAL-07 — taux de ABC passé de 60 à 70 dans `preparation.json`, empreinte recalculée pour que
-    le fichier se relise : l'empreinte recalculée à partir du MASTER (taux 60) diffère, la validation
+    """T-VAL-07 — taux de ABC passé de 12,34 à 23,45 dans `preparation.json`, empreinte recalculée pour que
+    le fichier se relise : l'empreinte recalculée à partir du MASTER (taux 12,34) diffère, la validation
     est refusée et renvoie à `facturation preparer`."""
     p, prep = _installer(tmp_path, monkeypatch)
     abc = brouillon(prep, ABC)
-    lignes = tuple(replace(l, taux=70.0, montant=montant(l.heures, 70.0)) for l in abc.lignes)
+    lignes = tuple(replace(l, taux=23.45, montant=montant(l.heures, 23.45)) for l in abc.lignes)
     faux = replace(abc, lignes=lignes, total_ht=arrondi_centime(sum((l.montant for l in lignes), Decimal(0))))
     faux = replace(faux, empreinte=prp().empreinte_brouillon(faux))
     retouchee = replace(prep, brouillons=tuple(faux if b.identifiant == ABC else b for b in prep.brouillons))
@@ -447,7 +447,7 @@ def test_t_val_07_contenu_et_empreinte_retouches_ensemble(tmp_path, monkeypatch)
         d["statut"] = b.statut
     fichiers.ecrire_json_atomique(_chemin_preparation(p), donnees)
     relu = brouillon(prp().lire_preparation(p, MOIS), ABC)
-    assert {l.taux for l in relu.lignes} == {70.0} and relu.empreinte == faux.empreinte  # garde
+    assert {l.taux for l in relu.lignes} == {23.45} and relu.empreinte == faux.empreinte  # garde
 
     with pytest.raises(val().ValidationRefusee) as refus:
         _valider(p, ABC, empreinte=faux.empreinte[:8])

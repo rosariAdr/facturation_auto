@@ -589,7 +589,7 @@ def classeur_d_un_autre_dossier(profil: "Profil", ecole: str, attendu: Path) -> 
     aucun (le classeur attendu sera créé). Appelée par `chemins.classeur_ecole`.
 
     Raises:
-        ValueError: plusieurs classeurs portent la série : l'outil ne choisit pas (`💡 [proposé — à valider]`).
+        ValueError: plusieurs classeurs portent la série : l'outil ne choisit pas (Décidé : prudence).
     """
     autres = _autres_classeurs_de_l_ecole(profil, ecole, attendu)
     if len(autres) > 1:

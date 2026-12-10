@@ -242,7 +242,7 @@ def test_t_ses_11_cellule_illisible_signalee(tmp_path, colonne, alias, valeur):
         (3.5, 45, 157.5, (3.5, 45.0, Decimal("157.5"))),
         ("3,5", "45", "157,50", (3.5, 45.0, Decimal("157.50"))),
         ("3.5", "45,5", "159,25", (3.5, 45.5, Decimal("159.25"))),
-        (2, 60.0, 120, (2.0, 60.0, Decimal("120"))),
+        (2, 12.5, 25, (2.0, 12.5, Decimal("25"))),
         (None, None, None, (None, None, None)),
     ],
     ids=["nombres", "textes-virgule", "textes-point", "entiers", "vides"],

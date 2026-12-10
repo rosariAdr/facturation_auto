@@ -15,7 +15,7 @@ Codes (contrats des vagues 3 à 5, § 1.6) : `recontroler` et `signalements` ren
 signalement ouvert, 0 sinon ; `traiter` rend 0 quand la suite est enregistrée ; 1 pour une erreur
 (profil, MASTER, agenda, verrou, id ou suite inconnus) ; 2 pour une erreur d'usage.
 
-Lectures retenues (`💡 [proposé — à valider]`) : `--mois` désigne la période examinée (du 1er au
+Lectures retenues (Décidé : choix mineurs, `AGENTS.md` §0, règle du 10/12/2026) : `--mois` désigne la période examinée (du 1er au
 dernier jour du mois), comme pour `audit`, et ne se combine pas avec `--du` / `--au`, qui vont
 ensemble ; sans période, la fenêtre va du 1er du mois M−2 à la fin du mois M+1 (date du poste) ;
 `--tous` montre aussi les signalements traités (avec leur suite), disparus et remplacés.

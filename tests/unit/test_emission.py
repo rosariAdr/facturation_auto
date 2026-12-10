@@ -171,7 +171,7 @@ def test_t_emi_12_lignes_sessions_une_par_seance(tmp_path):
     assert lignes[0] == {
         "Date_log": "2026-12-31", "École": "ABC", "Période_facture": "Décembre 2026", "N°_Facture": "R_ABC001",
         "Date_séance": date(2026, 12, 3), "Début": "09:00", "Fin": "12:00", "Durée_h": 3.0, "Promotion": "M1",
-        "Module / UE": "Statistiques", "Taux": 60.0, "Total HT": 180.0,
+        "Module / UE": "Statistiques", "Taux": 12.34, "Total HT": 37.02,
         "Summary calendrier verbatim": "Statistiques M1",
     }
     assert all(isinstance(l["Total HT"], float) for l in lignes)
@@ -205,7 +205,7 @@ def test_t_emi_12_lignes_sessions_regroupement_jour_et_arrondis(tmp_path):
 
 def test_t_emi_12_lignes_sessions_heures_facturees(tmp_path):
     """T-EMI-12 / Q-B4 — `Durée_h` porte les heures facturées : 9 h–17 h au coefficient 7/8 donne 7 h
-    (et non les 8 h de l'agenda) ; Total HT = 7 × 60."""
+    (et non les 8 h de l'agenda) ; Total HT = 7 × 12,34."""
     seance = SeanceFictive("abc-j", "2026-12-03", "09:00", "17:00", "Statistiques M1", "#ABC-M1-STATS")
     corr = [correspondance("#ABC-M1-STATS", "code", "ABC", "Statistiques", "M1", mode="coefficient", valeur=0.875),
             correspondance("Économie L3", "exact", "ECO", "Économie", "L3")]
@@ -214,7 +214,7 @@ def test_t_emi_12_lignes_sessions_heures_facturees(tmp_path):
 
     (ligne,) = emi().lignes_sessions(abc, "R_ABC001", date_log=date(2026, 12, 31))
 
-    assert (ligne["Durée_h"], ligne["Total HT"], ligne["Début"], ligne["Fin"]) == (7.0, 420.0, "09:00", "17:00")
+    assert (ligne["Durée_h"], ligne["Total HT"], ligne["Début"], ligne["Fin"]) == (7.0, 86.38, "09:00", "17:00")
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -300,12 +300,12 @@ def test_t_emi_02_fraicheur_master_ne_vise_que_le_brouillon_concerne(tmp_path):
 def _session(n_facture: str, jour: date) -> dict:
     return {"Date_log": "2026-06-30", "École": "ABC", "Période_facture": "Juin 2026", "N°_Facture": n_facture,
             "Date_séance": jour, "Début": "09:00", "Fin": "12:00", "Durée_h": 3, "Promotion": "M1",
-            "Module / UE": "Statistiques", "Taux": 60, "Total HT": 180, "Summary calendrier verbatim": "Statistiques M1"}
+            "Module / UE": "Statistiques", "Taux": 12.34, "Total HT": 37.02, "Summary calendrier verbatim": "Statistiques M1"}
 
 
 def _facture(n_facture: str) -> dict:
     return {"N° facture": n_facture, "École": "ABC", "Période": "Juin 2026", "Date d'émission": date(2026, 7, 1),
-            "Échéance": date(2026, 8, 31), "Total HT": 180, "Statut": "émise"}
+            "Échéance": date(2026, 8, 31), "Total HT": 37.02, "Statut": "émise"}
 
 
 def _classeur(chemin, onglets: dict[str, dict[str, str]]):

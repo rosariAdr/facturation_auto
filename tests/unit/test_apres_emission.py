@@ -118,7 +118,7 @@ def etat(tmp_path_factory):
 @pytest.mark.parametrize(
     ("uid", "n_facture", "ecole", "debut", "fin", "taux", "intitule", "delta_ht"),
     [
-        ("abc-2", N_ABC, "ABC", "09:00", "12:00", 60, "Statistiques M1", Decimal("-180")),
+        ("abc-2", N_ABC, "ABC", "09:00", "12:00", Decimal("12.34"), "Statistiques M1", Decimal("-37.02")),
         ("eco-1", N_ECO, "ECO", "14:00", "17:00", 45, "Économie L3", Decimal("-135")),
     ],
     ids=["ABC", "ECO-taux-en-texte"],
@@ -127,7 +127,7 @@ def test_t_sig_01_seance_supprimee_signalee_avec_numero_seance_et_montant(
         etat, uid, n_facture, ecole, debut, fin, taux, intitule, delta_ht):
     """T-SIG-01 — une séance facturée disparue de l'agenda : un signalement « supprimée », avec le N°,
     l'école, la clé de la séance, l'état facturé (date, heures, taux, intitulé), aucun état après, et
-    les écarts exacts (−3 h, −180 € ou −135 €) ; statut « émise », source « pièce d'émission »,
+    les écarts exacts (−3 h, −37,02 € ou −135 €) ; statut « émise », source « pièce d'émission »,
     premier constat = maintenant."""
     p, entrees = etat
     s = un_seul(detecter(p, sans(uid), entrees=entrees), n_facture)
@@ -187,7 +187,7 @@ def test_t_sig_02_deplacee_hors_periode(etat):
 @pytest.mark.parametrize(
     ("uid", "debut", "fin", "n_facture", "heures_apres", "delta_heures", "delta_ht"),
     [
-        ("abc-1", "09:00", "11:30", N_ABC, Decimal("2.5"), Decimal("-0.5"), Decimal("-30")),
+        ("abc-1", "09:00", "11:30", N_ABC, Decimal("2.5"), Decimal("-0.5"), Decimal("-6.17")),
         ("eco-1", "14:00", "17:45", N_ECO, Decimal("3.75"), Decimal("0.75"), Decimal("33.75")),
     ],
     ids=["ABC-raccourcie", "ECO-allongee"],
@@ -195,7 +195,7 @@ def test_t_sig_02_deplacee_hors_periode(etat):
 def test_t_sig_03_duree_modifiee_ecarts_exacts(etat, uid, debut, fin, n_facture, heures_apres, delta_heures,
                                                delta_ht):
     """T-SIG-03 — même séance (même clé), autre fin : « durée modifiée », heures avant 3 et après
-    recalculées, écarts d'heures et HT exacts en `Decimal` (60 €/h ; « 45 €/h » saisi en texte)."""
+    recalculées, écarts d'heures et HT exacts en `Decimal` (12,34 €/h ; « 45 €/h » saisi en texte)."""
     p, entrees = etat
     s = un_seul(detecter(p, remplacee(uid, deplacee(uid, standard(uid).jour, debut=debut, fin=fin)),
                           entrees=entrees), n_facture)
@@ -239,8 +239,8 @@ def test_t_sig_04_aucun_changement_aucun_signalement(etat):
 @pytest.mark.parametrize(
     ("agenda_hist", "nature", "deltas"),
     [
-        ([HIST_1], SUPPRIMEE, (Decimal("-3"), Decimal("-180"))),
-        ([HIST_1, HIST_2._replace(fin="11:00")], DUREE_MODIFIEE, (Decimal("-1"), Decimal("-60"))),
+        ([HIST_1], SUPPRIMEE, (Decimal("-3"), Decimal("-37.02"))),
+        ([HIST_1, HIST_2._replace(fin="11:00")], DUREE_MODIFIEE, (Decimal("-1"), Decimal("-12.34"))),
     ],
     ids=["supprimee", "duree-modifiee"],
 )
@@ -291,7 +291,7 @@ ECO_3 = SeanceFictive("eco-3", "2026-12-15", "14:00", "17:00", "Économie L3")
 
 @pytest.mark.parametrize(
     ("nouvelle", "n_facture", "ecole", "delta_ht"),
-    [(ABC_4, N_ABC, "ABC", Decimal("180")), (ECO_3, N_ECO, "ECO", Decimal("135"))],
+    [(ABC_4, N_ABC, "ABC", Decimal("37.02")), (ECO_3, N_ECO, "ECO", Decimal("135"))],
     ids=["ABC", "ECO"],
 )
 def test_t_sig_08_seance_ajoutee_dans_un_mois_facture(etat, nouvelle, n_facture, ecole, delta_ht):
@@ -472,7 +472,7 @@ def test_t_sig_26_candidate_d_une_autre_piece_ne_rend_pas_la_ligne_supprimee(tmp
     """T-SIG-26 — série hebdomadaire : toutes ses séances partagent l'UID. R_ABC000 (septembre, N° plus
     petit) a facturé abc-2 le 10/09 ; abc-2 du 10/12 passe au 17/12, dans la période de R_ABC001. La
     séance du 17/12 est la candidate de la ligne de R_ABC001, dont elle est dans la période : un seul
-    signalement pour R_ABC001, « déplacée dans la période », écarts nuls (pas « supprimée » à −180 €
+    signalement pour R_ABC001, « déplacée dans la période », écarts nuls (pas « supprimée » à −37,02 €
     parce que la ligne de septembre l'a prise la première)."""
     p = emettre_fictif(tmp_path)
     ecrire_piece_copiee(p, "R_ABC000", [deplacee("abc-2", "2026-09-10")], periode=(date(2026, 9, 1), date(2026, 9, 30)))
@@ -488,12 +488,12 @@ HIST_1_APRES_MIDI = HIST_1._replace(uid="hist-1b", debut="14:00", fin="17:00")
 def test_t_sig_30_deux_lignes_sans_heure_une_seance_supprimee_un_seul_signalement(tmp_path):
     """T-SIG-30 — R_ABC007 (payée, sans pièce) : le 06/10, deux lignes `Sessions` sans heure (forme
     historique du § 15) pour deux séances, 9 h–12 h et 14 h–17 h. Celle de l'après-midi disparaît de
-    l'agenda : un seul signalement « supprimée », −3 h et −180 € (pas deux, à −360 € au total, pour
+    l'agenda : un seul signalement « supprimée », −3 h et −37,02 € (pas deux, à −74,04 € au total, pour
     une seule séance supprimée)."""
     lignes = [ligne_historique(HIST_1, debut=None, fin=None), ligne_historique(HIST_1_APRES_MIDI, debut=None, fin=None)]
     p = emettre_fictif(tmp_path, sessions_en_plus=lignes, factures_en_plus=historique("payée")["factures_en_plus"])
     s = un_seul(de_la_facture(detecter(p, [*SEANCES_EMISSION, HIST_1]), N_HIST))
-    assert (s.nature, s.source, s.delta_heures, s.delta_ht) == (SUPPRIMEE, SOURCE_SESSIONS, Decimal("-3"), Decimal("-180"))
+    assert (s.nature, s.source, s.delta_heures, s.delta_ht) == (SUPPRIMEE, SOURCE_SESSIONS, Decimal("-3"), Decimal("-37.02"))
 
 
 SEANCE_M2 = SeanceFictive("abc-m2", "2026-12-14", "09:00", "11:00", "Économétrie M2", SEANCE_ECONO)
@@ -509,7 +509,7 @@ def test_t_sig_31_seance_ajoutee_rattachee_a_la_facture_de_son_contrat(tmp_path)
     nouvelle = SEANCE_M2._replace(uid="abc-m2-bis", jour="2026-12-21")
     s = un_seul(detecter(p, [*base, nouvelle]))
     assert (s.nature, s.n_facture, s.cle_seance) == (AJOUTEE, "R_ABC002", aide.cle(nouvelle))
-    assert (s.delta_heures, s.delta_ht) == (Decimal("2"), Decimal("140"))
+    assert (s.delta_heures, s.delta_ht) == (Decimal("2"), Decimal("46.90"))
 
 
 HIST_3 = SeanceFictive("hist-3", "2026-10-20", "09:00", "11:20", "Statistiques M1", "#ABC-M1-STATS")

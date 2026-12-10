@@ -16,7 +16,7 @@ prend une dizaine de secondes ; T-SIG-06 en fait une vraie) :
 
 | Facture | Séances (agenda d'émission) | Taux | Total |
 |---|---|---|---|
-| R_ABC001 (ABC-2026-12) | abc-1 03/12, abc-2 10/12, abc-3 22/12, 9 h–12 h | 60 | 540,00 € |
+| R_ABC001 (ABC-2026-12) | abc-1 03/12, abc-2 10/12, abc-3 22/12, 9 h–12 h | 12,34 | 111,06 € |
 | R_ECO001 (ECO-2026-12) | eco-1 08/12, eco-2 28/12, 14 h–17 h | « 45 €/h » | 270,00 € |
 
 Facture historique (sans pièce) : R_ABC007, séances hist-1 06/10/2026 et hist-2 13/10/2026,
@@ -89,11 +89,11 @@ def ae():
 
 
 def avec_cours_econometrie() -> dict[str, Any]:
-    """Surcharges du MASTER : ABC a un second cours, « Économétrie M2 » à 70 €/h (code #ABC-M2-ECONO)."""
+    """Surcharges du MASTER : ABC a un second cours, « Économétrie M2 » à 23,45 €/h (code #ABC-M2-ECONO)."""
     return {
         "correspondances": [*correspondances_standard(),
                             correspondance(SEANCE_ECONO, "code", "ABC", "Économétrie", "M2")],
-        "tarifs": [*tarifs_standard(), tarif("ABC", "Économétrie", "M2", 70)],
+        "tarifs": [*tarifs_standard(), tarif("ABC", "Économétrie", "M2", 23.45)],
     }
 
 
@@ -102,7 +102,7 @@ def ligne_historique(s: SeanceFictive, *, debut: Any, fin: Any, n_facture: str =
     return {
         "Date_log": "2026-10-31", "École": "ABC", "Période_facture": "Octobre 2026", "N°_Facture": n_facture,
         "Date_séance": datetime.strptime(s.jour, "%Y-%m-%d"), "Début": debut, "Fin": fin, "Durée_h": 3,
-        "Promotion": "M1", "Module / UE": "Statistiques", "Taux": 60, "Total HT": 180,
+        "Promotion": "M1", "Module / UE": "Statistiques", "Taux": 12.34, "Total HT": 37.02,
         "Summary calendrier verbatim": s.intitule,
     }
 
@@ -111,7 +111,7 @@ def historique(statut: str = "payée") -> dict[str, Any]:
     """Arguments d'`emettre_fictif` pour la facture historique R_ABC007 : lignes `Sessions` (heures
     vides pour hist-1, « 9h »–« 12h » pour hist-2) et ligne `Factures` au statut donné."""
     ligne = {"N° facture": N_HIST, "École": "ABC", "Période": "Octobre 2026", "Date d'émission": date(2026, 10, 31),
-             "Échéance": date(2026, 12, 15), "Total HT": 360, "Statut": statut}
+             "Échéance": date(2026, 12, 15), "Total HT": 74.04, "Statut": statut}
     if statut == "payée":
         ligne["Date d'envoi"] = date(2026, 11, 2)
         ligne["Date de paiement"] = date(2026, 11, 20)
@@ -181,12 +181,12 @@ def ecrire_piece_copiee(p: config.Profil, n_facture: str, seances_: Iterable[Sea
 
 def contrats_abc() -> dict[str, Any]:
     """Surcharges du MASTER de T-PRP-02 : deux contrats pour ABC (« Une facture par contrat »),
-    CT-0001 (Statistiques M1, 60 €/h) et CT-0002 (Économétrie M2, 70 €/h), et ECO sans contrat."""
+    CT-0001 (Statistiques M1, 12,34 €/h) et CT-0002 (Économétrie M2, 23,45 €/h), et ECO sans contrat."""
     return {
         "regles": [regle("ABC", **{"N° de contrat": "CT-0001", "Une facture par contrat": "oui"}),
                    regle("ABC", **{"N° de contrat": "CT-0002", "Une facture par contrat": "oui"}),
                    regle("ECO")],
-        "tarifs": [tarif("ABC", "Statistiques", "M1", 60, "CT-0001"), tarif("ABC", "Économétrie", "M2", 70, "CT-0002"),
+        "tarifs": [tarif("ABC", "Statistiques", "M1", 12.34, "CT-0001"), tarif("ABC", "Économétrie", "M2", 23.45, "CT-0002"),
                    tarif("ECO", "Économie", "L3", 45)],
         "correspondances": [correspondance("#ABC-M1-STATS", "code", "ABC", "Statistiques", "M1"),
                             correspondance(SEANCE_ECONO, "code", "ABC", "Économétrie", "M2"),
@@ -266,7 +266,7 @@ def champ(donnees: Mapping[str, Any] | None, nom: str) -> str:
 
 
 def nombre(texte: str) -> Decimal:
-    """Premier nombre d'un texte (« 3 », « 3.0 », « 2,5 », « 60 €/h »), en `Decimal`."""
+    """Premier nombre d'un texte (« 3 », « 3.0 », « 2,5 », « 12,34 €/h »), en `Decimal`."""
     trouve = re.search(r"-?\d+(?:[.,]\d+)?", str(texte))
     assert trouve, f"aucun nombre dans {texte!r}"
     return Decimal(trouve.group(0).replace(",", "."))

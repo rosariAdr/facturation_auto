@@ -172,7 +172,7 @@ def masquer_coordonnee(valeur: Any) -> Any:
 
     Seuls restent visibles ses premiers et ses derniers caractères, quatre au plus de chaque côté et
     jamais plus d'un quart de la valeur de chaque côté : la moitié au moins est masquée.
-    `💡 [proposé — à valider]` Ce quart règle les valeurs courtes : un BIC de 8 ou 11 caractères garde
+    Décidé (affichage seul) : ce quart règle les valeurs courtes : un BIC de 8 ou 11 caractères garde
     2 + 2 caractères visibles, un SIRET 3 + 3, un IBAN 4 + 4. Les espaces ne comptent pas et restent en
     place ; chaque caractère masqué devient « * ». `None` et le texte vide sont rendus tels quels.
     """

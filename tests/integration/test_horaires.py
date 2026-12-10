@@ -291,9 +291,9 @@ def test_t_hor_18_facture_emise_pas_dite_modifiee(tmp_path, monkeypatch, avant_f
 
 MATIN, APRES_MIDI = ("09:00", "12:30"), ("13:30", "17:00")
 MODULES = (  # (code, module, promotion, taux, jours de décembre, deux créneaux par jour)
-    ("#ABC-M1-A", "Module A : notions fondamentales du cours", "M1 S1", 60, (1, 3, 7, 9, 11), False),
-    ("#ABC-M2-B", "Module B : remise à niveau et exercices guidés", "M2 S1", 60, (14, 15), True),
-    ("#ABC-M2-C", "Module C : atelier de mise en pratique sur cas fictifs", "M2 S1", 60, (16,), True),
+    ("#ABC-M1-A", "Module A : notions fondamentales du cours", "M1 S1", 12.34, (1, 3, 7, 9, 11), False),
+    ("#ABC-M2-B", "Module B : remise à niveau et exercices guidés", "M2 S1", 12.34, (14, 15), True),
+    ("#ABC-M2-C", "Module C : atelier de mise en pratique sur cas fictifs", "M2 S1", 12.34, (16,), True),
     ("#ABC-M2-D", "Module D : synthèse et évaluation", "M2 S2", 65, (17, 18, 21), True),
 )
 
