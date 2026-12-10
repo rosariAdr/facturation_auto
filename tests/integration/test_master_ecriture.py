@@ -36,7 +36,7 @@ def _ecriture_master():
 def _ecrire_une_seance(master: Path):
     wb = load_workbook(master)
     wb["Sessions"].append([date(2026, 10, 1), "ABC", "Sept 2026", "R_ABC001", date(2026, 9, 15), "09:00",
-                           "12:30", 3.5, "M1 S1", "Module A", 60, 210, "#ABC-M1 Cours fictif"])
+                           "12:30", 3.5, "M1 S1", "Module A", 12.34, 43.19, "#ABC-M1 Cours fictif"])
     wb.save(master)
 
 

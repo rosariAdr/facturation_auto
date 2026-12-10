@@ -70,9 +70,9 @@ SPEC_COMPLETE = {
     "masquer_jour": True,
     "lignes": [
         {"promotion": "M1 S1", "libelle": "[2026][M1 S1][Module A][6H]",
-         "seances": [_seance("2026-09-15", 3, 90), _seance("2026-09-22", 3, 90)]},
+         "seances": [_seance("2026-09-15", 3, 34.56), _seance("2026-09-22", 3, 34.56)]},
         {"promotion": "M2 S1", "libelle": "[2026][M2 S1][Module B][1H30]",
-         "seances": [_seance("2026-09-23", 1.5, 60.5)]},
+         "seances": [_seance("2026-09-23", 1.5, 12.5)]},
     ],
 }
 
@@ -84,7 +84,7 @@ SPEC_MINIMALE = {
     "onglet": "R_ABC002 Oct 2026",
     "n_facture": "R_ABC002",
     "date_emission": "2026-10-31",
-    "lignes": [{"promotion": "M1 S1", "libelle": "Module A", "seances": [_seance("2026-10-06", 3.5, 90)]}],
+    "lignes": [{"promotion": "M1 S1", "libelle": "Module A", "seances": [_seance("2026-10-06", 3.5, 34.56)]}],
 }
 
 # Au-delà de 60 séances, des lignes sont insérées et le bas de facture descend d'autant (F-18).
@@ -935,11 +935,11 @@ def test_t_fac_18b_total_ht_arrondi_une_seule_fois():
     """T-FAC-18 — TOTAL HT = arrondi(Σ heures × taux), une seule fois, comme le `=SUM` du gabarit qui additionne des
     produits non arrondis : trois séances de 1 h à 0,005 € donnent 0.01 € par ligne et 0.02 € au total (ni 0.03,
     somme des lignes arrondies, ni 0.01, arrondi du float binaire avant le correctif). Garde : les montants de la
-    spec complète ne bougent pas (270.00, 270.00 et 90.75 ; total 630.75)."""
+    spec complète ne bougent pas (103.68, 103.68 et 18.75 ; total 226.11)."""
     facture = _module()
     complete = _apercu_des_groupes(facture, _spec())
-    assert _montants_affiches(complete) == [_colonne_montant(m) for m in ("270.00", "270.00", "90.75")], complete
-    assert "TOTAL HT     : 630.75 €" in complete.splitlines(), complete
+    assert _montants_affiches(complete) == [_colonne_montant(m) for m in ("103.68", "103.68", "18.75")], complete
+    assert "TOTAL HT     : 226.11 €" in complete.splitlines(), complete
 
     texte = _apercu_d_une_ligne(facture, [(1, 0.005)] * 3)
     assert _montants_affiches(texte) == [_colonne_montant("0.01")] * 3, texte
@@ -954,9 +954,9 @@ SPEC_SEANCES = {
     "n_facture": "R_ABC001",
     "date_emission": "2026-09-30",
     "lignes": [
-        {"promotion": "M1 S1", "libelle": "[2026][M1 S1][Module A][3H]", "seances": [_seance("2026-09-15", 3, 90)]},
+        {"promotion": "M1 S1", "libelle": "[2026][M1 S1][Module A][3H]", "seances": [_seance("2026-09-15", 3, 34.56)]},
         {"promotion": "M2 S1", "libelle": "[2026][M2 S1][Module B][6H]",
-         "seances": [_seance("2026-09-16", 2, 60), _seance("2026-09-17", 2, 60), _seance("2026-09-18", 2, 60)]},
+         "seances": [_seance("2026-09-16", 2, 12.34), _seance("2026-09-17", 2, 12.34), _seance("2026-09-18", 2, 12.34)]},
     ],
 }
 
@@ -1185,16 +1185,16 @@ def _taux_au_format(taux: str) -> str:
     return f" {taux:>6} € "
 
 
-@pytest.mark.parametrize(("taux", "affiche"), [(45.125, "45.13"), (60.555, "60.56")], ids=["45,125", "60,555"])
+@pytest.mark.parametrize(("taux", "affiche"), [(45.125, "45.13"), (23.455, "23.46")], ids=["45,125", "23,455"])
 def test_t_fac_18c_taux_affiche_arrondi_comme_le_montant(taux, affiche):
     """T-FAC-18c — sur une ligne de l'aperçu (étape 6, validation humaine), la colonne taux s'arrondit comme la colonne
     montant : en décimal à partir de la valeur écrite, la moitié vers le haut, au format inchangé. 1 h à 45,125 €
     s'affiche « 45.13 € | 45.13 € », comme dans la facture Excel. Avant : le taux se formatait sur le float binaire
-    (`{taux:>6.2f}` : 45,125 arrondi au pair, 60,555 qui vaut 60,55499… en binaire) et la ligne se contredisait
+    (`{taux:>6.2f}` : 45,125 arrondi au pair, 23,455 qui vaut 23,45499… en binaire) et la ligne se contredisait
     (« 45.12 € | 45.13 € »). Garde : les taux à deux décimales de la spec complète ne bougent pas."""
     facture = _module()
     complete = _apercu_des_groupes(facture, _spec())
-    assert _colonne_taux(complete) == [_taux_au_format(t) for t in ("90.00", "90.00", "60.50")], complete
+    assert _colonne_taux(complete) == [_taux_au_format(t) for t in ("34.56", "34.56", "12.50")], complete
 
     texte = _apercu_d_une_ligne(facture, [(1, taux)])
 
@@ -1211,7 +1211,7 @@ def test_t_fac_18d_total_heures_somme_decimale(heures, total):
     facture = _module()
     assert "TOTAL HEURES : 7.5h" in _apercu_des_groupes(facture, _spec()).splitlines()
 
-    texte = _apercu_d_une_ligne(facture, [(heures, 90)] * 3)
+    texte = _apercu_d_une_ligne(facture, [(heures, 34.56)] * 3)
 
     assert f"TOTAL HEURES : {total}h" in texte.splitlines(), texte
 

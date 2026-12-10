@@ -31,7 +31,7 @@ ENTITE = "ROSARI"
 EMISSION = date(2026, 12, 1)
 CONTRAT = "CT-EXEMPLE-0001"
 ECOLE = "ÉCOLE FICTIVE B"
-GROUPES = [("M1 S1", "Module A", [(date(2026, 11, 3), 3.5, 60), (date(2026, 11, 10), 3.5, 60)])]
+GROUPES = [("M1 S1", "Module A", [(date(2026, 11, 3), 3.5, 12.34), (date(2026, 11, 10), 3.5, 12.34)])]
 
 TOTAL_HT = "Total HT"
 NET_A_PAYER = "Net à payer :"

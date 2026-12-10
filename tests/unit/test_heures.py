@@ -58,7 +58,7 @@ TARIFS = [  # onglet `Tarifs` fictif, colonnes de MASTER_SCHEMA (dont `Notes` et
     {"École": "ABC", "Module / Matière": "Économétrie fictive", "Classe / Programme": "M1",
      "Taux HT/h": 52.5, "Notes": None, "Réf. contrat": None},
     {"École": "ABC", "Module / Matière": "Jury fictif", "Classe / Programme": "M2",
-     "Taux HT/h": 60, "Notes": "forfait de soutenance", "Réf. contrat": "CT-FICTIF-02"},
+     "Taux HT/h": 12.34, "Notes": "forfait de soutenance", "Réf. contrat": "CT-FICTIF-02"},
     {"École": "ECO", "Module / Matière": "Statistiques fictives", "Classe / Programme": "M1",
      "Taux HT/h": 40, "Notes": "", "Réf. contrat": "CT-FICTIF-03"},
 ]
@@ -444,9 +444,9 @@ def test_t_hrs_24_heures_et_taux_d_une_correspondance():
     taux_jury = _taux(ligne_jury["Clé tarif"])
     taux_journee = _taux(ligne_journee["Clé tarif"])
 
-    assert (heures_jury, taux_jury) == (7.5, 60.0)
+    assert (heures_jury, taux_jury) == (7.5, 12.34)
     assert (heures_journee, taux_journee) == (7.0, 45.0)
-    assert heures_jury * taux_jury + heures_journee * taux_journee == 765.0
+    assert heures_jury * taux_jury + heures_journee * taux_journee == 407.55
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -669,7 +669,7 @@ def test_t_hrs_36_taux_booleen_non_fini_ou_texte(taux):
     qui nomme la clé (VRAI ne vaut pas 1 €/h).
 
     Révisé par P-0b : le constat du MASTER réel (contrats des vagues 3 à 5, § 15) montre des taux
-    saisis en texte (« 60 €/h ») ; la décision du § 15 fait lire « 45 » et « 45,5 » comme des
+    saisis en texte (« 12 €/h ») ; la décision du § 15 fait lire « 45 » et « 45,5 » comme des
     nombres. Ces deux cas, refusés à l'origine, sont désormais couverts par T-HRS-41 ; ils sont
     remplacés ici par des textes qui restent refusés."""
     with pytest.raises(ValueError) as erreur:
@@ -734,14 +734,14 @@ def test_t_hrs_40_cle_mal_formee_jamais_un_taux_voisin(cle):
 #   `ValueError` qui cite les références ;
 # - `montant(h, t) = Decimal(repr(h)) * Decimal(repr(t))`, valeur exacte ;
 #   `arrondi_centime` : `ROUND_HALF_UP`, au centime ;
-# - § 15 : `Taux HT/h` est souvent du texte ; sont lus « 60 », « 60 € », « 60 €/h », « 60,5 €/h »,
-#   « 60.50 », espaces (insécables compris) tolérés ; tout autre texte, ou une cellule vide →
+# - § 15 : `Taux HT/h` est souvent du texte ; sont lus « 12 », « 12 € », « 12 €/h », « 12,5 €/h »,
+#   « 12.50 », espaces (insécables compris) tolérés ; tout autre texte, ou une cellule vide →
 #   `ValueError` qui nomme la clé tarif et la cellule ;
 # - § 15 : la colonne `École` de `Tarifs` porte parfois le libellé de l'école (onglet `Écoles`) ;
 #   un libellé inconnu donne une erreur qui nomme l'onglet, la ligne et la valeur.
 #
 # Lectures retenues (validées par Adrian le 28/11/2026) :
-# - « espaces tolérés » vaut aussi autour de « € » et de « / » (« 60 € / h ») ;
+# - « espaces tolérés » vaut aussi autour de « € » et de « / » (« 12 € / h ») ;
 # - un taux en texte nul (« 0 €/h ») reste refusé comme un taux nul ;
 # - la correspondance libellé → code de `Tarifs` passe par un argument nommé facultatif
 #   `ecoles=` (lignes de l'onglet `Écoles`) de `ligne_tarif` et de `taux_horaire` ; sans lui, rien
@@ -760,14 +760,14 @@ ECOLES = [
 @pytest.mark.parametrize(
     ("saisie", "attendu"),
     [
-        ("60", 60.0), ("60 €", 60.0), ("60 €/h", 60.0), ("60€/h", 60.0), ("60,5 €/h", 60.5), ("60.50", 60.5),
-        ("60 €/h", 60.0), (" 60,5 €/h ", 60.5), (" 60 € / h ", 60.0), ("45,75", 45.75),
+        ("12", 12.0), ("12 €", 12.0), ("12 €/h", 12.0), ("12€/h", 12.0), ("12,5 €/h", 12.5), ("12.50", 12.5),
+        ("12 €/h", 12.0), (" 12,5 €/h ", 12.5), (" 12 € / h ", 12.0), ("45,75", 45.75),
     ],
     ids=["entier", "euro", "euro-heure", "sans-espace", "virgule", "point", "insecable", "insecables-fines",
          "espaces-partout", "deux-decimales"],
 )
 def test_t_hrs_41_taux_saisi_en_texte(saisie, attendu):
-    """T-HRS-41 — décision du § 15 : un taux saisi en texte (« 60 €/h », forme du MASTER réel) se lit
+    """T-HRS-41 — décision du § 15 : un taux saisi en texte (« 12 €/h », forme du MASTER réel) se lit
     comme le nombre qu'il écrit, virgule ou point décimal, espaces insécables compris."""
     taux = _taux("ABC|Projet fictif|M1", TARIFS + [_ligne_projet(saisie)])
     assert taux == attendu
@@ -776,7 +776,7 @@ def test_t_hrs_41_taux_saisi_en_texte(saisie, attendu):
 
 @pytest.mark.parametrize(
     "saisie",
-    ["€/h", "à définir", "60 €/jour", "soixante €/h", "60-65 €/h", "60 €/h ou 65 €/h", "0 €/h", None, ""],
+    ["€/h", "à définir", "12 €/jour", "douze €/h", "12-15 €/h", "12 €/h ou 15 €/h", "0 €/h", None, ""],
     ids=["sans-chiffre", "a-definir", "par-jour", "en-lettres", "fourchette", "deux-taux", "nul", "None", "vide"],
 )
 def test_t_hrs_42_taux_en_texte_illisible_refuse(saisie):
@@ -825,7 +825,7 @@ def test_t_hrs_44_meme_taux_references_differentes():
 
 @pytest.mark.parametrize(
     ("heures", "taux", "attendu"),
-    [(3.5, 45.0, "157.5"), (1.13, 52.5, "59.325"), (0.1, 0.2, "0.02"), (7.5, 60, "450.0"), (2.25, 41.33, "92.9925")],
+    [(3.5, 45.0, "157.5"), (1.13, 52.5, "59.325"), (0.1, 0.2, "0.02"), (7.5, 12.34, "92.55"), (2.25, 41.33, "92.9925")],
 )
 def test_t_hrs_45_montant_exact(heures, taux, attendu):
     """T-HRS-45 — `montant(h, t)` = `Decimal(repr(h)) * Decimal(repr(t))` : la valeur exacte, sans

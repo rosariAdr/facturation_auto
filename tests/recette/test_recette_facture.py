@@ -120,7 +120,7 @@ def test_t_rec_02_deux_factures_dans_le_meme_classeur(racine_fictive, tmp_path):
     j = lambda n: date(2026, 11, n)  # noqa: E731
     _facture(
         wb, "R_TEST101 Nov 2026", "R_TEST101", fmt.get_destinataire("ECO", entite="ROSARI"),
-        [("B3", "Statistiques", [(j(n), 3.5, 60) for n in (3, 5, 12)]),
+        [("B3", "Statistiques", [(j(n), 3.5, 12.34) for n in (3, 5, 12)]),
          ("M1", "Régression", [(j(n), 7, 65) for n in (18, 19)])],
         ref_bon_commande="PO-TEST-101",
     )

@@ -633,7 +633,7 @@ def _lignes_fac() -> list[dict]:
         {"promotion": "M1 S1", "libelle": "[2026][M1 S1][Module A][3H]",
          "seances": [{"date": "2026-09-15", "heures": 3, "taux": 12.34}]},
         {"promotion": "M2 S1", "libelle": "[2026][M2 S1][Module B][6H]",
-         "seances": [{"date": f"2026-09-{jour}", "heures": 2, "taux": 60} for jour in (16, 17, 18)]},
+         "seances": [{"date": f"2026-09-{jour}", "heures": 2, "taux": 23.45} for jour in (16, 17, 18)]},
     ]
 
 

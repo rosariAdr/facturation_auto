@@ -76,7 +76,7 @@ def test_t_fmt_05_une_seance(racine_fictive):
     """T-FMT-05 — une séance : ligne 20 remplie, 21 à 79 masquées, formule correcte."""
     ws = fmt.clone_template(_classeur(), "TEST_1_SESSION", entite="ROSARI")
     fmt.apply_metadata(ws, n_facture="R_TEST005", date_emission=date(2026, 4, 30), entite="ROSARI")
-    groups = [("M1 S1", "Module A", [(date(2026, 3, 12), 3.5, 60)])]
+    groups = [("M1 S1", "Module A", [(date(2026, 3, 12), 3.5, 12.34)])]
     fmt.place_sessions(ws, ecole_name="ÉCOLE FICTIVE B", groups=groups, entite="ROSARI")
     pm = fmt.post_mortem(ws, entite="ROSARI")
     assert pm["n_facture"] == "R_TEST005"
@@ -85,7 +85,7 @@ def test_t_fmt_05_une_seance(racine_fictive):
     assert "30/04/2026" in str(pm["titre"])
     assert sum(1 for r in range(21, 80) if ws.row_dimensions[r].hidden) == 59
     assert ws.cell(row=20, column=13).value == 3.5
-    assert ws.cell(row=20, column=15).value == 60
+    assert ws.cell(row=20, column=15).value == 12.34
     assert ws.cell(row=20, column=17).value == "=O20*M20"
 
 
@@ -163,9 +163,9 @@ def _facture_17_seances(racine):
         return [(j(n), 3.5, taux, h) for n in jours for h in (matin, apres_midi)]
 
     groups = [
-        ("M1 S1", "Module A : notions fondamentales du cours", [(j(n), 3.5, 60, matin) for n in (9, 11, 15, 21, 28)]),
-        ("M2 S1", "Module B : remise à niveau et exercices guidés", deux_par_jour((16, 17), 60)),
-        ("M2 S1", "Module C : atelier de mise en pratique sur cas fictifs", deux_par_jour((18,), 60)),
+        ("M1 S1", "Module A : notions fondamentales du cours", [(j(n), 3.5, 12.34, matin) for n in (9, 11, 15, 21, 28)]),
+        ("M2 S1", "Module B : remise à niveau et exercices guidés", deux_par_jour((16, 17), 12.34)),
+        ("M2 S1", "Module C : atelier de mise en pratique sur cas fictifs", deux_par_jour((18,), 12.34)),
         ("M2 S2", "Module D : synthèse et évaluation", deux_par_jour((23, 24, 25), 65)),
     ]
     fmt.place_sessions(ws, ecole_name="ÉCOLE FICTIVE B", groups=groups, entite="ROSARI")

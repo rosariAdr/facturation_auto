@@ -267,7 +267,7 @@ def _facture(n: str, ecole: str, periode: str, contrat: str | None = None) -> di
 
 def test_t_dec_01_decision_classer_fait_facturer_sans_ecrire_correspondances(tmp_path):
     """T-DEC-01 — Une décision ponctuelle `classer` fait facturer le créneau au lancement suivant
-    (ligne « classée par décision », clé tarif, 1 h à 60 €), sans écrire dans `Correspondances` : MASTER
+    (ligne « classée par décision », clé tarif, 1 h à 12,34 €), sans écrire dans `Correspondances` : MASTER
     identique octet pour octet, ni sauvegarde, ni événement `correspondance`. Garde cassée : sans la
     décision, le créneau reste à classer d'un lancement à l'autre et n'est jamais facturé."""
     D = dec()
@@ -284,7 +284,7 @@ def test_t_dec_01_decision_classer_fait_facturer_sans_ecrire_correspondances(tmp
 
     assert CLE_REUNION not in cles_a_classer(apres)
     ligne = _ligne(apres, "ABC-2026-12", CLE_REUNION)
-    assert (ligne.classee_par, ligne.cle_tarif, ligne.heures, ligne.taux) == ("décision", CLE_TARIF_ABC, 1.0, 60.0)
+    assert (ligne.classee_par, ligne.cle_tarif, ligne.heures, ligne.taux) == ("décision", CLE_TARIF_ABC, 1.0, 12.34)
     assert p.master.read_bytes() == octets
     assert not _sauvegardes(p).exists()
     assert correspondances_ecrites(p) == []

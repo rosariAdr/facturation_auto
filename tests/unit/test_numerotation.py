@@ -131,7 +131,7 @@ ENTETES_FACTURES = [
 def _session(numero) -> list:
     """Ligne fictive de `Sessions`, colonnes dans l'ordre de MASTER_SCHEMA."""
     return [date(2026, 10, 1), "ABC", "Sept 2026", numero, date(2026, 9, 15), "09:00", "12:30", 3.5,
-            "M1 S1", "Module A", 60, 210, "#ABC-M1 Cours fictif"]
+            "M1 S1", "Module A", 12.34, 43.19, "#ABC-M1 Cours fictif"]
 
 
 def _empreinte(chemin) -> str:

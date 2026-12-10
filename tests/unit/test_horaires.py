@@ -30,7 +30,7 @@ SPEC = {
     "date_emission": "2026-09-30",
     "lignes": [
         {"promotion": "M1 S1", "libelle": "Module A",
-         "seances": [{"date": "2026-09-15", "heures": 3, "taux": 60}]},
+         "seances": [{"date": "2026-09-15", "heures": 3, "taux": 12.34}]},
     ],
 }
 
@@ -49,9 +49,9 @@ def _detail(spec: dict) -> list[str]:
 def test_t_hor_01_groupes_avec_et_sans_horaire():
     """T-HOR-01 — une séance sans horaire donne (date, heures, taux), exactement comme avant F-27b ; avec un
     horaire, (date, heures, taux, horaire), la forme que `place_sessions` et `verifier_facture` acceptent."""
-    assert facture.construire_groupes(SPEC["lignes"]) == [("M1 S1", "Module A", [(date(2026, 9, 15), 3.0, 60.0)])]
+    assert facture.construire_groupes(SPEC["lignes"]) == [("M1 S1", "Module A", [(date(2026, 9, 15), 3.0, 12.34)])]
     assert facture.construire_groupes(_spec(horaire="14:00–16:15")["lignes"]) == [
-        ("M1 S1", "Module A", [(date(2026, 9, 15), 3.0, 60.0, "14:00–16:15")])]
+        ("M1 S1", "Module A", [(date(2026, 9, 15), 3.0, 12.34, "14:00–16:15")])]
     assert facture.construire_groupes(_spec(horaire=None)["lignes"]) == facture.construire_groupes(SPEC["lignes"])
 
 
@@ -75,17 +75,17 @@ def test_t_hor_03_horaire_absent_ou_texte_accepte(tmp_path, seance):
 
 def test_t_hor_04_apercu_sans_horaire_inchange():
     """T-HOR-04 — l'aperçu d'une spec sans horaire est celui d'avant F-27b, caractère pour caractère."""
-    assert _detail(SPEC) == ["  | 15/09/2026 | M1 S1        | Module A |   3.0h |  60.00 € |    180.00 €"]
+    assert _detail(SPEC) == ["  | 15/09/2026 | M1 S1        | Module A |   3.0h |  12.34 € |     37.02 €"]
 
 
 def test_t_hor_05_apercu_montre_l_horaire():
     """T-HOR-05 — l'aperçu, qu'Adrian valide, montre l'horaire après la date ; plusieurs horaires d'une même
     ligne (regroupement « jour ») sont séparés d'une virgule ; les colonnes restent alignées."""
     assert _detail(_spec(horaire="14:00–16:15")) == [
-        "  | 15/09/2026 14:00–16:15 | M1 S1        | Module A |   3.0h |  60.00 € |    180.00 €"]
+        "  | 15/09/2026 14:00–16:15 | M1 S1        | Module A |   3.0h |  12.34 € |     37.02 €"]
     spec = _spec(horaire="09:00–12:00\n13:00–16:00")
-    spec["lignes"][0]["seances"].append({"date": "2026-09-16", "heures": 3, "taux": 60, "horaire": "09:00–12:00"})
+    spec["lignes"][0]["seances"].append({"date": "2026-09-16", "heures": 3, "taux": 12.34, "horaire": "09:00–12:00"})
     assert _detail(spec) == [
-        "  | 15/09/2026 09:00–12:00, 13:00–16:00 | M1 S1        | Module A |   3.0h |  60.00 € |    180.00 €",
-        "  | 16/09/2026 09:00–12:00              | M1 S1        | Module A |   3.0h |  60.00 € |    180.00 €",
+        "  | 15/09/2026 09:00–12:00, 13:00–16:00 | M1 S1        | Module A |   3.0h |  12.34 € |     37.02 €",
+        "  | 16/09/2026 09:00–12:00              | M1 S1        | Module A |   3.0h |  12.34 € |     37.02 €",
     ]
