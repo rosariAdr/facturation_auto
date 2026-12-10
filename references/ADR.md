@@ -817,7 +817,7 @@ Les recettes sur copie des 30/11 et 01/12/2026 ont laissé des décisions à Adr
 ## ADR038 — Facture d'une école rangée dans le classeur d'un autre dossier
 
 **Date** : 2026-12-03
-**Statut** : Acté ; précise le critère de F-28 accepté par l'ADR037 (D7) ; le refus quand plusieurs classeurs portent la série est `💡 [proposé — à valider]`
+**Statut** : Acté ; précise le critère de F-28 accepté par l'ADR037 (D7) ; le refus quand plusieurs classeurs portent la série est décidé (validé par délégation d'Adrian le 10/12/2026)
 
 ### Contexte
 Le critère de F-28 accepté le 02/12/2026 voulait que l'émission refuse de créer un classeur quand un autre classeur de l'entité porte déjà des factures de l'école. Pendant F-28, le cas s'est précisé : une école sans classeur à elle, dont un onglet de sa série (ex. fictif `R_ABC009`) est rangé dans le classeur d'une autre école. Adrian a tranché le 03/12/2026.
@@ -825,7 +825,7 @@ Le critère de F-28 accepté le 02/12/2026 voulait que l'émission refuse de cr�
 ### Décision
 - Une facture d'une école ne devrait pas se trouver dans le classeur d'une autre école. Si le cas se présente, la nouvelle facture entre dans le classeur qui porte déjà la série, à la suite (`R_ABC010` après `R_ABC009`), et son PDF à côté. Aucun second classeur n'est créé.
 - Une alerte, non bloquante, s'affiche dans l'aperçu et à l'émission : ce qui a été trouvé, ce qui a été fait, ce qu'il faut trancher (renseigner la colonne « Dossier » de l'école, ou déplacer l'onglet s'il est mal rangé). Elle est notée dans le journal de l'émission.
-- `💡 [proposé — à valider]` Si plusieurs classeurs d'autres dossiers portent la série, l'outil refuse et ne choisit pas.
+- Décidé (validé par délégation d'Adrian le 10/12/2026) : Si plusieurs classeurs d'autres dossiers portent la série, l'outil refuse et ne choisit pas.
 
 ### Conséquences
 - Critère de F-28 mis à jour dans `references/ROADMAP.md` ; code livré par F-28 (PR n° 35).
@@ -841,7 +841,7 @@ Le critère de F-28 accepté le 02/12/2026 voulait que l'émission refuse de cr�
 ## ADR039 — Tranches horaires : couverture d'une tranche, séance entamée en file à classer
 
 **Date** : 2026-12-03
-**Statut** : Acté (03/12/2026), décision d'Adrian ; précise D3 de l'ADR037. La syntaxe de la colonne « Tranches » et sa combinaison avec la colonne « Mode heures » de `Correspondances` restent `💡 [proposé — à valider]`
+**Statut** : Acté (03/12/2026), décision d'Adrian ; précise D3 de l'ADR037. La syntaxe de la colonne « Tranches » et sa combinaison avec la colonne « Mode heures » de `Correspondances` sont décidées (validées par délégation d'Adrian le 10/12/2026)
 
 ### Contexte
 D3 (ADR037) veut que les bornes et la valeur des tranches d'une école se lisent dans une colonne de `Règles_facturation`, que chaque tranche couverte compte pour sa valeur, et qu'une séance plus courte qu'une tranche, ou hors tranche, aille dans la file à classer. Pendant F-13b, deux points restaient ouverts : ce que veut dire « couvrir », et le sort d'une séance qui couvre une tranche et en entame une autre sans la couvrir (exemple fictif : séance de 9 h à 12 h, tranches `09:00-11:00=2` et `11:15-13:15=2`). Ce second point change les heures facturées (2 h, ou rien tant qu'Adrian n'a pas classé la séance). Adrian a tranché le 03/12/2026.
@@ -852,7 +852,7 @@ D3 (ADR037) veut que les bornes et la valeur des tranches d'une école se lisent
 - Une séance couvre une tranche si elle commence au plus tard au début de la tranche et finit au plus tôt à sa fin, heures de l'agenda. Chaque tranche couverte compte pour sa valeur, quelle que soit la durée d'agenda ; deux tranches couvertes en comptent deux ; le temps d'agenda hors des tranches ne compte pas (avec `09:00-11:00=2 ; 11:15-13:15=2`, des séances de 9 h de 2 h 15 et de 4 h 30 comptent 2 h et 4 h).
 - Une séance qui ne couvre aucune tranche va dans la file à classer, jamais à zéro heure.
 - Une séance qui entame une tranche sans la couvrir va dans la file à classer, même si elle en couvre une autre : l'outil ne découpe jamais une séance de lui-même. Finir à l'heure où une tranche commence, ou commencer à l'heure où elle finit, n'est pas l'entamer.
-- `💡 [proposé — à valider]` Une séance qui ne finit pas le jour où elle commence (au-delà de minuit, de 22 h à 1 h, ou un seul événement du lundi au mardi) va dans la file à classer, raison « au-delà de minuit » : les tranches ne se placent que sur le jour où la séance commence, et l'outil ne la découpe jamais ni ne la facture en partie. Finir à minuit pile ne dépasse pas (constat de la revue de la PR #38, 07/12/2026).
+- Décidé (validé par délégation d'Adrian le 10/12/2026) : Une séance qui ne finit pas le jour où elle commence (au-delà de minuit, de 22 h à 1 h, ou un seul événement du lundi au mardi) va dans la file à classer, raison « au-delà de minuit » : les tranches ne se placent que sur le jour où la séance commence, et l'outil ne la découpe jamais ni ne la facture en partie. Finir à minuit pile ne dépasse pas (constat de la revue de la PR #38, 07/12/2026).
 
 ### Conséquences
 - Code livré par F-13b : `heures.tranches_couvertes` et `heures.tranches_entamees`, `heures.depasse_minuit`, raisons « hors tranche », « tranche entamée » et « au-delà de minuit » de la file à classer (`classement.py`), lecture de la colonne par `regles.lire_tranches` et `regles.tranches_de_l_ecole`.

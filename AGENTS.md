@@ -8,11 +8,15 @@
 
 ## 0. Règles pour les agents (Claude & Codex)
 
-- **AGENTS.md fait foi.** Si une info manque (une règle, un choix d'archi, une valeur métier), **demander — ne jamais inventer**. Toute proposition de comblement est taguée `💡 [proposé — à valider]` dans la doc ou la PR.
+- **AGENTS.md fait foi.** Si une **valeur métier** manque (taux, montant, coordonnée, règle d'un client, contenu destiné à un tiers), **demander — ne jamais inventer**.
+- **Décisions : l'agent tranche le mineur, Adrian garde le majeur** (décidé par Adrian le 10/12/2026, pour qu'il n'ait plus de décisions mineures à prendre).
+  - **L'agent décide seul**, sans question ni 💡, tout choix réversible et sans effet métier : nommage, structure du code, format d'un message ou d'un affichage, seuils et valeurs techniques, tests, outillage, CI, découpage des lots et des PR, ordre des tickets, comportement prudent devant un cas limite (refuser plutôt que deviner). Il l'écrit en une ligne dans la PR ou la doc (« Décidé : … ») ; la revue du lot peut le revoir.
+  - **Adrian décide** : ce qui change l'argent, les données réelles ou ce qu'un tiers reçoit (taux, montants, mentions légales, contenu d'un document envoyé), une action irréversible ou hors dépôt (écriture dans de vraies données, envoi, suppression), une règle non négociable du §7, le périmètre visible d'une fonctionnalité, `main`, les tags et les releases. Ces questions-là sont taguées `💡 [proposé — à valider]` et regroupées en **une seule liste par vague**.
+  - Dans le doute, l'agent prend l'option la plus prudente et réversible, la note « Décidé », et continue.
 - **Un agent = un ticket = une branche à la fois.** Deux agents ne travaillent jamais sur les mêmes fichiers en parallèle.
 - **Revue croisée.** Faire relire le diff d'un agent par l'autre (ex. `/code-review` côté Claude) avant d'ouvrir la PR.
-- **Commits : l'agent propose, le dev commite.** L'agent rédige le message de commit ; le dev le valide et commite lui-même (GitKraken). **Aucun footer `Co-Authored-By`.**
-- **Jamais** de commit direct sur `main`/`dev`, **jamais** de `push`/`merge`/`tag` par un agent sans demande explicite.
+- **Git : l'agent gère jusqu'à `dev`** (décidé par Adrian) : commit, push, PR et fusion en squash vers `dev` une fois la porte et la CI vertes. **Aucun footer `Co-Authored-By`.**
+- **Jamais** de commit direct sur `main`/`dev` ; `dev → main` et les tags restent à Adrian (l'agent propose).
 
 ### Plusieurs agents en parallèle
 
@@ -129,7 +133,7 @@ Les règles ci-dessus sont du *contexte* qu'un agent peut ne pas suivre. Pour le
 
 - **Pre-commit** : formatage + lint des fichiers indexés (outil et état : §7).
 - **`/code-review`** (Claude Code) avant chaque PR — il lit ce fichier et `CLAUDE.md`.
-- `💡 [proposé]` **Hook `PreToolUse`** pour imposer les règles dures : bloquer `git push` sur `main`/`dev`, refuser un nom de branche hors convention, et **exiger la porte verte avant un commit/merge**. (`/hooks` ou `.claude/settings.json`.)
+- *Idée, non engagée* : **Hook `PreToolUse`** pour imposer les règles dures : bloquer `git push` sur `main`/`dev`, refuser un nom de branche hors convention, et **exiger la porte verte avant un commit/merge**. (`/hooks` ou `.claude/settings.json`.)
 - **CI** : exécute la même commande `porte` à chaque PR (état : §7).
 
 ---
@@ -142,10 +146,10 @@ Les règles ci-dessus sont du *contexte* qu'un agent peut ne pas suivre. Pour le
 - **Stack** : Python ≥ 3.11, paquet `facturation-auto` (commande `facturation`), `openpyxl`, `Pillow` (sans lui, openpyxl perd sans prévenir les images d'un classeur qu'il réenregistre), `icalendar` et `recurring-ical-events` (lecture de l'agenda, F-10) ; LibreOffice pour le PDF. Installation : `python -m pip install -e ".[dev]"`.
 - **Branche stable** : `main`. Intégration sur `dev`, créée depuis `main` le 17 novembre 2026. Ce modèle remplace l'ancien `main` / `develop` / `feature/*` ; `origin/develop`, identique à `main`, ne sert plus.
 - **IDs de ticket** : `F-xx` fonctionnalité (critères dans `references/ROADMAP.md`, statuts dans Notion), `T-XXX-NN` test, `ADRxxx` décision (`references/ADR.md`, dernier attribué : ADR039), `Qx` question ouverte. Branche : `feat/F-18-gabarit`.
-- **Porte** : `python -m pytest` — toute la banque (marqueurs `unit`, `integration`, `regression`, `recette`, `e2e`), environ une minute et demie en CI et sur un poste rapide (96 s mesurées le 18 novembre 2026), de 1 min 20 à 3 min 30 sur le PC d'Adrian selon l'état du poste (77 s et 214 s le 23 novembre 2026, sur le code de `dev` en 50f0c42). `xfail_strict` : un défaut connu marqué `xfail` qui se met à passer fait échouer la suite, pour rappeler de retirer le marqueur. `💡 [proposé]` y ajouter `ruff check` + `ruff format --check` derrière un `scripts/porte.py`.
+- **Porte** : `python -m pytest` — toute la banque (marqueurs `unit`, `integration`, `regression`, `recette`, `e2e`), environ une minute et demie en CI et sur un poste rapide (96 s mesurées le 18 novembre 2026), de 1 min 20 à 3 min 30 sur le PC d'Adrian selon l'état du poste (77 s et 214 s le 23 novembre 2026, sur le code de `dev` en 50f0c42). `xfail_strict` : un défaut connu marqué `xfail` qui se met à passer fait échouer la suite, pour rappeler de retirer le marqueur. *Idée, non engagée* : y ajouter `ruff check` + `ruff format --check` derrière un `scripts/porte.py`.
 - **E2E** : Playwright via `pytest-playwright`, marqueur `e2e` déjà déclaré — **à partir du lot 2** (l'appli). Rien d'installé avant.
 - **CI** : `.github/workflows/tests.yml` rejoue la banque à chaque PR et à chaque push sur `main`, `dev`, `feat/**`, `fix/**` et `chore/**` (rendu PDF sauté si LibreOffice est absent) — c'est déjà l'équivalent de la porte. Un push sur `main` ou `dev` la rejoue sous Windows et Ubuntu, avec Python 3.11 et 3.12 ; une PR ou une branche de travail, sous Windows et Python 3.12 seulement, la configuration du poste (voir « Process allégé »).
-- **Pre-commit** : aucun. `💡 [proposé]` `pre-commit` + `ruff`.
+- **Pre-commit** : aucun. *Idée, non engagée* : `pre-commit` + `ruff`.
 - **Revue (décidée par Adrian le 03/12/2026)** :
   - **Chaque PR → `dev`** reçoit une revue courte : un relecteur (ou `/code-review`, niveau moyen) lit le diff au regard du critère du ticket, sans agents de vérification ; l'agent qui fusionne vérifie lui-même chaque constat dans le code.
   - **Seuls bloquent** une sortie fausse, une régression ou une règle de ce fichier enfreinte. Les tests manquants, formulations et défauts antérieurs à la PR vont dans le journal de bord (Notion), sous « À reprendre à la revue du lot », sans aller-retour avec la session.
@@ -158,7 +162,7 @@ Les règles ci-dessus sont du *contexte* qu'un agent peut ne pas suivre. Pour le
   - **Porte** : pendant le développement, seuls les tests touchés (`pytest -k`, fichiers visés) ; la banque complète une fois avant le push, puis la CI.
   - **Revue** : courte par défaut ; renforcée (montants, numérotation, écriture dans le MASTER ou un classeur) par un seul relecteur, constats vérifiés par l'agent qui fusionne.
   - **Notion** : mis à jour une fois par vague (fiches, journal), pas à chaque PR.
-  - **💡** : une seule liste à valider par Adrian à la fin de chaque vague.
+  - **💡** : seulement pour les décisions majeures (§0), en une seule liste à la fin de chaque vague ; le mineur est « Décidé » par l'agent.
   - **Recette** : à la fin d'un lot, sur une copie des vraies données (pour le lot 1 : la facturation de décembre), hors dépôt.
 - **Scopes de commit** (relevés dans l'historique et complétés) : `format`, `gabarit`, `profil`, `agenda`, `master`, `cli`, `pdf`, `tests`, `ci`, `git`, et `lotN` pour le livrable d'un lot. Messages **en français**.
 - **Règles non négociables** :
