@@ -1,6 +1,6 @@
 # ROADMAP — Lots, critères de sortie et fonctionnalités
 
-**Dernière mise à jour** : 2026-12-10
+**Dernière mise à jour** : 2026-12-11
 
 > Ce fichier fait foi pour le découpage en lots, les critères de sortie et les critères d'acceptation des fonctionnalités (ADR025). Le **statut** de chaque fonctionnalité (à faire, en cours, bloqué, fait) et les derniers résultats de tests vivent dans Notion (base « Fonctionnalités », « Banque de tests »).
 >
@@ -34,7 +34,7 @@ Ce qui est disponible aujourd'hui, et ce qui ne l'est pas : `README.md`, section
 > **Note du 10/12/2026 (ADR040).** Le lot 2 est renommé **« Jonction LLM »** : un LLM, sur le PC d'Adrian, fait le lien entre l'agenda, la fiche de l'entrepreneur, les règles des écoles, les contrats et les bons de commande, en choisissant parmi des lignes du MASTER ; le code calcule toujours. Il n'y a plus d'appli : **F-30** (application .exe) est abandonné et la phase de design ci-dessous n'a plus d'objet. **F-33** (tests Playwright) est gardé et recentré le 11/12/2026 sur la page de suivi et un parcours complet sur données fictives. Le tableau de suivi reste prévu, en page HTML régénérée par le moteur, branchée à une base Notion pour la traçabilité. Les lignes du tableau des lots, les actions de l'appli et les critères ci-dessous restent tels qu'écrits, pour l'historique ; leurs critères seront repris par ticket.
 >
 > Nouvelles fonctionnalités, critères à écrire :
-> - **Lot 2 — Jonction LLM** : **F-60** fiches école proposées par le LLM ; **F-61** sorties JSON et fichier de décisions ; **F-62** skill pilote ; **F-63** lecture continue des contrats ; **F-64** jeu d'essai des mois passés ; **F-65** suivi des bons de commande ; **F-66** relances de paiement en brouillon ; **F-67** source unique des taux ; **F-68** registre recopié dans Notion.
+> - **Lot 2 — Jonction LLM** : **F-60** fiches école proposées par le LLM ; **F-61** sorties JSON et fichier de décisions ; **F-62** skill pilote ; **F-63** lecture continue des contrats ; **F-64** jeu d'essai des mois passés (rejeu automatique, fait le 11/12/2026) ; **F-65** suivi des bons de commande ; **F-66** relances de paiement en brouillon ; **F-67** source unique des taux ; **F-68** registre recopié dans Notion ; **F-70** mois de référence fictifs (fait le 11/12/2026).
 > - **Lot 3 — Parv** : **F-43** règles manquantes pour KAUR.
 > - **Lot 4 — Plus tard** : **F-53** ajout d'école guidé ; **F-54** offre et licence.
 
@@ -148,6 +148,8 @@ Deux passes sur une copie locale des vraies données, avec le code de `dev` du 3
 | F-35 | Tableau de bord de suivi (nouveau, 23/11) | Important | Vue des factures émises, envoyées, payées et échues, par école et par mois, lue dans le registre des factures. |
 | F-65 | Suivi des bons de commande (11/12/2026) | Important | La page de suivi montre, par bon de commande, les heures commandées, facturées et restantes, sans alerte. |
 | F-62 | Skill pilote (nouveau, 11/12/2026) | Important | Le LLM rejoue un mois passé seul jusqu'à l'aperçu en suivant le skill, sans écrire de montant. Skill : `.claude/skills/pilote-facturation/SKILL.md`. |
+| F-64 | Rejeu des mois passés (11/12/2026) | Important | `facturation rejouer figer --mois AAAA-MM` fige, sans écrire dans le MASTER, les attendus des factures émises du mois (N°, école, séances, heures, taux, échéance, total) sous `<racine>/<ENTITE>/_recette/attendus/`, hors dépôt, sans écraser un fichier existant sauf `--remplacer` ; `facturation rejouer --mois AAAA-MM [--decisions F] [--json]` prépare le mois sur une copie hors de tout dépôt git, jusqu'à l'aperçu (jamais de validation ni d'émission), compare chaque brouillon aux attendus et écrit un rapport sous `_recette/rapports/` où chaque écart a une nature et une cause probable ; code 0 identique, 5 écarts, 6 attendus absents ; le MASTER réel garde son empreinte et la vraie racine ne reçoit que le rapport ; aucun IBAN, BIC ni SIRET affiché. **Fait le 11/12/2026** : `facturation/rejeu.py`, `facturation/commandes/rejouer.py`. |
+| F-70 | Mois de référence fictifs (nouveau, 11/12/2026) | Important | Sur des mois complets fictifs émis par le parcours de l'outil (jury au forfait 7 h → 7,5 h, mode tranches, école à bon de commande avec une facture par ligne, délai « le 15 du mois suivant », cours ajouté en cours d'année sous le même contrat et le même bon de commande), `rejouer figer` puis `rejouer` donnent zéro écart ; un taux, une règle d'heures, une correspondance, un délai ou un N° changés dans la copie donnent l'écart attendu. **Fait le 11/12/2026** : `tests/recette/mois/`. |
 
 ### Lot 3 — Parv
 

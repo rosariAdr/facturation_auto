@@ -159,18 +159,25 @@ l'utilisateur.
 
 ## Rejouer un mois passé (F-64)
 
-But : vérifier, sans toucher aux vraies données, que le pilote retrouve les factures déjà émises.
+But : vérifier, sans toucher aux vraies données, que le moteur retrouve les factures déjà émises. Les
+mois rejoués forment une suite de non-régression : à relancer après chaque mise à jour de l'outil ou du
+MASTER.
 
-1. **Copier** le dossier de l'entité hors Drive et hors de tout dépôt git (le moteur refuse une
-   racine dans un dépôt), avec un profil de copie comme au § 4.
-2. Dans la copie, **retirer les lignes `Sessions` du mois** rejoué. Si la préparation montre encore
-   ce mois dans `deja_emises` ou le blocage « période déjà facturée hors outil », retirer aussi, dans
-   la copie seulement, les lignes du mois dans `Factures` et ses pièces sous `_sorties/emissions/`.
-3. `facturation preparer --mois AAAA-MM --json --profil <profil de copie>`, puis traiter la file
-   comme aux § 2 et 3, sur la copie (`facturation classer --json`, `facturation decisions appliquer`,
-   chaque commande avec `--profil <profil de copie>`).
-4. **Comparer** chaque brouillon de la copie à la facture émise (`facturation registre --json --mois
-   AAAA-MM` sur le vrai profil, et le PDF) : école, période, séances, totaux. Lister les écarts et
-   leur cause probable (règle manquante, décision différente), sans rien corriger dans le vrai MASTER.
-5. On s'arrête à l'aperçu : ni `valider` ni `emettre` sur la copie. Critère (F-62) : le mois est
-   rejoué seul jusqu'à l'aperçu, sans écrire de montant.
+1. **Figer une fois** les attendus du mois (lecture seule du MASTER, du registre et des pièces) :
+   `facturation rejouer figer --mois AAAA-MM`. Ils vont dans `_recette/attendus/<AAAA-MM>.json`, à côté
+   des données, hors du dépôt ; un fichier déjà figé n'est remplacé qu'avec `--remplacer`.
+2. **Rejouer** : `facturation rejouer --mois AAAA-MM --json`. Le moteur copie le dossier de l'entité hors
+   de tout dépôt git, retire dans la copie seulement les traces des factures du mois, prépare le mois sur
+   la copie avec l'agenda du profil, puis compare chaque brouillon aux attendus. Les décisions déjà
+   prises pour ce mois restent dans la copie.
+3. **Rejeu par le pilote** (critère de F-62) : écrire un fichier de décisions sur les questions de la
+   copie (`--garder-copie`, puis `facturation classer --json` avec un profil de copie), ou partir de
+   `facturation decisions journal --mois AAAA-MM`, puis
+   `facturation rejouer --mois AAAA-MM --decisions decisions.json --json` : le fichier remplace les
+   décisions du mois dans la copie.
+4. **Lire le rapport** (`_recette/rapports/<AAAA-MM>_<horodatage>.json`) : code 0 identique, 5 écarts,
+   6 attendus absents. Chaque écart porte sa nature (séance manquante, en trop, non reconnue, heures,
+   taux, total, numéro, échéance, contrat, bon de commande, blocage, école sans brouillon) et une cause
+   probable. Les présenter à l'utilisateur sans rien corriger dans le vrai MASTER.
+5. Le rejeu s'arrête à l'aperçu : il ne valide ni n'émet jamais, et n'écrit dans la vraie racine que son
+   rapport.
