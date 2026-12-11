@@ -34,7 +34,10 @@ Lectures retenues (Décidé : choix mineurs, `AGENTS.md` §0, règle du 10/12/20
 - le journal de la tâche porte un nom fixe à côté du profil : deux profils d'un même dossier le
   partagent, et chaque entité n'y lit que ses propres événements (ADR001) ;
 - les règles du MASTER ne sont lues que si la décision en a besoin (avant le jour de préparation,
-  mois non préparé) : un jour sans action ne lit pas la racine, qui peut être absente ;
+  mois non préparé) : un jour sans action ne lit pas la racine pour décider, qui peut être absente ;
+- chaque déclenchement rafraîchit d'abord l'export des taux (`refresh_rates_export`, F-67) : il lit le
+  MASTER, écrit `_sorties/taux/taux.json` et journalise un événement `export_taux` ; un échec (racine
+  absente comprise) est journalisé sans notification et n'empêche jamais le reste de la tâche ;
 - les compteurs facultatifs (factures échues de F-25, signalements de F-23) valent 0 s'ils sont
   illisibles : la notification de préparation ou de rappel part quand même ;
 - un jour sans action ne télécharge pas l'agenda et ne notifie rien (code 0) ; un jour avec une
@@ -346,6 +349,26 @@ def _derouler(profil: Profil, *, maintenant: datetime, contenu_ics: bytes | None
     return 3 if reste.en_attente or reste.a_classer or echues or signalements else 0
 
 
+def refresh_rates_export(profil: Profil, *, now: datetime, noter: Callable[..., None]) -> bool:
+    """Rafraîchit `_sorties/taux/taux.json` (F-67) et journalise un événement `export_taux`.
+
+    Étape de chaque déclenchement, avant la décision du jour : elle ne lève jamais et ne notifie
+    rien ; un échec (racine absente, MASTER ouvert ou illisible, `Tarifs` ignoré) est journalisé
+    avec son message et laisse le reste de la tâche se dérouler. Rend vrai si le fichier est écrit.
+    """
+    from facturation import rates
+
+    try:
+        fichier, export = rates.refresh_export(profil, now=now)
+    except Exception as exc:  # noqa: BLE001 — l'export des taux n'empêche jamais la tâche
+        noter("export_taux", statut=ECHEC, fichier=None, nb_taux=None,
+              erreur=masquer_secrets(str(exc)) or type(exc).__name__)
+        return False
+    noter("export_taux", statut=OK, fichier=str(fichier), nb_taux=len(export.rates),
+          erreur=f"{export.unreadable} taux illisible(s)" if export.unreadable else None)
+    return True
+
+
 def executer_tache(profil_chemin: Path | None = None, *, maintenant: datetime | None = None,
                    notifier: Callable[[str, str], bool] | None = None,
                    attendre: Callable[[float], None] = time.sleep,
@@ -394,6 +417,7 @@ def executer_tache(profil_chemin: Path | None = None, *, maintenant: datetime | 
         else:
             contexte["entite"] = profil.entite
             instant = maintenant or datetime.now(ZoneInfo(profil.fuseau))  # `maintenant` reste l'horloge injectée
+            refresh_rates_export(profil, now=instant, noter=noter)
             code = _derouler(profil, maintenant=instant, contenu_ics=contenu_ics, attendre=attendre,
                              actions=actions, noter=noter, avertir=avertir)
     except BaseException as exc:  # noqa: BLE001 — la tâche planifiée ne lève jamais

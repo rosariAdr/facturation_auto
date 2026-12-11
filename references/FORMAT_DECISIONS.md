@@ -23,7 +23,7 @@ Enveloppe commune :
 | Champ | Contenu |
 |---|---|
 | `version_format` | `1` |
-| `commande` | `preparer`, `apercu`, `classer`, `registre`, `signalements`, `decisions`, `brouillons` |
+| `commande` | `preparer`, `apercu`, `classer`, `registre`, `signalements`, `decisions`, `brouillons`, `taux` |
 | `entite` | entité du profil |
 | `code` | code de retour de la commande (0, 3, 4, 1…) |
 | `erreur` | seulement en cas d'erreur : le message, écrit aussi sur la sortie d'erreur |
@@ -34,9 +34,10 @@ Conventions : dates et horodatages en ISO 8601, montants en texte décimal (`"11
 |---|---|
 | `preparer --json`, `apercu --json` | `mois`, `prepare_le`, `dossier`, `a_faire` (lignes de « À FAIRE »), `brouillons` (identifiant, `numero_court`, école, statut, état de validation, période, contrat, bon de commande, échéance, numéro probable, totaux, empreinte, blocages, avertissements, `lignes`), `a_classer`, `deja_facturees`, `exclues`, `ecoles_sans_regle`, `ecoles_non_preparees`, `deja_emises` |
 | `classer --json` | les **questions du moteur** (§ 3) ; aucune question posée, rien n'est écrit |
-| `registre --json` | `vue: "tableau"`, `aujourd_hui`, `filtres`, `factures` (une par ligne, avec `statut`, `retard_jours`, `anomalies`), `echues`, `anomalies` ; avec `--trous` : `vue: "trous"`, `trous`, `registre_vide` |
+| `registre --json` | `vue: "tableau"`, `aujourd_hui`, `filtres`, `factures` (une par ligne, avec `cle`, `entite`, `empreinte` de la ligne Notion (§ 10), `statut`, `retard_jours`, `anomalies`), `echues`, `anomalies` ; avec `--trous` : `vue: "trous"`, `trous`, `registre_vide` ; avec `--notion` : `vue: "notion"` (§ 10) |
 | `signalements --json` | `ouverts`, `tous`, `signalements` (état, suite, commentaire, description, puis les champs du signalement) |
 | `brouillons --json` | brouillons de mail des factures, ou relances (§ 7) |
+| `taux --json` | taux de l'onglet `Tarifs` du MASTER (§ 9) |
 
 ## 3. Questions du moteur (`facturation classer --json`)
 
@@ -306,3 +307,68 @@ Chaque écart : `nature`, `gravite` (`écart`, qui fait rendre 5, ou `info`), `d
 | 2 | erreur d'usage |
 
 Décidé (F-64) : sans `--decisions`, les décisions déjà prises pour le mois restent dans la copie ; avec `--decisions`, le fichier les remplace (son champ `preparation` est ignoré, la préparation de la copie étant neuve). Dans la copie, le MASTER est réenregistré en valeurs ; sauvegardes, PDF, verrous, `_recette/` et `agenda.secret` ne sont pas copiés.
+
+## 9. Taux du MASTER : `facturation taux` (F-67)
+
+Une seule source pour les taux : l'onglet `Tarifs` du MASTER (ADR040). Un récapitulatif qui a besoin d'un taux (suivi du chiffre d'affaires, pré-facturation) lit l'export ci-dessous au lieu de garder sa propre copie. Un taux se change une seule fois, dans le MASTER ; l'export suit au rafraîchissement suivant.
+
+```bash
+facturation taux                     # affiche les taux, rien n'est écrit
+facturation taux --json              # même contenu, en JSON sur la sortie standard
+facturation taux --exporter          # écrit <racine>/<ENTITE>/_sorties/taux/taux.json
+```
+
+La commande lit le MASTER en lecture seule et n'y écrit jamais. `--exporter` écrit le même document que `--json`, de façon atomique (l'ancien fichier reste intact sur erreur), refuse une racine placée dans un dépôt git, et la tâche planifiée du poste le rafraîchit à chaque déclenchement (`references/TACHES_PLANIFIEES.md`). Sur Google Drive, le fichier est à `<racine>/<ENTITE>/_sorties/taux/taux.json`.
+
+Champs propres, après l'enveloppe (§ 2) :
+
+| Champ | Contenu |
+|---|---|
+| `format` | `1` (`facturation.rates.EXPORT_FORMAT`) |
+| `exporte_le` | horodatage ISO de la lecture |
+| `version_outil` | version du paquet |
+| `source` | « onglet Tarifs du MASTER (seule source des taux, ADR040) » |
+| `master` | `fichier` (nom), `empreinte_sha256` (des octets du MASTER lu), `modifie_le` |
+| `unite`, `base` | `heure`, `HT` : tous les taux sont des taux horaires hors taxes |
+| `mention_tva` | ligne `Info` / `TVA` de l'émetteur (onglet `Coordonnées`), ou `null` |
+| `nb_taux`, `nb_illisibles` | nombre de lignes, et de taux vides ou illisibles |
+| `fichier` | chemin de `taux.json` avec `--exporter`, sinon `null` |
+| `taux` | une entrée par ligne de `Tarifs` (ci-dessous) |
+| `avertissements` | taux illisibles, coordonnée de l'émetteur retirée |
+
+Chaque entrée de `taux` : `ecole` (code), `ecole_libelle` (onglet `Écoles`), `module`, `classe`, `cle_tarif` (`ÉCOLE|Module|Classe`, comme `Correspondances`), `taux_ht` (nombre, ou `null` si la cellule est vide, illisible, nulle ou négative : jamais deviné), `unite`, `base`, `taux_saisi` (la cellule telle qu'écrite, « 60 €/h »), `reference_contrat` (`Réf. contrat`, ou `null`), `notes`, `ligne_master` (ligne Excel), `erreur`.
+
+```json
+{"ecole": "ABC", "ecole_libelle": "ÉCOLE FICTIVE A", "module": "Statistiques", "classe": "M1",
+ "cle_tarif": "ABC|Statistiques|M1", "taux_ht": 12.34, "unite": "heure", "base": "HT", "taux_saisi": "12.34",
+ "reference_contrat": "CTR-FICTIF-01", "notes": null, "ligne_master": 2, "erreur": null}
+```
+
+**Aucune coordonnée de l'émetteur** : ni SIRET, ni IBAN, ni BIC. Un texte de `Tarifs` (note, référence) qui en contient une est remplacé par « <coordonnée de l'émetteur retirée> », avec un avertissement ; les adresses et les IBAN passent en plus par le masquage du § 2. `Tarifs` n'a pas de colonne de dates : aucune période de validité n'est exportée.
+
+| Code | Sens |
+|---|---|
+| 0 | chaque taux se lit |
+| 3 | au moins un taux vide ou illisible (exporté à `null`) : à corriger dans le MASTER |
+| 1 | MASTER introuvable, ouvert ou illisible, onglet `Tarifs` absent, vide ou ignoré, MASTER modifié pendant la lecture, racine dans un dépôt git : rien n'est écrit, l'export précédent reste |
+
+## 10. Registre recopié dans Notion : `facturation registre --notion` (F-68)
+
+Le moteur ne parle pas à Notion (ADR040). Il sort, pour chaque ligne de l'onglet `Factures`, exactement les propriétés de la base Notion « Registre des factures » ; Claude les recopie avec son connecteur (skill pilote, « Recopier le registre dans Notion »). Le MASTER fait foi ; la base n'en est qu'une copie, jamais saisie à la main.
+
+```bash
+facturation registre --notion        # sortie JSON ; ne se combine ni avec --trous ni avec un filtre (code 2)
+```
+
+Champs propres : `vue: "notion"`, `aujourd_hui`, `base` (« Registre des factures »), `cle` (« N° facture »), `colonnes` (les onze propriétés, dans l'ordre de la base), `statuts` (vocabulaire de la base), `lignes`. Chaque ligne :
+
+| Champ | Contenu |
+|---|---|
+| `cle` | N° de la facture sous sa forme de comparaison (`registre.cle_numero` : majuscules, sans espaces ni tiret bas avant le rang) ; clé stable de la ligne Notion |
+| `empreinte` | sha256 des propriétés, `Recopié le` exclu : elle ne change que si une valeur recopiée change |
+| `proprietes` | `N° facture` (= `cle`), `Entité`, `École` (code), `Mois facturé` (`AAAA-MM` si la période désigne un mois, sinon la période telle qu'écrite), `Date d'émission`, `Échéance`, `Montant TTC` (nombre au centime), `Statut`, `Date d'envoi`, `Date de paiement` (dates ISO ou `null`), `Recopié le` (jour de la sortie) |
+
+`Statut` : `émise`, `envoyée`, `payée`, `échue`, `abandonnée` ou `en émission`, calculé comme le statut affiché par `facturation registre` ; « à compléter » (ni date d'émission ni statut), absent de la base, sort « émise ». `Montant TTC` vaut le `Total HT` : les factures sont émises en franchise de TVA (art. 293 B du CGI), à revoir si la franchise cesse.
+
+Codes : 0, ou 1 si le MASTER ou le registre est illisible (`erreur`). Rien n'est écrit.
+

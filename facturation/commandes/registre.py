@@ -1,6 +1,7 @@
 """Commande `facturation registre` : registre des factures, envoi et paiement (F-25).
 
-    facturation registre [--ecole X] [--mois AAAA-MM] [--echues] [--trous] [--profil CHEMIN]
+    facturation registre [--ecole X] [--mois AAAA-MM] [--echues] [--trous] [--json] [--profil CHEMIN]
+    facturation registre --notion [--profil CHEMIN]
     facturation registre initialiser [--reprendre-historique] [--oui] [--profil CHEMIN]
     facturation registre envoyee N° [N° …] --le DATE [--remplacer] [--oui] [--profil CHEMIN]
     facturation registre payee N° [N° …] --le DATE [--remplacer] [--oui] [--profil CHEMIN]
@@ -34,7 +35,12 @@ Lectures retenues (validées par Adrian le 28/11/2026) :
   dont le journal ne s'écrit pas rend 2 : le MASTER est écrit, le message cite la sauvegarde.
 
 `registre --json` (F-61) : le tableau (ou, avec `--trous`, les numéros manquants) en JSON
-(`version_format`), mêmes filtres et mêmes codes ; les actions d'écriture n'ont pas de `--json`.
+(`version_format`), mêmes filtres et mêmes codes ; chaque facture y porte sa clé stable (`cle`),
+l'entité et l'empreinte de sa ligne Notion (F-68). Les actions d'écriture n'ont pas de `--json`.
+
+`registre --notion` (F-68) : tout le registre, une entrée par facture avec sa clé, son empreinte et
+exactement les propriétés de la base Notion « Registre des factures » ; sortie JSON, code 0 (1 si le
+registre est illisible) ; ne se combine pas avec les filtres ni `--trous` (code 2). Rien n'est écrit.
 """
 
 from __future__ import annotations
@@ -75,6 +81,10 @@ def ajouter(sous) -> None:
     registre.add_argument("--trous", action="store_true", help="Lister les numéros manquants sans raison notée")
     registre.add_argument("--profil", type=Path, default=None, help=_AIDE_PROFIL)
     registre.add_argument("--json", action="store_true", help="Sortie JSON (F-61) du tableau, sans rien écrire")
+    registre.add_argument(
+        "--notion", action="store_true",
+        help="Sortie JSON des lignes de la base Notion « Registre des factures » (F-68), à recopier par Claude",
+    )
     registre.set_defaults(func=_tableau)
     actions = registre.add_subparsers(dest="action", metavar="ACTION")
 
@@ -279,13 +289,31 @@ def _trous(profil, m, lignes, code_filtre: str | None, json_: bool = False) -> i
     return 3 if trous or vide else 0
 
 
+def _notion(profil, lignes, aujourd_hui: date) -> int:
+    """`registre --notion` (F-68) : une entrée par ligne du registre, aux propriétés de la base Notion."""
+    from facturation import registry_sync, sorties_json
+
+    return sorties_json.sortir(
+        "registre", profil.entite, 0, vue="notion", aujourd_hui=aujourd_hui, base=registry_sync.NOTION_BASE,
+        cle=registry_sync.COL_NUMBER, colonnes=list(registry_sync.NOTION_COLUMNS),
+        statuts=list(registry_sync.NOTION_STATUSES),
+        lignes=registry_sync.notion_rows(lignes, entite=profil.entite, aujourd_hui=aujourd_hui),
+    )
+
+
 def _tableau(args: argparse.Namespace) -> int:
-    from facturation import master, registre, sessions
+    from facturation import master, registre, registry_sync, sessions
     from facturation import pcf_format as fmt
 
     profil = charger_profil(args.profil)
     if profil is None:
         return 1
+    if args.notion:
+        if args.trous or args.ecole or args.mois or args.echues:
+            print(f"{ETIQUETTES[ERREUR]}Registre — --notion sort tout le registre : il ne se combine ni avec "
+                  "--trous, ni avec --ecole, --mois ou --echues.", file=sys.stderr)
+            return 2
+        args.json = True  # --notion est une sortie JSON
     fmt.set_data_root(profil.racine)
     try:
         m = master.lire_master(profil.master)
@@ -309,6 +337,8 @@ def _tableau(args: argparse.Namespace) -> int:
             print(f"Registre des factures — entité {profil.entite} — aujourd'hui {aujourd_hui:%d/%m/%Y}")
         if args.trous:
             return _trous(profil, m, lignes, code_filtre, args.json)
+        if args.notion:
+            return _notion(profil, lignes, aujourd_hui)
     except _erreurs_attendues() as exc:
         _erreur(exc)
         if args.json:
@@ -349,6 +379,9 @@ def _tableau(args: argparse.Namespace) -> int:
         statut = registre.statut_affiche(ligne, aujourd_hui=aujourd_hui)
         retard = registre.retard_jours(ligne, aujourd_hui=aujourd_hui)
         donnees.append({
+            "cle": _cle(ligne.n_facture), "entite": profil.entite,
+            "empreinte": registry_sync.row_fingerprint(registry_sync.notion_properties(
+                ligne, entite=profil.entite, aujourd_hui=aujourd_hui)),
             "n_facture": ligne.n_facture, "ecole": ligne.ecole, "contrat": ligne.contrat, "periode": ligne.periode,
             "date_emission": ligne.date_emission, "echeance": ligne.echeance, "total_ht": ligne.total_ht,
             "date_envoi": ligne.date_envoi, "date_paiement": ligne.date_paiement, "statut": statut,

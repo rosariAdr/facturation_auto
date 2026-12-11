@@ -82,6 +82,7 @@ SCHEMA: dict[str, frozenset[str]] = {
     "echec": frozenset({"execution", "type_erreur", "message", "trace"}),
     "fin": frozenset({"execution", "code"}),
     "installation": frozenset({"nom", "declencheurs"}),
+    "export_taux": frozenset({"execution", "statut", "fichier", "nb_taux", "erreur"}),   # F-67
 }
 
 # Champs facultatifs, connus du schéma (documentés, jamais exigés) : rétrocompatibles (F-61).
