@@ -178,6 +178,10 @@ MASTER.
 4. **Lire le rapport** (`_recette/rapports/<AAAA-MM>_<horodatage>.json`) : code 0 identique, 5 écarts,
    6 attendus absents. Chaque écart porte sa nature (séance manquante, en trop, non reconnue, heures,
    taux, total, numéro, échéance, contrat, bon de commande, blocage, école sans brouillon) et une cause
-   probable. Les présenter à l'utilisateur sans rien corriger dans le vrai MASTER.
+   probable. Les présenter à l'utilisateur sans rien corriger dans le vrai MASTER. Ne sont pas des écarts,
+   mais des infos (limites du rejeu) : un bon de commande repris de la facture émise (la copie n'avait pas
+   de décision `bon_commande`), une facture non rejouable (séances hors du mois, ou école hors du lot ou
+   reportée : facture faite hors outil), une séance hors du mois sur une facture du mois. Le critère est
+   « Séances reconnues : x / y » avec x = y (toutes les séances des factures rejouables) et zéro écart.
 5. Le rejeu s'arrête à l'aperçu : il ne valide ni n'émet jamais, et n'écrit dans la vraie racine que son
    rapport.

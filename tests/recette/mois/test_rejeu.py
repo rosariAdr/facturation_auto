@@ -9,8 +9,9 @@ module puis copié), fige ses attendus, puis rejoue :
 - le MASTER réel garde son empreinte, et la vraie racine ne reçoit que le rapport sous `_recette/rapports/`
   (rien sous `_sorties/emissions`) ; la copie est hors de tout dépôt git, et un dossier temporaire placé
   dans un dépôt est refusé ;
-- `--decisions` rejoue le mois à partir d'un fichier (export `decisions journal`), et un bon de commande
-  absent du fichier se voit (blocage, bon de commande).
+- `--decisions` rejoue le mois à partir d'un fichier (export `decisions journal`) ; un bon de commande
+  absent du fichier est repris de la facture émise (info, pas d'écart : limites du rejeu,
+  `test_replay_limits.py`).
 
 Gardes cassées une fois (§ 5) : `rejeu._comparer_facture` vidé (aucun écart produit) → six tests rouges
 (code 0 au lieu de 5, natures absentes), puis rétabli ; la copie remplacée par le vrai profil (le rejeu
@@ -203,8 +204,9 @@ def test_dossier_temporaire_dans_un_depot_refuse(fige, tmp_path, monkeypatch):
 
 
 def test_rejeu_avec_fichier_de_decisions(octobre, tmp_path):
-    """L'export `decisions journal` du mois, appliqué à la copie, redonne le mois ; sans le bon d'une ligne,
-    la facture de cette ligne est bloquée et le bon manque."""
+    """L'export `decisions journal` du mois, appliqué à la copie, redonne le mois ; sans le bon d'une ligne
+    dans le fichier, la référence est reprise de la facture émise (avant le correctif : blocage et bon de
+    commande en écart, ce qui comptait une limite du rejeu comme un défaut de facturation)."""
     m = jeux.copier(octobre, tmp_path)
     rejeu.figer(m.profil, "2026-10")
     code, sortie = jeux.commande("decisions", "journal", "--mois", "2026-10", *m.commun)
@@ -222,9 +224,10 @@ def test_rejeu_avec_fichier_de_decisions(octobre, tmp_path):
     fichier.write_text(json.dumps(export, ensure_ascii=False), encoding="utf-8")
     code, document = jeux.sortie_json("rejouer", "--mois", "2026-10", "--fichier", str(m.agenda),
                                       "--decisions", str(fichier), "--json", *m.commun)
-    assert code == 5
-    ecarts = {(e["nature"], e["n_facture"]) for e in document["ecarts"] if e["gravite"] == rejeu.ECART}
-    assert ecarts == {(rejeu.BON_COMMANDE, "R_BCO002"), (rejeu.BLOCAGE, "R_BCO002")}
+    assert code == 0, document["ecarts"]
+    assert document["bons_repris"] == {"R_BCO002": jeux.BC_LIGNE_2}
+    infos = {(e["nature"], e["n_facture"]) for e in document["ecarts"] if e["gravite"] == rejeu.INFO}
+    assert (rejeu.BON_COMMANDE_REPRIS, "R_BCO002") in infos
 
 
 def test_rapport_sans_coordonnees_bancaires(fige):

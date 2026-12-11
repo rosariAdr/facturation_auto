@@ -20,9 +20,29 @@ des données, sous `<racine>/<ENTITE>/_recette/`.
 
 Natures d'écart (`NATURES`) : séance manquante, séance en trop, séance non reconnue (restée dans la
 file à classer), heures, taux, total, numéro, échéance, contrat, bon de commande, blocage, école sans
-brouillon, brouillon sans facture. Chaque écart porte une gravité : « écart » (le rejeu diffère de
-la facture émise) ou « info » (différence attendue, qui ne fait pas échouer le rejeu), et une cause
-probable quand elle se déduit de la préparation.
+brouillon, brouillon sans facture ; en info seulement : bon de commande repris, non rejouable, séance
+hors du mois, école hors du lot ou reportée. Chaque écart porte une gravité : « écart » (le rejeu
+diffère de la facture émise) ou « info » (différence attendue, qui ne fait pas échouer le rejeu), et une
+cause probable quand elle se déduit de la préparation. Le rapport compte les séances reconnues sur les
+séances des factures rejouables (`seances_reconnues` / `seances_rejouables`).
+
+Limites du rejeu, vues au premier rejeu sur les vraies données (correctif F-64) : ce ne sont pas des
+défauts de facturation, donc des « info », jamais des écarts :
+- bon de commande : quand la copie n'a aucune décision `bon_commande` active pour un brouillon et que la
+  facture émise appariée porte une référence, le rejeu ajoute à la copie seulement une décision
+  `bon_commande` au format d'un fichier de décisions (source « facture émise <N°> », modèle `rejeu`,
+  confiance 1), par le chemin de `decisions appliquer --oui`, puis relance la préparation. Une référence
+  du fichier `--decisions` (ou du journal gardé) prime : différente de la facture émise, elle reste un
+  écart ;
+- séances hors du mois : une séance hors du mois civil et hors des périodes des lignes de l'école
+  (`Règles_facturation`) ne peut pas être retrouvée par la préparation du mois. Une facture dont toutes
+  les séances sont hors du mois est « non rejouable » (marquée au figeage dans le champ facultatif
+  `non_rejouable`, et reclassée à la comparaison pour des attendus figés avant ce champ) ; une facture en
+  partie hors du mois n'est comparée que sur ses séances du mois, son total attendu devenant la somme de
+  leurs montants ;
+- école hors du lot ou reportée (`Statut lot` autre que `Lot 1` dans `Règles_facturation` de la copie,
+  pour la ligne du contrat de la facture, sinon pour toutes les lignes de l'école) : facture faite hors
+  outil, non rejouable.
 
 Décidé (F-64) :
 - les factures du mois sont celles du registre dont la période désigne le mois, celles des pièces
@@ -96,8 +116,18 @@ BLOCAGE = "blocage"
 ECOLE_SANS_BROUILLON = "école sans brouillon"
 BROUILLON_SANS_FACTURE = "brouillon sans facture"
 CRENEAU_A_CLASSER = "créneau à classer"
+BON_COMMANDE_REPRIS = "bon de commande repris"
+NON_REJOUABLE = "non rejouable"
+SEANCE_HORS_DU_MOIS = "séance hors du mois"
+ECOLE_HORS_LOT = "école hors du lot ou reportée"
 NATURES = (SEANCE_MANQUANTE, SEANCE_EN_TROP, SEANCE_NON_RECONNUE, HEURES, TAUX, TOTAL, NUMERO, ECHEANCE, CONTRAT,
-           BON_COMMANDE, LIBELLE, BLOCAGE, ECOLE_SANS_BROUILLON, BROUILLON_SANS_FACTURE, CRENEAU_A_CLASSER)
+           BON_COMMANDE, LIBELLE, BLOCAGE, ECOLE_SANS_BROUILLON, BROUILLON_SANS_FACTURE, CRENEAU_A_CLASSER,
+           BON_COMMANDE_REPRIS, NON_REJOUABLE, SEANCE_HORS_DU_MOIS, ECOLE_HORS_LOT)
+
+# Motif d'une facture non rejouable, écrit au figeage dans le champ facultatif `non_rejouable` des attendus.
+SEANCES_HORS_DU_MOIS = "séances hors du mois"
+# Décision `bon_commande` ajoutée à la copie quand la référence vient de la facture émise.
+MODELE_REJEU = "rejeu"
 
 # Ce que la copie ne reprend pas : la préparation ne le lit pas, ou ce ne doit jamais être recopié.
 _IGNORES_DOSSIERS = frozenset({DOSSIER_RECETTE.casefold(), fichiers.DOSSIER_SAUVEGARDES.casefold()})
@@ -213,6 +243,89 @@ def _cle(numero: Any) -> str:
 
 
 # ──────────────────────────────────────────────────────────────────────
+# Périmètre du mois rejoué : fenêtre des séances, écoles du lot
+# ──────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class SchoolScope:
+    """Ce que la préparation d'un mois peut retrouver, lu de `Règles_facturation`.
+
+    `windows` : par école, les périodes de ses lignes (mois civil, ou cycle) ; une séance d'une facture
+    est « dans le mois » si elle tombe dans le mois civil ou dans l'une de ces périodes. `statuses` :
+    par école, (n° de contrat, statut lot) de chaque ligne ; une école sans ligne dans le lot ne se
+    prépare pas (facture faite hors outil)."""
+
+    month: tuple[date, date]
+    windows: Mapping[str, tuple[tuple[date, date], ...]] = field(default_factory=dict)
+    statuses: Mapping[str, tuple[tuple[str, str], ...]] = field(default_factory=dict)
+
+    def in_window(self, school: str, day: Any) -> bool:
+        """Vrai si la séance du jour `day` (ISO ou date) peut être retrouvée par la préparation du mois ;
+        une date illisible compte comme dans le mois (le rejeu la compare, sans rien supposer)."""
+        try:
+            jour = day if isinstance(day, date) else date.fromisoformat(str(day)[:10])
+        except (TypeError, ValueError):
+            return True
+        periods = (self.month, *self.windows.get(_texte(school).upper(), ()))
+        return any(du <= jour <= au for du, au in periods)
+
+    def out_of_batch(self, school: str, contract: Any = None) -> bool:
+        """Vrai si l'école (ou la ligne de son contrat) est hors du lot : `Plus tard`, `Hors facturation`
+        ou statut vide. Une école sans ligne dans `Règles_facturation` n'est pas « hors du lot » : elle
+        reste un écart (école sans règle)."""
+        from facturation.regles import LOT_DEFAUT
+
+        lines = self.statuses.get(_texte(school).upper(), ())
+        if not lines:
+            return False
+        in_batch = _forme_statut(LOT_DEFAUT)
+        wanted = _texte(contract).casefold()
+        own = [statut for contrat, statut in lines if wanted and contrat.casefold() == wanted]
+        return all(_forme_statut(statut) != in_batch for statut in (own or [s for _, s in lines]))
+
+
+def _forme_statut(statut: Any) -> str:
+    return " ".join(_texte(statut).casefold().split())
+
+
+def read_school_scope(lu: "master.Master", mois: str) -> SchoolScope:
+    """Périmètre du mois d'après `Règles_facturation` ; règles illisibles : le mois civil seul, aucune
+    école hors du lot (le rejeu compare alors tout, comme avant)."""
+    import warnings
+
+    from facturation.regles import periode_a_facturer, regles_par_ecole
+
+    debut, fin = chemins.mois_valide(mois)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            regles = regles_par_ecole(lu.regles_facturation)
+    except (ValueError, TypeError):
+        return SchoolScope(month=(debut, fin))
+    windows: dict[str, list[tuple[date, date]]] = {}
+    statuses: dict[str, list[tuple[str, str]]] = {}
+    for regle in regles.values():
+        statuses.setdefault(regle.ecole, []).append((_texte(regle.n_contrat), _texte(regle.statut_lot)))
+        try:
+            windows.setdefault(regle.ecole, []).append(periode_a_facturer(regle, debut.year, debut.month))
+        except (ValueError, NotImplementedError):
+            pass
+    return SchoolScope(month=(debut, fin), windows={k: tuple(v) for k, v in windows.items()},
+                       statuses={k: tuple(v) for k, v in statuses.items()})
+
+
+def split_sessions(facture: Mapping[str, Any], scope: SchoolScope) -> tuple[list[Mapping[str, Any]],
+                                                                            list[Mapping[str, Any]]]:
+    """(séances dans le mois, séances hors du mois) d'une facture attendue."""
+    ecole = _texte(facture.get("ecole"))
+    inside, outside = [], []
+    for seance in facture.get("seances") or []:
+        (inside if scope.in_window(ecole, seance.get("date")) else outside).append(seance)
+    return inside, outside
+
+
+# ──────────────────────────────────────────────────────────────────────
 # Figer les attendus
 # ──────────────────────────────────────────────────────────────────────
 
@@ -310,6 +423,7 @@ def attendus_du_mois(profil: "Profil", mois: str, *, maintenant: datetime | None
             "rien à figer"
         )
 
+    scope = read_school_scope(lu, mois)
     factures = []
     for cle in sorted(par_numero):
         sources = par_numero[cle]
@@ -353,6 +467,8 @@ def attendus_du_mois(profil: "Profil", mois: str, *, maintenant: datetime | None
             "sources": provenance,
             "seances": seances,
         })
+        dans_le_mois, hors_du_mois = split_sessions(factures[-1], scope)
+        factures[-1]["non_rejouable"] = SEANCES_HORS_DU_MOIS if hors_du_mois and not dans_le_mois else None
     maintenant = maintenant or datetime.now(ZoneInfo(profil.fuseau))
     return {
         "format": FORMAT_ATTENDUS, "entite": profil.entite, "mois": mois, "fige_le": maintenant.isoformat(),
@@ -701,42 +817,133 @@ def _numeros_posterieurs(numero: str, connus: Iterable[str]) -> list[str]:
     return sorted(set(plus))
 
 
-def comparer(attendus: Mapping[str, Any], preparation: "Preparation", *, numeros_connus: Iterable[str] = ()
+@dataclass
+class ReplayableInvoice:
+    """Une facture attendue et ce que le rejeu peut en comparer.
+
+    `reason` : None si la facture se rejoue, sinon `ECOLE_HORS_LOT` ou `SEANCES_HORS_DU_MOIS` ;
+    `compared` : la facture réduite à ses séances du mois (total : somme de leurs montants, ou None si un
+    montant manque), comparée au brouillon ; `outside` : ses séances hors du mois."""
+
+    index: int
+    invoice: Mapping[str, Any]
+    reason: str | None
+    compared: Mapping[str, Any] | None
+    outside: list[Mapping[str, Any]]
+
+
+def classify_invoices(factures: Sequence[Mapping[str, Any]], scope: SchoolScope) -> list[ReplayableInvoice]:
+    """Classe chaque facture attendue : rejouable (séances du mois seulement), école hors du lot, ou
+    séances toutes hors du mois (champ `non_rejouable` figé, ou dates relues : attendus d'avant ce champ)."""
+    classes = []
+    for i, facture in enumerate(factures):
+        inside, outside = split_sessions(facture, scope)
+        if scope.out_of_batch(facture.get("ecole"), facture.get("contrat")):
+            classes.append(ReplayableInvoice(i, facture, ECOLE_HORS_LOT, None, outside))
+        elif facture.get("non_rejouable") == SEANCES_HORS_DU_MOIS or (outside and not inside):
+            classes.append(ReplayableInvoice(i, facture, SEANCES_HORS_DU_MOIS, None, outside))
+        elif outside:
+            montants = [_decimal(s.get("montant")) for s in inside]
+            total = None if any(m is None for m in montants) else _centimes(sum(montants, Decimal("0")))
+            classes.append(ReplayableInvoice(i, facture, None, {**facture, "seances": inside, "total_ht": total},
+                                             outside))
+        else:
+            classes.append(ReplayableInvoice(i, facture, None, facture, []))
+    return classes
+
+
+def pair_replayable(classes: Sequence[ReplayableInvoice], preparation: "Preparation"
+                    ) -> tuple[dict[int, "Brouillon"], list["Brouillon"]]:
+    """Facture rejouable (`index`) → brouillon de la copie ; rend aussi les brouillons libres."""
+    rejouables = [c for c in classes if c.reason is None]
+    paires, libres = _apparier_factures([c.compared for c in rejouables], preparation.brouillons)
+    return {rejouables[k].index: b for k, b in paires.items()}, libres
+
+
+def _recognised(seances: Sequence[Mapping[str, Any]], preparation: "Preparation") -> int:
+    """Séances attendues retrouvées dans une ligne d'un brouillon de la préparation (même date et même
+    début ; même date à défaut d'heure attendue) : reconnues par le moteur."""
+    lignes = {_cle_ligne(l) for b in preparation.brouillons for l in b.lignes}
+    jours = {cle[0] for cle in lignes}
+    return sum(1 for s in seances
+               if ((s.get("date"), s.get("debut")) in lignes if s.get("debut") else s.get("date") in jours))
+
+
+def comparer(attendus: Mapping[str, Any], preparation: "Preparation", *, numeros_connus: Iterable[str] = (),
+             scope: SchoolScope | None = None, bons_repris: Mapping[str, str] | None = None
              ) -> tuple[list[dict[str, Any]], list[Ecart]]:
-    """Compare chaque facture attendue au brouillon de la copie ; rend (factures, écarts)."""
+    """Compare chaque facture rejouable au brouillon de la copie ; rend (factures, écarts).
+
+    `scope` : périmètre du mois (`read_school_scope` sur la copie) ; à défaut, le mois civil et aucune
+    école hors du lot. `bons_repris` : N° → référence de bon de commande reprise de la facture émise."""
     factures = list(attendus.get("factures") or [])
-    paires, libres = _apparier_factures(factures, preparation.brouillons)
+    debut_mois, fin_mois = chemins.mois_valide(preparation.mois)
+    scope = scope or SchoolScope(month=(debut_mois, fin_mois))
+    bons_repris = bons_repris or {}
+    classes = classify_invoices(factures, scope)
+    paires, libres = pair_replayable(classes, preparation)
     connus = list(numeros_connus)
     ecarts: list[Ecart] = []
     resume: list[dict[str, Any]] = []
-    debut_mois, fin_mois = chemins.mois_valide(preparation.mois)
-    for i, facture in enumerate(factures):
+    for classe in classes:
+        facture = classe.invoice
         n, ecole = _cle(facture.get("n_facture")), _texte(facture.get("ecole")).upper()
-        b = paires.get(i)
+        b = paires.get(classe.index)
         propres: list[Ecart] = []
 
         def ajouter(nature: str, detail: str, *, gravite: str = ECART, attendu: Any = None, obtenu: Any = None,
                     cause: str = "") -> None:
             propres.append(Ecart(nature, gravite, detail, n, ecole, b.identifiant if b else "", attendu, obtenu, cause))
 
-        if b is None:
-            ajouter(ECOLE_SANS_BROUILLON, f"aucun brouillon de l'école {ecole} pour la facture {n}",
-                    cause=_cause_sans_brouillon(ecole, facture, preparation))
-            for seance in facture.get("seances") or []:
-                nature, cause = _cause_seance_manquante(seance, preparation, None)
-                if nature == SEANCE_NON_RECONNUE:
-                    ajouter(nature, _creneau(seance), attendu=seance, cause=cause)
+        if classe.reason == ECOLE_HORS_LOT:
+            ajouter(ECOLE_HORS_LOT, f"école {ecole} hors du lot ou reportée : facture faite hors outil", gravite=INFO,
+                    cause="Statut lot « Plus tard », « Hors facturation » ou vide dans Règles_facturation au moment "
+                          "du rejeu : la préparation du mois ne prépare pas cette école")
+        elif classe.reason == SEANCES_HORS_DU_MOIS:
+            jours = sorted({_date_fr(s.get("date")) for s in classe.outside})
+            ajouter(NON_REJOUABLE, f"non rejouable : séances hors du mois ({', '.join(jours) or '—'})", gravite=INFO,
+                    cause="séances d'un autre mois facturées sous la période du mois : la préparation du mois ne "
+                          "peut pas les retrouver")
         else:
-            _comparer_facture(facture, b, preparation, connus, ajouter)
+            compared = classe.compared
+            for seance in classe.outside:
+                ajouter(SEANCE_HORS_DU_MOIS, f"{_creneau(seance)} hors du mois rejoué, non comparée", gravite=INFO,
+                        attendu=seance, cause="séance d'un autre mois facturée sous la période du mois")
+            if classe.outside and compared.get("total_ht") is None:
+                ajouter(TOTAL, "total des seules séances du mois inconnu (montant de séance absent) : total non "
+                        "comparé", gravite=INFO, cause="facture en partie hors du mois")
+            if n in bons_repris:
+                ajouter(BON_COMMANDE_REPRIS, f"bon de commande repris de la facture émise {n} : « {bons_repris[n]} »",
+                        gravite=INFO, attendu=bons_repris[n], obtenu=bons_repris[n],
+                        cause="aucune décision « bon_commande » dans la copie pour ce brouillon (référence écrite "
+                              "autrement à l'époque) : décision ajoutée à la copie seulement")
+            if b is None:
+                ajouter(ECOLE_SANS_BROUILLON, f"aucun brouillon de l'école {ecole} pour la facture {n}",
+                        cause=_cause_sans_brouillon(ecole, compared, preparation))
+                for seance in compared.get("seances") or []:
+                    nature, cause = _cause_seance_manquante(seance, preparation, None)
+                    if nature == SEANCE_NON_RECONNUE:
+                        ajouter(nature, _creneau(seance), attendu=seance, cause=cause)
+            else:
+                _comparer_facture(compared, b, preparation, connus, ajouter)
         ecarts.extend(propres)
         nb = sum(1 for e in propres if e.gravite == ECART)
+        rejouable = classe.reason is None
+        seances = list((classe.compared or facture).get("seances") or []) if rejouable else \
+            list(facture.get("seances") or [])
+        if not rejouable:
+            statut = "non rejouable"
+        else:
+            statut = "sans brouillon" if b is None else ("identique" if nb == 0 else "écarts")
         resume.append({
             "n_facture": n, "ecole": ecole, "brouillon": b.identifiant if b else None,
             "numero_probable": b.numero_probable if b else None,
             "total_attendu": facture.get("total_ht"), "total_rejoue": _centimes(b.total_ht) if b else None,
-            "seances_attendues": len(facture.get("seances") or []), "seances_rejouees": len(b.lignes) if b else 0,
-            "statut": "sans brouillon" if b is None else ("identique" if nb == 0 else "écarts"),
-            "ecarts": nb, "infos": len(propres) - nb,
+            "seances_attendues": len(seances), "seances_rejouees": len(b.lignes) if b else 0,
+            "seances_hors_du_mois": len(classe.outside),
+            "seances_reconnues": _recognised(seances, preparation) if rejouable else 0,
+            "rejouable": rejouable, "motif_non_rejouable": classe.reason,
+            "statut": statut, "ecarts": nb, "infos": len(propres) - nb,
         })
     for b in libres:
         ecarts.append(Ecart(BROUILLON_SANS_FACTURE, ECART,
@@ -867,6 +1074,17 @@ class Rapport:
     copie_gardee: bool
     fichier: Path | None = None
     avertissements: list[str] = field(default_factory=list)
+    bons_repris: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def seances_rejouables(self) -> int:
+        """Séances des factures rejouables (séances hors du mois et factures non rejouables exclues)."""
+        return sum(f["seances_attendues"] for f in self.factures if f.get("rejouable", True))
+
+    @property
+    def seances_reconnues(self) -> int:
+        """Parmi elles, celles que la préparation de la copie range dans un brouillon."""
+        return sum(f.get("seances_reconnues", 0) for f in self.factures if f.get("rejouable", True))
 
     @property
     def nb_ecarts(self) -> int:
@@ -885,7 +1103,8 @@ class Rapport:
             "format": FORMAT_RAPPORT, "mois": self.mois, "entite": self.entite, "rejoue_le": self.rejoue_le,
             "version_outil": __version__, "attendus": self.attendus, "fige_le": self.fige_le,
             "identique": self.identique, "nb_ecarts": self.nb_ecarts, "nb_infos": self.nb_infos,
-            "factures": self.factures,
+            "seances_reconnues": self.seances_reconnues, "seances_rejouables": self.seances_rejouables,
+            "factures": self.factures, "bons_repris": self.bons_repris,
             "ecarts": [dataclasses.asdict(e) for e in self.ecarts],
             "retraits_dans_la_copie": self.retraits, "decisions": self.decisions,
             "copie": {"dossier": self.copie if self.copie_gardee else None, "gardee": self.copie_gardee},
@@ -937,6 +1156,12 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
         if document is not None:
             bilan_decisions, preparation = _appliquer_decisions(copie, document, preparation, decisions, contenu_ics,
                                                                 maintenant)
+        try:
+            scope = read_school_scope(master.lire_master(copie.master), mois)
+        except (OSError, ValueError, master.MasterVerrouille):
+            scope = None
+        bons_repris, preparation, avertissements_bons = _take_po_from_issued(
+            copie, attendus, preparation, scope, contenu_ics, maintenant)
         connus: set[str] = set()
         for ecole in {_texte(f.get("ecole")).upper() for f in attendus["factures"]}:
             try:
@@ -945,12 +1170,14 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
                 connus |= numeros_connus(profil, ecole)
             except Exception:  # noqa: BLE001 — la cause probable d'un N° s'en passe
                 pass
-        factures, ecarts = comparer(attendus, preparation, numeros_connus=connus)
+        factures, ecarts = comparer(attendus, preparation, numeros_connus=connus, scope=scope,
+                                    bons_repris=bons_repris)
         rapport = Rapport(mois=mois, entite=profil.entite, rejoue_le=maintenant,
                           attendus=fichier_attendus(profil, mois), fige_le=str(attendus.get("fige_le") or ""),
                           factures=factures, ecarts=ecarts, retraits=retraits, decisions=bilan_decisions,
                           copie=temporaire, copie_gardee=garder_copie,
-                          avertissements=list(retraits.get("avertissements") or []))
+                          avertissements=list(retraits.get("avertissements") or []) + avertissements_bons,
+                          bons_repris=bons_repris)
     finally:
         fmt._DATA_ROOT = ancienne_racine
         fmt._MASTER_DATA_CACHE.clear()
@@ -965,6 +1192,64 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
     rapport.fichier = cible
     fichiers.ecrire_json_atomique(cible, rapport.en_donnees())
     return rapport
+
+
+def _missing_po_decisions(copie: "Profil", attendus: Mapping[str, Any], preparation: "Preparation",
+                          scope: SchoolScope | None) -> list[tuple[str, str, str]]:
+    """(N°, identifiant de brouillon, référence) des bons de commande à reprendre des factures émises :
+    l'attendu porte une référence, et la copie n'a aucune décision `bon_commande` active pour le brouillon
+    apparié (une décision du journal gardé, ou du fichier `--decisions`, prime toujours)."""
+    from facturation import decisions as D
+
+    debut, fin = chemins.mois_valide(preparation.mois)
+    classes = classify_invoices(list(attendus.get("factures") or []), scope or SchoolScope(month=(debut, fin)))
+    paires, _ = pair_replayable(classes, preparation)
+    decidees = {d.cible for d in D.decisions_actives(copie, preparation.mois) if d.nature == D.BON_COMMANDE}
+    manquantes = []
+    for classe in classes:
+        b = paires.get(classe.index)
+        reference = _texte(classe.invoice.get("bon_commande"))
+        if b is not None and reference and b.identifiant not in decidees:
+            manquantes.append((_cle(classe.invoice.get("n_facture")), b.identifiant, reference))
+    return manquantes
+
+
+def _take_po_from_issued(copie: "Profil", attendus: Mapping[str, Any], preparation: "Preparation",
+                         scope: SchoolScope | None, contenu_ics: bytes | None, maintenant: datetime
+                         ) -> tuple[dict[str, str], "Preparation", list[str]]:
+    """Ajoute à la copie seulement une décision `bon_commande` par bon manquant, au format d'un fichier de
+    décisions (source « facture émise <N°> », modèle `rejeu`, confiance 1), par le chemin de
+    `decisions appliquer --oui` (examen, contrôles, journal du mois), puis relance la préparation.
+
+    Rend (N° → référence reprise, préparation, avertissements) ; un refus n'arrête pas le rejeu : le bon
+    reste alors un écart, et l'avertissement dit pourquoi."""
+    from facturation import fichier_decisions as FD
+    from facturation import preparation as prp
+
+    manquantes = _missing_po_decisions(copie, attendus, preparation, scope)
+    if not manquantes:
+        return {}, preparation, []
+    document = FD.Document(mois=preparation.mois, entite=copie.entite, preparation=None, decisions=tuple(
+        FD.DecisionFichier(rang=rang, nature="bon_commande", cible=identifiant, confiance=1.0,
+                           source=f"facture émise {numero}", modele=MODELE_REJEU, bon_commande=reference,
+                           commentaire="bon de commande repris de la facture émise (rejeu)")
+        for rang, (numero, identifiant, reference) in enumerate(manquantes, start=1)))
+    try:
+        lu = master.lire_master(copie.master)
+        examen = FD.examiner(copie, document, preparation, lu, maintenant=maintenant, poste=master.poste_courant())
+        if examen.refusees:
+            motifs = "; ".join(f"{d.cible} : {motif}" for d, motif in examen.refusees)
+            return {}, preparation, [f"bons de commande des factures émises non repris ({motifs})"]
+        appliquees = FD.appliquer(copie, examen, preparation)
+        if appliquees:
+            preparation = prp.lancer_preparation(copie, preparation.mois, contenu_ics=contenu_ics,
+                                                 maintenant=maintenant)
+    except (FD.FichierRefuse, FD.ApplicationInterrompue, prp.PreparationImpossible, ValueError, OSError,
+            master.MasterVerrouille) as exc:
+        raise RejeuImpossible(f"reprise des bons de commande sur la copie impossible : {exc}") from exc
+    cibles = {d.cible for d in appliquees}
+    return {numero: reference for numero, identifiant, reference in manquantes if identifiant in cibles}, \
+        preparation, []
 
 
 def _appliquer_decisions(copie: "Profil", document, preparation: "Preparation", fichier: Path,
@@ -1015,7 +1300,8 @@ def resume_texte(rapport: Rapport) -> str:
     for f in rapport.factures:
         n = f["n_facture"]
         etat = {"identique": "identique", "écarts": f"{f['ecarts']} écart(s)",
-                "sans brouillon": "aucun brouillon"}[f["statut"]]
+                "sans brouillon": "aucun brouillon",
+                "non rejouable": f"non rejouable ({f.get('motif_non_rejouable') or '—'})"}[f["statut"]]
         lignes.append(f"  {n} ({f['ecole']}) : {etat} — {f['seances_rejouees']}/{f['seances_attendues']} séance(s), "
                       f"attendu {_euros(f['total_attendu'])}, rejoué {_euros(f['total_rejoue'])}")
         for e in par_facture.get(n, []):
@@ -1026,6 +1312,8 @@ def resume_texte(rapport: Rapport) -> str:
         lignes.extend(_ligne_ecart(e) for e in autres)
     for avertissement in rapport.avertissements:
         lignes.append(f"  [ATTENTION] {avertissement}")
+    lignes.append(f"Séances reconnues : {rapport.seances_reconnues} / {rapport.seances_rejouables} "
+                  "(séances des factures rejouables).")
     verdict = "identique aux factures émises" if rapport.identique else f"{rapport.nb_ecarts} écart(s)"
     lignes.append(f"Résultat : {verdict}, {rapport.nb_infos} information(s).")
     if rapport.fichier is not None:
