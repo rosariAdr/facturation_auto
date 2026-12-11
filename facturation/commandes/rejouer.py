@@ -97,11 +97,15 @@ def _rejouer(args: argparse.Namespace) -> int:
         if args.json:
             return sorties_json.sortir("rejouer", profil.entite, 0, action="figer", mois=args.mois, fichier=chemin,
                                        factures=[{"n_facture": f["n_facture"], "ecole": f["ecole"],
-                                                  "seances": len(f["seances"]), "total_ht": f["total_ht"]}
+                                                  "seances": len(f["seances"]), "total_ht": f["total_ht"],
+                                                  "non_rejouable": f.get("non_rejouable")}
                                                  for f in attendus["factures"]],
                                        ignorees=attendus["ignorees"])
         print(f"{len(attendus['factures'])} facture(s) figée(s) : "
               f"{', '.join(f['n_facture'] for f in attendus['factures'])}")
+        for f in attendus["factures"]:
+            if f.get("non_rejouable"):
+                print(f"  non rejouable : {f['n_facture']} ({f['non_rejouable']}) — info au rejeu, pas un écart")
         for ignoree in attendus["ignorees"]:
             print(f"  ignorée : {ignoree['n_facture']} ({ignoree['statut']})")
         print(f"Attendus : {chemin}")
