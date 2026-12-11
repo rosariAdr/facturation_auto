@@ -32,6 +32,7 @@ Factures mensuelles d'un formateur indépendant, à partir de son agenda de cour
 | Mentions légales de l'ADR030 (échéance, contrat, NDA, pénalités, 40 €…) | Disponible (F-24) | Écrites par `nouvelle_facture.py` ; refus si le NDA ou « EI » manque ; dans la préparation, leur absence bloque le brouillon |
 | Appli .exe, brouillons Gmail, tableau de bord de suivi | Prévu, lot 2 | Après une phase de design (ADR032) |
 | Formulaire d'onboarding à envoyer aux écoles | Idée | — |
+| Page de suivi : factures émises, payées, échues, heures non facturées, anomalies, CA par école, volumes contractuels | Disponible (F-35, F-65) | `facturation suivi [--mois AAAA-MM] [--ouvrir]` ; page HTML sous `_sorties/suivi/`, rien écrit dans le MASTER |
 
 ## Où vit quoi (ADR025)
 
@@ -138,6 +139,15 @@ facturation registre payee R_ABC008 --le 15/01/2027   # montre l'avant et l'apr�
 ```
 
 Aucune de ces commandes n'envoie quoi que ce soit. `preparer`, `apercu` et `audit` n'écrivent rien dans le MASTER ; les actions de `registre` n'y écrivent que l'onglet `Factures`, après validation. Le protocole complet, et ce qui reste manuel : [references/PROC00_pcf.md](references/PROC00_pcf.md).
+
+### Page de suivi (F-35)
+
+```bash
+facturation suivi                    # tout le registre, audit du 1er du mois M−3 à hier
+facturation suivi --mois 2026-12 --ouvrir
+```
+
+La commande lit le MASTER (`Factures`, `Sessions`, `Cours`) et l'agenda sans rien y écrire, puis écrit une page HTML autonome sous `<racine>/<ENTITE>/_sorties/suivi/` (`suivi.html`, ou `suivi_AAAA-MM.html`) et affiche son chemin ; `--ouvrir` l'ouvre dans le navigateur, sans serveur. La page montre les factures émises, payées et échues, les heures faites et pas encore facturées, les anomalies et les créneaux non reconnus, le chiffre d'affaires par école, puis les heures facturées contre le volume contractuel de `Cours` (sans alerte). Chaque chiffre porte son origine (calculé par le moteur, proposé par le LLM, validé par Adrian), sa source et la date de génération ; l'accent est réservé à ce qui attend une action (facture échue, anomalie). Page figée, imprimable, sans JavaScript : la relancer pour la mettre à jour. Code 3 si une action attend, 0 sinon. Couleurs et polices : `facturation/jetons.py`, seule source.
 
 En Python (les codes, montants et références sont fictifs) :
 
