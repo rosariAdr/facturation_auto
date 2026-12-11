@@ -145,6 +145,7 @@ Deux passes sur une copie locale des vraies données, avec le code de `dev` du 3
 | F-33 | Tests de bout en bout Playwright (recentré le 11/12/2026) | Important | `pytest -m e2e` vert avant chaque version : la page de suivi s'ouvre en vrai navigateur (tableaux, états lisibles sans la couleur) ; un parcours complet sur données fictives (préparer, fichier de décisions fixe, valider, émettre, suivi) aboutit. **Fait le 11/12/2026** : `tests/e2e/` (page de suivi, parcours complet) ; job CI `e2e` facultatif. |
 | F-34 | Installeur et guide d'installation (mis à jour le 23/11) | Important | Une installation sur un PC vierge aboutit en suivant le guide seul ; première recette sur deux postes. |
 | F-35 | Tableau de bord de suivi (nouveau, 23/11) | Important | Vue des factures émises, envoyées, payées et échues, par école et par mois, lue dans le registre des factures. |
+| F-62 | Skill pilote (nouveau, 11/12/2026) | Important | Le LLM rejoue un mois passé seul jusqu'à l'aperçu en suivant le skill, sans écrire de montant. Skill : `.claude/skills/pilote-facturation/SKILL.md`. |
 
 ### Lot 3 — Parv
 
