@@ -35,6 +35,7 @@ Factures mensuelles d'un formateur indépendant, à partir de son agenda de cour
 | Formulaire d'onboarding à envoyer aux écoles | Idée | — |
 | Page de suivi : factures émises, payées, échues, heures non facturées, anomalies, CA par école, volumes contractuels, heures des bons de commande | Disponible (F-35, F-65) | `facturation suivi [--mois AAAA-MM] [--ouvrir]` ; page HTML sous `_sorties/suivi/`, rien écrit dans le MASTER |
 | Brouillons de mail des factures émises, relances de paiement à 30 et 45 jours | Disponible (F-32, F-66) | `facturation brouillons [--mois AAAA-MM] [--relances] [--json]` : prépare objet, corps, destinataires (`Écoles`), PDF et canal d'envoi ; Claude crée les brouillons dans Gmail ; rien n'est envoyé ni écrit dans le MASTER. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) § 7 |
+| Rejouer un mois déjà facturé sur une copie et le comparer aux factures émises (non-régression) | Disponible (F-64) | `facturation rejouer figer --mois AAAA-MM` fige les attendus, puis `facturation rejouer --mois AAAA-MM [--decisions F] [--json]` ; attendus et rapports sous `<racine>/<ENTITE>/_recette/`, hors dépôt ; jamais de validation ni d'émission ; codes 0 identique, 5 écarts, 6 attendus absents. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) § 8 |
 
 ## Où vit quoi (ADR025)
 
@@ -152,6 +153,15 @@ facturation suivi --mois 2026-12 --ouvrir
 facturation brouillons --mois 2026-12  # brouillons de mail à créer dans Gmail ; rien n'est envoyé
 facturation brouillons --relances      # relances des factures échues depuis 30 ou 45 jours
 ```
+
+### Rejouer un mois passé (F-64)
+
+```bash
+facturation rejouer figer --mois 2026-11   # attendus des factures émises, lus sans rien écrire dans le MASTER
+facturation rejouer --mois 2026-11         # rejeu sur une copie hors dépôt, comparaison, rapport
+```
+
+`figer` écrit `<racine>/<ENTITE>/_recette/attendus/<AAAA-MM>.json` (N°, école, séances, heures, taux, échéance, total) ; un fichier déjà figé ne se remplace qu'avec `--remplacer`. Le rejeu copie le dossier de l'entité dans un dossier temporaire, y retire les traces des factures du mois, prépare le mois sur la copie avec l'agenda du profil (ou `--fichier`), applique au besoin un fichier de décisions (`--decisions`), puis compare chaque brouillon aux attendus. Rapport sous `_recette/rapports/` ; codes 0 (identique), 5 (écarts, chacun avec sa nature et sa cause probable), 6 (attendus absents). La vraie racine ne reçoit que ce rapport.
 
 La commande lit le MASTER (`Factures`, `Sessions`, `Cours`, `Devis`) et l'agenda sans rien y écrire, puis écrit une page HTML autonome sous `<racine>/<ENTITE>/_sorties/suivi/` (`suivi.html`, ou `suivi_AAAA-MM.html`) et affiche son chemin ; `--ouvrir` l'ouvre dans le navigateur, sans serveur. La page montre les factures émises, payées et échues, les heures faites et pas encore facturées, les anomalies et les créneaux non reconnus, le chiffre d'affaires par école, puis les heures facturées contre le volume contractuel de `Cours` (sans alerte), et enfin le bloc « Bons de commande » (F-65) : par ligne de l'onglet `Devis`, le n° du bon (`PO reçu`), les heures commandées (colonne facultative `Heures commandées (h)`, sinon « heures non renseignées »), les heures facturées (lignes de `Sessions` des N° de `N° Facture générée`) et les heures restantes, sans alerte ni seuil (voir `references/MASTER_SCHEMA.md`). Chaque chiffre porte son origine (calculé par le moteur, proposé par le LLM, validé par Adrian), sa source et la date de génération ; l'accent est réservé à ce qui attend une action (facture échue, anomalie). Page figée, imprimable, sans JavaScript : la relancer pour la mettre à jour. Code 3 si une action attend, 0 sinon. Couleurs et polices : `facturation/jetons.py`, seule source.
 

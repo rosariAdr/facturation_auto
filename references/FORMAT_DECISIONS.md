@@ -269,3 +269,40 @@ corps_relance = "Bonjour,\n\nLa facture {numero}, échue le {echeance} ({jours_r
 Variables : `{numero}`, `{ecole}` (libellé), `{mois}`, `{montant}` (« 1 234,56 € »), `{echeance}` (JJ/MM/AAAA) ; pour les relances, en plus `{niveau}` et `{jours_retard}`. Une autre variable, ou une accolade mal fermée, rend le profil invalide au chargement (écrire `{{` et `}}` pour une accolade). Sans gabarit au profil, des textes neutres par défaut servent (`facturation.brouillons.GABARITS_DEFAUT`, un par niveau de relance).
 
 Codes : 0 si chaque brouillon est `pret` ou `pas_de_mail` ; 3 si l'un est `bloque` ; 1 en cas d'erreur (profil, MASTER ou registre illisible : on ne saurait pas quelles factures sont déjà envoyées).
+
+## 8. Rejeu des mois passés : `facturation rejouer` (F-64)
+
+```bash
+facturation rejouer figer --mois 2026-11 [--remplacer] [--json]
+facturation rejouer --mois 2026-11 [--decisions decisions.json] [--fichier agenda.ics] [--garder-copie] [--json]
+```
+
+Attendus et rapports vivent à côté des données, hors du dépôt : `<racine>/<ENTITE>/_recette/attendus/<AAAA-MM>.json` et `<racine>/<ENTITE>/_recette/rapports/<AAAA-MM>_<AAAAMMJJ-HHMMSS>.json`. Aucun IBAN, BIC ni SIRET n'y figure ; les chaînes passent par le masquage des sorties `--json`.
+
+**Attendus** (`format` 1) : `entite`, `mois`, `fige_le`, `version_outil`, `ignorees` (N° abandonnés ou restés « en émission », avec leur statut) et `factures`, une entrée par facture émise du mois :
+
+| Champ | Contenu |
+|---|---|
+| `n_facture`, `ecole` | N° (forme de comparaison du registre) et code de l'école |
+| `identifiant` | identifiant du brouillon émis (pièce d'émission), ou `null` pour une facture d'avant l'outil |
+| `contrat`, `bon_commande` | n° de contrat (registre, sinon pièce) et bon de commande (pièce), ou `null` |
+| `periode`, `date_emission`, `echeance` | période du registre, dates ISO |
+| `total_ht` | texte décimal au centime (registre, sinon somme de `Sessions`, sinon pièce) |
+| `sources` | `Factures`, `Sessions`, `pièce d'émission` : d'où viennent les valeurs |
+| `seances` | `date`, `debut`, `fin` (HH:MM ou `null`), `heures` (facturées), `taux`, `montant`, `libelle`, `promotion`, `intitule` |
+
+Les factures du mois sont celles du registre dont la période désigne le mois, celles des pièces d'émission du mois et les N° de `Sessions` absents du registre dont la période (sinon toutes les dates de séance) désigne le mois.
+
+**Rapport** (`format` 1, et sortie `--json` dans l'enveloppe du § 2 avec `action`) : `mois`, `rejoue_le`, `attendus`, `fige_le`, `identique`, `nb_ecarts`, `nb_infos`, `factures` (par N° : `brouillon`, `numero_probable`, `total_attendu`, `total_rejoue`, `seances_attendues`, `seances_rejouees`, `statut` « identique », « écarts » ou « sans brouillon »), `ecarts`, `retraits_dans_la_copie`, `decisions` (fichier, nombre appliqué, décisions à demander), `copie`, `avertissements`, `valide_ou_emis` (toujours `false`).
+
+Chaque écart : `nature`, `gravite` (`écart`, qui fait rendre 5, ou `info`), `detail`, `n_facture`, `ecole`, `brouillon`, `attendu`, `obtenu`, `cause_probable`. Natures : `séance manquante`, `séance en trop`, `séance non reconnue` (restée dans la file à classer), `heures`, `taux`, `total`, `numéro`, `échéance`, `contrat`, `bon de commande`, `blocage`, `école sans brouillon`, `brouillon sans facture` ; en `info` seulement : `libellé`, `créneau à classer` (créneau du mois sans facture attendue), et `numéro` quand la série a avancé depuis par des factures postérieures ou que le brouillon est bloqué.
+
+| Code | Sens |
+|---|---|
+| 0 | identique aux factures émises (`rejouer`), ou attendus figés (`figer`) |
+| 5 | au moins un écart de gravité `écart` |
+| 6 | aucun attendu figé pour ce mois |
+| 1 | erreur ou refus : attendus déjà figés sans `--remplacer`, aucune facture émise, copie, préparation ou fichier de décisions impossibles ; rien n'est écrit dans la vraie racine |
+| 2 | erreur d'usage |
+
+Décidé (F-64) : sans `--decisions`, les décisions déjà prises pour le mois restent dans la copie ; avec `--decisions`, le fichier les remplace (son champ `preparation` est ignoré, la préparation de la copie étant neuve). Dans la copie, le MASTER est réenregistré en valeurs ; sauvegardes, PDF, verrous, `_recette/` et `agenda.secret` ne sont pas copiés.
