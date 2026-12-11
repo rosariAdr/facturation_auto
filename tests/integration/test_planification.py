@@ -450,7 +450,10 @@ def test_t_pla_01_le_25_rappel_apres_rafraichissement(tmp_path, monkeypatch):
 
 def test_t_pla_01_jour_sans_action(tmp_path, monkeypatch):
     """T-PLA-01 — Le 10 (avant le jour de préparation, aucune école à cycle) : ni préparation, ni
-    téléchargement de l'agenda, ni notification ; journal `demarrage` puis `fin`, code 0."""
+    téléchargement de l'agenda, ni notification ; journal `demarrage`, `export_taux` puis `fin`, code 0.
+
+    Attente mise à jour par F-67 : chaque déclenchement rafraîchit l'export des taux, même un jour sans
+    action ; l'événement `export_taux` s'insère donc entre `demarrage` et `fin`."""
     p = _installer(tmp_path)
     appels = _espionner_preparation(monkeypatch)
     telechargements = _agenda_telecharge(monkeypatch)
@@ -459,7 +462,7 @@ def test_t_pla_01_jour_sans_action(tmp_path, monkeypatch):
     assert r.code == 0 and r.erreur is None
     assert _actions(r) == [] and notes.appels == []
     assert appels == [] and telechargements == []
-    assert _types(_evenements(p.chemin)) == ["demarrage", "fin"]
+    assert _types(_evenements(p.chemin)) == ["demarrage", "export_taux", "fin"]
 
 
 # ──────────────────────────────────────────────────────────────────────

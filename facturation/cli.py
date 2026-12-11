@@ -27,6 +27,7 @@ Lot 1 :
     facturation suivi [--mois AAAA-MM] [--ouvrir] [--fichier AGENDA.ics]   # F-35, page HTML, lecture seule
     facturation brouillons [--mois AAAA-MM] [--relances] [--json]   # F-32, F-66, brouillons de mail, rien n'est envoyé
     facturation rejouer figer --mois AAAA-MM [--remplacer] | rejouer --mois AAAA-MM [--decisions F] [--fichier AGENDA.ics]   # F-64, rejeu sur copie
+    facturation taux [--json] [--exporter]   # F-67, taux du MASTER, export _sorties/taux/taux.json
 Toutes acceptent `--profil CHEMIN`.
 
 `preparer` écrit les brouillons et les aperçus sous `_sorties/<AAAA-MM>/`, `audit` son rapport
@@ -58,6 +59,7 @@ from facturation.commandes import decisions
 from facturation.commandes import suivi
 from facturation.commandes import brouillons
 from facturation.commandes import rejouer
+from facturation.commandes import rates
 
 _COMMANDES = [
     profil,
@@ -73,6 +75,7 @@ _COMMANDES = [
     suivi,
     brouillons,
     rejouer,
+    rates,
 ]
 
 

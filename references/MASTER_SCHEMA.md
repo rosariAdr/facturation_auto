@@ -66,6 +66,8 @@ Le dossier d'une école est `<racine>/<ENTITE>/<CODE>/`, ou celui que nomme la c
 | `facturation classer`, `facturation corriger` | Une règle gardée dans `Correspondances`, au choix d'Adrian ; le reste va au journal du mois |
 | `facturation valider`, `facturation recontroler`, `facturation signalements` | Rien : journaux sous `<racine>/<ENTITE>/_sorties/` |
 | `facturation brouillons` | Rien : `_sorties/<AAAA-MM>/brouillons.json` ou `relances.json` ; aucun mail envoyé |
+| `facturation taux` | Rien : lecture de `Tarifs` (et des lignes `Info` de l'émetteur, pour en retirer SIRET, IBAN et BIC) ; avec `--exporter`, `_sorties/taux/taux.json` (F-67) |
+| `facturation registre --notion` | Rien : lecture de `Factures` ; sortie JSON pour la base Notion (F-68) |
 | `facturation emettre` | `Sessions` et `Factures` (ajout), `Cours` (heures et N° de facture lié, F-17b) ; hors MASTER, l'onglet de la facture dans le classeur de l'école et le PDF |
 
 Une écriture du registre suit toujours ce chemin : l'avant et l'après sont montrés, puis validés par « oui » (ou `--oui`) ; refus si le classeur est ouvert dans Excel ou LibreOffice ; verrou `<ENTITE>_MASTER.verrou` ; copie intacte dans `sauvegardes/<nom>_AAAAMMJJ-HHMMSS.xlsx` ; refus si l'enregistrement perdrait quelque chose (même contrôle que `profil verifier`), ou si le MASTER a changé depuis l'aperçu ; enregistrement atomique, puis relecture : seules les cellules annoncées ont changé ; événement `registre` dans `_sorties/journal.jsonl`. L'outil écrit des valeurs, jamais de formule, et n'écrase jamais une cellule qui en contient une.
@@ -123,7 +125,7 @@ Invariant vérifié par `scripts/check_coherence.py` : `Heures dispensées = Heu
 |---|---|---|---|---|---|
 | École | Module / Matière | Classe / Programme | Taux HT/h | Notes *(facultative)* | Réf. contrat *(facultative)* |
 
-Le **contrat signé fait foi** pour un taux (ADR026) : la colonne `Réf. contrat` garde sa référence. Toute autre source de taux s'aligne sur cet onglet.
+Le **contrat signé fait foi** pour un taux (ADR026) : la colonne `Réf. contrat` garde sa référence. Toute autre source de taux s'aligne sur cet onglet : un récapitulatif hors outil lit l'export `_sorties/taux/taux.json` (`facturation taux --exporter`, F-67, `references/FORMAT_DECISIONS.md` § 9), jamais une copie des taux tenue à part.
 
 **Lecture par l'outil** (`facturation/heures.py`) :
 - une ligne se désigne par sa clé tarif `ÉCOLE|Module|Classe` (colonne `Clé tarif` de `Correspondances`), chaque segment comparé sans tenir compte de la casse ni des espaces autour, sans repli sur une ligne voisine ;
