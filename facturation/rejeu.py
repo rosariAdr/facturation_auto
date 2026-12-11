@@ -105,6 +105,7 @@ SEANCE_MANQUANTE = "séance manquante"
 SEANCE_EN_TROP = "séance en trop"
 SEANCE_NON_RECONNUE = "séance non reconnue"
 HEURES = "heures"
+DECOUPAGE = "journée découpée autrement"
 TAUX = "taux"
 TOTAL = "total"
 NUMERO = "numéro"
@@ -120,7 +121,7 @@ BON_COMMANDE_REPRIS = "bon de commande repris"
 NON_REJOUABLE = "non rejouable"
 SEANCE_HORS_DU_MOIS = "séance hors du mois"
 ECOLE_HORS_LOT = "école hors du lot ou reportée"
-NATURES = (SEANCE_MANQUANTE, SEANCE_EN_TROP, SEANCE_NON_RECONNUE, HEURES, TAUX, TOTAL, NUMERO, ECHEANCE, CONTRAT,
+NATURES = (SEANCE_MANQUANTE, SEANCE_EN_TROP, SEANCE_NON_RECONNUE, HEURES, DECOUPAGE, TAUX, TOTAL, NUMERO, ECHEANCE, CONTRAT,
            BON_COMMANDE, LIBELLE, BLOCAGE, ECOLE_SANS_BROUILLON, BROUILLON_SANS_FACTURE, CRENEAU_A_CLASSER,
            BON_COMMANDE_REPRIS, NON_REJOUABLE, SEANCE_HORS_DU_MOIS, ECOLE_HORS_LOT)
 
@@ -980,11 +981,44 @@ def _cause_sans_brouillon(ecole: str, facture: Mapping[str, Any], preparation: "
     return "école absente du lot (Statut lot de Règles_facturation) ou aucune séance dans l'agenda"
 
 
+def _days_split_differently(seances: list[Mapping[str, Any]], lignes: list["LigneBrouillon"],
+                            ajouter: Callable[..., None]) -> tuple[list[Mapping[str, Any]], list["LigneBrouillon"]]:
+    """Journées découpées autrement : la facture émise et l'agenda n'ont pas le même nombre de créneaux un jour
+    donné (une ligne « journée » face à deux créneaux, ou l'inverse), mais le même total d'heures au même
+    taux. Ce jour-là est comparé en bloc et donne une info, pas des écarts créneau par créneau.
+    Rend les séances et lignes qui restent à comparer une à une."""
+    par_jour_attendu: dict[str, list[Mapping[str, Any]]] = {}
+    for seance in seances:
+        par_jour_attendu.setdefault(_texte(seance.get("date")), []).append(seance)
+    par_jour_obtenu: dict[str, list["LigneBrouillon"]] = {}
+    for l in lignes:
+        par_jour_obtenu.setdefault(l.date.isoformat(), []).append(l)
+    regroupes: set[str] = set()
+    for jour, attendues in par_jour_attendu.items():
+        obtenues = par_jour_obtenu.get(jour) or []
+        if not obtenues or len(obtenues) == len(attendues):
+            continue
+        taux = {_centimes(s.get("taux")) for s in attendues} | {_centimes(l.taux) for l in obtenues}
+        heures_attendues = sum((_decimal(s.get("heures")) or Decimal(0)) for s in attendues)
+        heures_obtenues = sum((_decimal(l.heures) or Decimal(0)) for l in obtenues)
+        if len(taux) != 1 or None in taux or _centimes(heures_attendues) != _centimes(heures_obtenues):
+            continue
+        regroupes.add(jour)
+        ajouter(DECOUPAGE, f"journée du {_date_fr(jour)} : {len(attendues)} ligne(s) facturée(s), "
+                           f"{len(obtenues)} créneau(x) à l'agenda, même total ({_h(heures_obtenues)}) au même taux",
+                gravite=INFO, attendu=[dict(s) for s in attendues],
+                obtenu=[{"date": l.date.isoformat(), "debut": f"{l.debut:%H:%M}", "heures": l.heures} for l in obtenues],
+                cause="journée découpée autrement dans l'agenda que sur la facture émise")
+    return ([s for s in seances if _texte(s.get("date")) not in regroupes],
+            [l for l in lignes if l.date.isoformat() not in regroupes])
+
+
 def _comparer_facture(facture: Mapping[str, Any], b: "Brouillon", preparation: "Preparation", connus: list[str],
                       ajouter: Callable[..., None]) -> None:
     n = _cle(facture.get("n_facture"))
     seances = list(facture.get("seances") or [])
-    paires, manquantes, en_trop = _apparier_seances(seances, b.lignes)
+    seances, lignes = _days_split_differently(seances, list(b.lignes), ajouter)
+    paires, manquantes, en_trop = _apparier_seances(seances, lignes)
     for seance in manquantes:
         nature, cause = _cause_seance_manquante(seance, preparation, b)
         ajouter(nature, _creneau(seance), attendu=seance, cause=cause)

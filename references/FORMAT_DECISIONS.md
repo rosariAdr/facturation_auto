@@ -307,6 +307,7 @@ Chaque écart : `nature`, `gravite` (`écart`, qui fait rendre 5, ou `info`), `d
 | `non rejouable` | toutes les séances de la facture sont hors du mois rejoué : hors du mois civil et hors des périodes des lignes de l'école (`Règles_facturation`) | facture non comparée, `statut` « non rejouable » ; ses séances ne comptent pas dans le compteur |
 | `séance hors du mois` | une partie seulement des séances est hors du mois | seules les séances du mois sont comparées ; le total attendu devient la somme de leurs montants (une `info` `total` si un montant manque) |
 | `école hors du lot ou reportée` | `Statut lot` autre que `Lot 1` dans `Règles_facturation` au moment du rejeu (ligne du contrat de la facture, sinon toutes les lignes de l'école) | facture faite hors outil, non comparée, `statut` « non rejouable » |
+| `journée découpée autrement` | un jour donné, la facture émise et l'agenda n'ont pas le même nombre de créneaux (une ligne « journée » face à deux créneaux, ou l'inverse), mais le même total d'heures au même taux | ce jour est comparé en bloc ; ses séances ne donnent ni « séance en trop » ni « heures » |
 
 Critère de recette sur les vraies données : **toutes les séances des factures rejouables sont reconnues** (`seances_reconnues` = `seances_rejouables`), et aucun écart. Une séance est reconnue quand la préparation de la copie la range dans un brouillon (même date et même début). Une facture pluri-mensuelle n'est rattachée à aucun mois : ses séances hors du mois ne comptent pas.
 
