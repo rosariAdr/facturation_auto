@@ -5,6 +5,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 ## [Unreleased]
 
 ### Process (11/12/2026, ADR041)
+- Le contrôle des conventions refuse aussi un commit dont l'auteur ou le committer est l'outil (« Claude », `noreply@anthropic.com`) : GitHub en tire un trailer `Co-authored-by` au squash, comme pour la fusion de #55. Identité des commits et ouverture des PR depuis le poste : CONTRIBUTING §3.
 - `CONTRIBUTING.md` : méthode de travail (branches `type/F-xx-quelques-mots`, Conventional Commits, tickets avec taille et maturité, DoD par type, règle MASTER et profil, porte, PR, release `0.X` par lot avec grille de recette, déploiement). `AGENTS.md` réduit aux règles des agents et aux non négociables ; `.claude/CLAUDE.md` versionné importe les deux.
 - Aucune attribution d'outil dans les commits et les PR : `scripts/check_conventions.py` et job `conventions` de la CI (attribution, titre de PR, nom de branche) ; modèle de PR `.github/pull_request_template.md`.
 - CI : couverture affichée sans seuil ; e2e Playwright sur les PR vers `main`, les pushs sur `main` et à la demande, plus sur les PR vers `dev` ; branches `test/**`, `docs/**`, `refactor/**`, `perf/**`, `style/**` suivies.

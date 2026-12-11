@@ -4,7 +4,9 @@ Refuse :
 - une attribution d'outil dans un message de commit ou la description de la PR
   (`Co-authored-by: Claude`, `Claude-Session:`, « Generated with Claude Code », « Demandé par ») ;
 - un titre de PR qui n'est pas au format `type(scope): description` ;
-- un nom de branche hors convention (`type/F-xx-quelques-mots` ou `type/quelques-mots`).
+- un nom de branche hors convention (`type/F-xx-quelques-mots` ou `type/quelques-mots`) ;
+- un commit dont l'auteur ou le committer est l'outil (nom « Claude » ou adresse
+  `noreply@anthropic.com`) : à la fusion en squash, GitHub en tire un trailer `Co-authored-by`.
 
 Usage (la CI passe le titre, la description et les messages par l'environnement ou des fichiers,
 jamais dans la ligne de commande, pour qu'aucun texte de la PR ne soit interprété par le shell) :
@@ -74,6 +76,35 @@ def check_text(label: str, text: str) -> list[str]:
     ]
 
 
+TOOL_IDENTITY_RE = re.compile(r"(?:^claude\b|noreply@anthropic\.com)", re.IGNORECASE)
+
+
+def check_identity(sha: str, identities: list[str]) -> list[str]:
+    return [
+        f"commit {sha} : auteur ou committer « {who} » : configurer git user.name et user.email "
+        "au nom d'Adrian avant de commiter (CONTRIBUTING §3)"
+        for who in identities
+        if TOOL_IDENTITY_RE.search(who)
+    ]
+
+
+def commit_identities(commit_range: str) -> list[tuple[str, list[str]]]:
+    sortie = subprocess.run(
+        ["git", "log", "--format=%h%x00%an <%ae>%x00%cn <%ce>%x1e", commit_range],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    ).stdout
+    result = []
+    for bloc in sortie.split("\x1e"):
+        bloc = bloc.strip("\n")
+        if bloc:
+            sha, author, committer = bloc.split("\x00")
+            result.append((sha, sorted({author, committer})))
+    return result
+
+
 def commit_messages(commit_range: str) -> list[tuple[str, str]]:
     sortie = subprocess.run(
         ["git", "log", "--format=%h%x00%B%x1e", commit_range],
@@ -111,6 +142,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.commits_range:
         for sha, message in commit_messages(args.commits_range):
             errors += check_text(f"commit {sha}", message)
+        for sha, identities in commit_identities(args.commits_range):
+            errors += check_identity(sha, identities)
 
     for error in errors:
         print(f"ERREUR : {error}", file=sys.stderr)

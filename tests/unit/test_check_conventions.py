@@ -102,3 +102,30 @@ def test_pr_title_and_body_from_environment(monkeypatch):
     assert conventions.main(["--branch", "docs/contributing", "--title-env", "PR_TITLE", "--body-env", "PR_BODY"]) == 0
     monkeypatch.setenv("PR_BODY", "## Quoi\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)")
     assert conventions.main(["--title-env", "PR_TITLE", "--body-env", "PR_BODY"]) == 1
+
+
+def test_commit_by_tool_identity_fails(tmp_path, capsys):
+    import os
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "camille@example.invalid")
+    _git(tmp_path, "config", "user.name", "Camille Exemple")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "chore: base")
+    _git(tmp_path, "-c", "user.name=Claude", "-c", "user.email=noreply@anthropic.com",
+         "commit", "-q", "--allow-empty", "-m", "chore(ci): message propre")
+    cwd = Path.cwd()
+    try:
+        os.chdir(tmp_path)
+        assert conventions.main(["--commits-range", "HEAD~1..HEAD"]) == 1
+    finally:
+        os.chdir(cwd)
+    assert "configurer git user.name" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "who, refused",
+    [("Claude <noreply@anthropic.com>", True), ("RosariAdr <noreply@anthropic.com>", True),
+     ("Claude Opus <x@example.invalid>", True), ("Camille Exemple <camille@example.invalid>", False),
+     ("RosariAdr <57369205+rosariAdr@users.noreply.github.com>", False)],
+)
+def test_check_identity(who, refused):
+    assert bool(conventions.check_identity("abc1234", [who])) is refused
