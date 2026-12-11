@@ -9,6 +9,8 @@ Factures XLSX pour des formateurs indépendants qui facturent des écoles à l'h
 
 Ce fichier est un aiguillage : les règles vivent dans `AGENTS.md` et dans `references/` (ADR025).
 
+Piloter le moteur sur un mois depuis Claude Code (fichier de décisions, seuil de 0,90, rejeu d'un mois passé) : skill [pilote-facturation](.claude/skills/pilote-facturation/SKILL.md) (F-62).
+
 ## Règles absolues
 
 1. **Aperçu avant toute écriture** (classeur, MASTER), puis validation explicite. Une validation par facture.
