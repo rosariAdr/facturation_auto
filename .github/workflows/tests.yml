@@ -28,3 +28,23 @@ jobs:
       - name: Lancer la banque de tests
         # Le rendu PDF (T-FMT-07b) est sauté si LibreOffice est absent du runner.
         run: python -m pytest
+
+  e2e:
+    # F-33 : page de suivi et parcours complet en vrai navigateur (Playwright, Chromium), sur données
+    # fictives. Facultatif pour l'instant (continue-on-error) : la banque ci-dessus reste la porte ; sans
+    # Playwright, elle saute les tests e2e. PDF par LibreOffice s'il est sur le runner, sinon par le
+    # convertisseur fictif des tests (avertissement pytest).
+    name: e2e Playwright (ubuntu-latest, Python 3.12)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer le paquet, Playwright et Chromium
+        run: |
+          python -m pip install -e ".[e2e]"
+          python -m playwright install --with-deps chromium
+      - name: Lancer les tests de bout en bout
+        run: python -m pytest -m e2e tests/e2e

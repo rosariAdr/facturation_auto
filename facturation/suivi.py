@@ -481,6 +481,8 @@ section{margin-top:var(--espace-xl);break-inside:avoid-page}
 .tuile .chiffre{font-size:2rem;display:block}
 .tuile .libelle{color:var(--couleur-attenue);font-size:.9rem}
 .tuile.urgent{border:2px solid var(--couleur-accent)}
+/* Un tableau large défile dans son cadre : sur un téléphone, le corps de la page ne déborde pas (F-33). */
+.defile{overflow-x:auto;max-width:100%}
 table{width:100%;border-collapse:collapse;margin:var(--espace-s) 0}
 th,td{text-align:left;padding:var(--espace-xs) var(--espace-s);border-bottom:1px solid var(--couleur-doux);vertical-align:top}
 th{font-weight:600;color:var(--couleur-attenue);font-size:.85rem}
@@ -539,7 +541,7 @@ def _bloc_factures(modele: ModeleSuivi) -> str:
             corps.append('<p class="vide">Aucune facture au registre pour cette période.</p>')
         else:
             corps.append(
-                "<table><thead><tr><th>N°</th><th>École</th><th>Mois</th><th>Échéance</th>"
+                '<div class="defile"><table><thead><tr><th>N°</th><th>École</th><th>Mois</th><th>Échéance</th>'
                 f"<th>Envoi {_origine(ADRIAN)}</th><th>Paiement {_origine(ADRIAN)}</th>"
                 f'<th class="n">Montant HT {_origine(ADRIAN)}</th><th>État {_origine(MOTEUR)}</th></tr></thead><tbody>'
             )
@@ -552,7 +554,7 @@ def _bloc_factures(modele: ModeleSuivi) -> str:
                     f'<td>{_jj(f.date_paiement)}</td><td class="n">{_euros(f.montant_ht)}</td>'
                     f"<td>{_etat(f.etat, f.statut + retard)}</td></tr>"
                 )
-            corps.append("</tbody></table>")
+            corps.append("</tbody></table></div>")
     corps.append(_source(modele, MOTEUR, f"{source} ; statuts et retards au {modele.genere_le:%d/%m/%Y}"))
     corps.append("</section>")
     return "".join(corps)
@@ -570,7 +572,7 @@ def _bloc_heures(modele: ModeleSuivi) -> str:
         corps.append('<div class="tuiles">')
         corps.append(_tuile("heures tenues non facturées", _heures(total), MOTEUR, etat=A_FAIRE))
         corps.append("</div>")
-        corps.append('<table><thead><tr><th>École</th><th class="n">Séances</th><th class="n">Heures</th>'
+        corps.append('<div class="defile"><table><thead><tr><th>École</th><th class="n">Séances</th><th class="n">Heures</th>'
                      "<th>Dont</th><th>État</th></tr></thead><tbody>")
         for h in modele.heures:
             dont = []
@@ -580,15 +582,15 @@ def _bloc_heures(modele: ModeleSuivi) -> str:
                 dont.append(f"{h.incalculables} aux heures incalculables")
             corps.append(f'<tr><td>{_e(h.ecole)}</td><td class="n">{h.seances}</td><td class="n">{_heures(h.heures)}</td>'
                          f"<td>{_e(' ; '.join(dont) or '—')}</td><td>{_etat(A_FAIRE)}</td></tr>")
-        corps.append("</tbody></table>")
+        corps.append("</tbody></table></div>")
     if not modele.bloc_heures.bloque and modele.heures_hors_lot:
         corps.append('<h3 id="heures-hors-lot">Écoles hors du lot (« Plus tard », sans règle), à part</h3>'
-                     '<table><thead><tr><th>École</th><th class="n">Séances</th><th class="n">Heures</th>'
+                     '<div class="defile"><table><thead><tr><th>École</th><th class="n">Séances</th><th class="n">Heures</th>'
                      "<th>État</th></tr></thead><tbody>")
         for h in modele.heures_hors_lot:
             corps.append(f'<tr><td>{_e(h.ecole)}</td><td class="n">{h.seances}</td><td class="n">{_heures(h.heures)}</td>'
                          f"<td>{_etat(A_FAIRE, 'hors lot')}</td></tr>")
-        corps.append("</tbody></table>")
+        corps.append("</tbody></table></div>")
     corps.append(_source(modele, MOTEUR, f"agenda et onglet « Sessions », du {du:%d/%m/%Y} au {au:%d/%m/%Y}"))
     corps.append("</section>")
     return "".join(corps)
@@ -628,7 +630,7 @@ def _bloc_ca(modele: ModeleSuivi) -> str:
         corps.append('<p class="vide">Aucun montant au registre pour cette période.</p>')
     else:
         plus_grand = max(ca.facture for ca in modele.ca) or Decimal(1)
-        corps.append('<table><thead><tr><th>École</th><th class="n">Factures</th><th class="n">Facturé HT</th>'
+        corps.append('<div class="defile"><table><thead><tr><th>École</th><th class="n">Factures</th><th class="n">Facturé HT</th>'
                      '<th class="n">Encaissé</th><th class="n">À encaisser</th><th class="n">Dont échu</th>'
                      "<th>Part</th></tr></thead><tbody>")
         for ca in modele.ca:
@@ -642,7 +644,7 @@ def _bloc_ca(modele: ModeleSuivi) -> str:
             )
         total = sum((ca.facture for ca in modele.ca), Decimal(0))
         corps.append(f'<tr><td><strong>Total</strong></td><td></td><td class="n"><strong>{_euros(total)}</strong></td>'
-                     "<td></td><td></td><td></td><td></td></tr></tbody></table>")
+                     "<td></td><td></td><td></td><td></td></tr></tbody></table></div>")
     corps.append(_source(modele, MOTEUR, f"somme des « Total HT » de l'onglet « Factures » ({modele.nom_master}), "
                                          "factures abandonnées exclues"))
     corps.append("</section>")
@@ -659,7 +661,7 @@ def _bloc_volumes(modele: ModeleSuivi) -> str:
         corps.append('<p class="meta">Suivi sans alerte. '
                      "Le volume se lit par ligne de cours ; le MASTER ne porte pas encore les heures commandées par "
                      "bon de commande.</p>")
-        corps.append('<table><thead><tr><th>École</th><th>Module</th><th>Classe</th><th>Devis lié</th>'
+        corps.append('<div class="defile"><table><thead><tr><th>École</th><th>Module</th><th>Classe</th><th>Devis lié</th>'
                      '<th class="n">Facturées</th><th class="n">Volume</th><th class="n">Part</th><th>État</th>'
                      "</tr></thead><tbody>")
         for v in modele.volumes:
@@ -669,7 +671,7 @@ def _bloc_volumes(modele: ModeleSuivi) -> str:
                          f'<td>{_e(v.reference or "—")}</td><td class="n">{_heures(v.facturees)}</td>'
                          f'<td class="n">{_heures(v.volume)}</td><td class="n">{part}</td>'
                          f"<td>{_etat(v.etat, v.mot)}</td></tr>")
-        corps.append("</tbody></table>")
+        corps.append("</tbody></table></div>")
     corps.append(_source(modele, MOTEUR, f"onglet « Cours » du MASTER ({modele.nom_master}), colonnes « Heures "
                                          "facturées (h) » et « Volume contractuel (h) »"))
     corps.append("</section>")
