@@ -78,6 +78,8 @@ docs(git): règles de développement du 11/12/2026
 
 **Aucune attribution d'outil, ni dans les commits ni dans les PR** : pas de `Co-authored-by: Claude`, pas de `Claude-Session:`, pas de « Generated with Claude Code », pas de ligne « Demandé par ». Si une trace est utile, un hash de commit ou de session suffit. La CI refuse une PR qui en contient (§10).
 
+**Identité des commits** : tout commit est fait sous l'identité d'Adrian. Un agent configure `git config user.name` et `user.email` dans sa copie du dépôt avant son premier commit : un commit signé par l'outil (nom « Claude », adresse `noreply@anthropic.com`) suffit pour que GitHub ajoute un trailer `Co-authored-by` au squash. La CI refuse aussi ces commits. Les PR s'ouvrent et se modifient avec le gh du poste de facturation (session Remote Control), car l'outil GitHub des sessions dans le cloud ajoute un pied à toute description de PR.
+
 ---
 
 ## 4. Tickets
