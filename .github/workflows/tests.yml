@@ -1,21 +1,26 @@
 name: tests
 
 on:
-  # Modèle de branches d'AGENTS.md §1 : main, dev et les branches de travail.
+  # Branches de CONTRIBUTING.md §2 : main, dev et les branches de travail (préfixe = type de commit).
   push:
-    branches: [main, dev, "feat/**", "fix/**", "chore/**"]
+    branches: [main, dev, "feat/**", "fix/**", "test/**", "docs/**", "refactor/**", "perf/**", "style/**", "chore/**"]
   pull_request:
+    # « edited » : une description de PR corrigée relance le contrôle des conventions.
+    types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
 
 jobs:
   pytest:
     name: pytest (${{ matrix.os }}, Python ${{ matrix.python }})
+    # Une description de PR modifiée ne change pas le code : seule la vérification des conventions repart.
+    if: github.event.action != 'edited'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         # Push sur main ou dev : Windows (poste réel) et Ubuntu (contrôle croisé), Python 3.11 (plancher
         # de requires-python) et 3.12. PR et branches de travail : Windows et 3.12 seulement, la
-        # configuration du poste (process allégé à l'essai, AGENTS.md §7).
+        # configuration du poste.
         os: ${{ fromJSON(github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && '["windows-latest", "ubuntu-latest"]' || '["windows-latest"]') }}
         python: ${{ fromJSON(github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && '["3.11", "3.12"]' || '["3.12"]') }}
     steps:
@@ -25,18 +30,53 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Installer le paquet et les outils de test
         run: python -m pip install -e ".[dev]"
-      - name: Lancer la banque de tests
-        # Le rendu PDF (T-FMT-07b) est sauté si LibreOffice est absent du runner.
-        run: python -m pytest
+      - name: Lancer la banque de tests, avec la couverture
+        # Porte d'une PR : tout sauf le bout en bout (job e2e, à la release). Le rendu PDF (T-FMT-07b)
+        # est sauté si LibreOffice est absent du runner. Couverture affichée, sans seuil bloquant.
+        run: python -m pytest -m "not e2e" --cov=facturation --cov-report=term
+      - name: Couverture dans le résumé du job
+        if: always()
+        shell: bash
+        run: |
+          if [ -f .coverage ]; then
+            echo "Couverture de \`facturation\` (${{ matrix.os }}, Python ${{ matrix.python }}) : $(python -m coverage report --format=total) %" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  conventions:
+    # CONTRIBUTING.md §10 : aucune attribution d'outil dans les commits ni la PR, titre et branche au format.
+    name: conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Vérifier la PR
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python scripts/check_conventions.py --branch "$HEAD_REF" --title-env PR_TITLE --body-env PR_BODY --commits-range "$BASE_SHA..$HEAD_SHA"
+      - name: Vérifier les commits poussés
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: python scripts/check_conventions.py --commits-range "$BEFORE..$AFTER"
 
   e2e:
     # F-33 : page de suivi et parcours complet en vrai navigateur (Playwright, Chromium), sur données
-    # fictives. Facultatif pour l'instant (continue-on-error) : la banque ci-dessus reste la porte ; sans
-    # Playwright, elle saute les tests e2e. PDF par LibreOffice s'il est sur le runner, sinon par le
-    # convertisseur fictif des tests (avertissement pytest).
+    # fictives. Condition de la release (CONTRIBUTING §9) : il tourne sur les PR vers main, les pushs sur
+    # main et à la demande, pas sur les PR vers dev. PDF par LibreOffice s'il est sur le runner, sinon par
+    # le convertisseur fictif des tests (avertissement pytest).
     name: e2e Playwright (ubuntu-latest, Python 3.12)
+    if: github.event.action != 'edited' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.base_ref == 'main')
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,7 +84,7 @@ jobs:
           python-version: "3.12"
       - name: Installer le paquet, Playwright et Chromium
         run: |
-          python -m pip install -e ".[e2e]"
+          python -m pip install -e ".[dev,e2e]"
           python -m playwright install --with-deps chromium
       - name: Lancer les tests de bout en bout
         run: python -m pytest -m e2e tests/e2e

@@ -560,7 +560,7 @@ def test_t_rgf_22_statut_ecrit_par_l_emission():
 # Rouges sur le code du commit 4e696a6 : T-RGF-01b, T-RGF-04c, T-RGF-13d, T-RGF-14b, T-RGF-17b (cas
 # « caractère de contrôle »), T-RGF-19d, T-RGF-19e, T-RGF-22b (statuts « émise » et vide). Les autres
 # cas gardent un comportement déjà correct que rien ne testait : chacun a été vu rouge, code cassé
-# exprès (AGENTS.md § 5).
+# exprès (CONTRIBUTING.md § 7).
 
 
 @pytest.mark.parametrize("total", [Decimal("NaN"), Decimal("Infinity")], ids=["nan", "infini"])

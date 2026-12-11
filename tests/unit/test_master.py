@@ -826,7 +826,7 @@ def test_t_mst_37_image_conservee_avec_pillow(tmp_path):
 # pouvait être mis à zéro, et la comparaison des classeurs (fusions, noms définis…) rendue inactive,
 # sans qu'aucun test ne rougisse ; F-17 s'appuiera sur cette fonction pour refuser d'écrire dans un
 # classeur d'école (§ 17). Ces tests couvrent des gardes déjà codées : ils sont verts, et chacune a
-# été vérifiée en la cassant (AGENTS.md §5).
+# été vérifiée en la cassant (CONTRIBUTING.md §7).
 # - T-MST-39 : une validation de données x14 (liste vers un autre onglet) et une barre de données
 #   x14, qu'openpyxl abandonne sans les relire (extension `extLst` de la feuille), sont signalées ;
 # - T-MST-40 : une fusion ou un nom défini perdus à l'enregistrement sont signalés. openpyxl les garde

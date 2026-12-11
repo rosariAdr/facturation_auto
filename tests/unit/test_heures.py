@@ -26,7 +26,7 @@ que `Mode heures` est vide est ignorée (T-HRS-03) : question ouverte, relevée 
 
 Revue croisée de F-13 (T-HRS-25 à T-HRS-40) : T-HRS-25 à T-HRS-31 décrivent des défauts relevés
 et sont écrits rouges, avant le correctif ; T-HRS-32 à T-HRS-40 couvrent des gardes déjà codées
-que les relecteurs ont trouvées sans test, chacune vérifiée en la cassant (AGENTS.md §5).
+que les relecteurs ont trouvées sans test, chacune vérifiée en la cassant (CONTRIBUTING.md §7).
 """
 
 from __future__ import annotations

@@ -15,7 +15,7 @@ Références, à lire plutôt qu'à recopier :
 - [references/PROC00_pcf.md](../../../references/PROC00_pcf.md) : protocole PCF, étapes A à D ;
 - [references/ADR.md](../../../references/ADR.md), ADR040 : ce que le LLM peut décider seul ;
 - [references/MASTER_SCHEMA.md](../../../references/MASTER_SCHEMA.md) : onglets `Tarifs`, `Correspondances`, `Règles_facturation`, `Sessions`, `Factures` ;
-- [AGENTS.md](../../../AGENTS.md) §7 : règles non négociables.
+- [AGENTS.md](../../../AGENTS.md) §4 : règles non négociables.
 
 Tous les exemples de ce fichier sont fictifs (écoles `ABC`, `ECO`, bon `BC-FICTIF-0001`).
 

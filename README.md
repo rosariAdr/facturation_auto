@@ -41,7 +41,8 @@ Factures mensuelles d'un formateur indépendant, à partir de son agenda de cour
 
 | Quoi | Où |
 |---|---|
-| Conventions de travail (branches, commits, tests, règles des agents) | [AGENTS.md](AGENTS.md) |
+| Méthode de travail (branches, commits, tickets, tests, PR, release, déploiement) | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Règles des agents et règles non négociables | [AGENTS.md](AGENTS.md) |
 | Décisions et leurs raisons | [references/ADR.md](references/ADR.md) |
 | Lots, critères de sortie, critères d'acceptation des fonctionnalités | [references/ROADMAP.md](references/ROADMAP.md) |
 | Comment facturer, pas à pas | [references/PROC00_pcf.md](references/PROC00_pcf.md) |
@@ -80,7 +81,8 @@ facturation_auto/
 │   ├── spec_exemple.json
 │   └── factures_par_bon_de_commande.py   plusieurs factures depuis des bons de commande (fictif)
 ├── references/                   décisions, feuille de route, protocole, format, MASTER, onboarding, glossaire, recette
-├── AGENTS.md                     conventions de travail (Claude Code et Codex)
+├── CONTRIBUTING.md               méthode de travail
+├── AGENTS.md                     règles des agents (Claude Code et Codex)
 └── SKILL.md                      point d'entrée skill Claude Code
 ```
 
@@ -235,4 +237,4 @@ Tous les tests tournent sur des données fictives créées à la volée. Un déf
 
 ## Conventions
 
-Les conventions de travail (branches `main` / `dev` / `feat|fix|chore/*`, Conventional Commits, porte de tests, règles pour les agents) vivent dans [AGENTS.md](AGENTS.md), lu par Claude Code et Codex.
+La méthode de travail (branches `main` / `dev` / `type/F-xx-…`, Conventional Commits, tickets, porte de tests, PR, release, déploiement) est dans [CONTRIBUTING.md](CONTRIBUTING.md) ; les règles des agents et les règles non négociables, dans [AGENTS.md](AGENTS.md). Claude Code lit les deux par `.claude/CLAUDE.md`.

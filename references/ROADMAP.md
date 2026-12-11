@@ -166,6 +166,7 @@ Deux passes sur une copie locale des vraies données, avec le code de `dev` du 3
 | F-50 | Ouverture à d'autres formateurs (mis à jour le 23/11) | Souhaitable | Condition d'entrée : un cycle réussi pour les deux entités, avec un testeur de plus. Critère : un formateur extérieur installe et facture un mois avec la seule documentation. |
 | F-51 | Conformité facturation électronique (mis à jour le 23/11) | Important | La réception est testée sur Tiime ; une facture émise par l'outil est acceptée par la plateforme retenue (ADR033). |
 | F-52 | Pont Tiime / Shine | Souhaitable | Réconciliation annuelle sans écart entre l'outil et le service tiers. |
+| F-70 | Code renommé en anglais (nouveau, 11/12/2026, ADR041) | Souhaitable | Les fonctions, variables, modules et fichiers de test du paquet portent des noms anglais ; documentation, messages de l'outil et sorties restent en français ; banque de tests verte sans changer un seul test de comportement ; une PR par zone de code. |
 
 ---
 

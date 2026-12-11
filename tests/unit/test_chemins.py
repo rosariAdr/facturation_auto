@@ -236,7 +236,7 @@ def test_t_fic_34_journal_de_la_tache_a_cote_du_profil(tmp_path, monkeypatch):
 #
 # Constats des deux relecteurs. Écrits rouges avant le correctif : T-FIC-38 et T-FIC-42. T-FIC-36
 # couvre une garde déjà codée que les relecteurs ont trouvée sans test : il est vert, et a été
-# vérifié en cassant la garde (AGENTS.md §5).
+# vérifié en cassant la garde (CONTRIBUTING.md §7).
 # - T-FIC-36 : un n° de facture, un code école ou un nom d'onglet qui sortirait de son dossier
 #   (« .. », séparateur, lecteur « C: ») est refusé par chaque fonction de chemin ;
 # - T-FIC-38 : `refuser_racine_dans_un_depot` comparait le chemin écrit (`absolute`), pas le chemin

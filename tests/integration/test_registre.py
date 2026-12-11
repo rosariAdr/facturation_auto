@@ -906,7 +906,7 @@ def test_t_rgf_37_option_profil(tmp_path, commande, monkeypatch):
 # Rouges sur le code du commit 4e696a6 : T-RGF-05b, T-RGF-30b, T-RGF-31b, T-RGF-32b, T-RGF-34b,
 # T-RGF-38, T-RGF-38b, T-RGF-39b, T-RGF-39c, T-RGF-41. Les autres gardent un comportement déjà correct
 # que rien ne testait (T-RGF-05c, T-RGF-09c, T-RGF-39, T-RGF-40, et les assertions renforcées de
-# T-RGF-09b, T-RGF-25 et T-RGF-31) : chacun a été vu rouge, code cassé exprès (AGENTS.md § 5).
+# T-RGF-09b, T-RGF-25 et T-RGF-31) : chacun a été vu rouge, code cassé exprès (CONTRIBUTING.md § 7).
 
 
 def _poser_valeur_en_cache(chemin: Path, onglet: str, coordonnee: str, valeur: str, *, texte: bool) -> None:
@@ -1385,7 +1385,7 @@ def test_f28_marquage_groupe_apres_la_reprise(tmp_path, commande):
 def test_f28_marquage_groupe_tout_ou_rien(tmp_path, commande):
     """F-28 — un marquage groupé est validé d'un bloc : « non » n'écrit rien ; un N° refusé (absent du
     registre) refuse tout le groupe, avec un message qui le nomme ; rien n'est écrit
-    pour les autres (garde cassée une fois : AGENTS.md §5)."""
+    pour les autres (garde cassée une fois : CONTRIBUTING.md §7)."""
     profil = _repris(tmp_path, commande)
     octets = profil.master.read_bytes()
     evenements = len(_evenements(profil))
