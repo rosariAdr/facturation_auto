@@ -115,7 +115,7 @@ def test_f28_classeur_retrouve_pdf_et_apercu_dans_le_meme_dossier(tmp_path, monk
     assert onglets(abc) == ["Notes", "R_ABC004 Nov 2026", "R_ABC005 Déc 2026"]
     assert onglets(eco) == ["Notes", "R_ECO001 Déc 2026"]
     assert (abc.parent / "R_ABC005 Déc 2026.pdf").is_file() and (eco.parent / "R_ECO001 Déc 2026.pdf").is_file()
-    # Aucun second classeur, aucun dossier au nom du code (garde cassée une fois : AGENTS.md §5).
+    # Aucun second classeur, aucun dossier au nom du code (garde cassée une fois : CONTRIBUTING.md §7).
     assert not (p.dossier_entite / "ABC").exists() and not (p.dossier_entite / "ECO").exists()
     assert classeurs_de_l_entite(p) == sorted(
         ["ROSARI_MASTER.xlsx", f"{DOSSIER_ABC}/ROSARI_{DOSSIER_ABC}.xlsx", f"{DOSSIER_ECO}/ROSARI_ECO.xlsx"])
@@ -163,7 +163,7 @@ def test_f28_facture_ecrite_dans_le_classeur_d_un_autre_dossier_avec_alerte(tmp_
     assert "émise         : R_ABC010" in sortie and "émise         : R_ECO001" in sortie, sortie
     assert onglets(eco) == ["Notes", "R_ABC009 Nov 2026", "R_ABC010 Déc 2026", "R_ECO001 Déc 2026"]
     assert (eco.parent / "R_ABC010 Déc 2026.pdf").is_file()
-    # Ni R_ABC001, ni dossier ABC, ni second classeur (gardes cassées une fois : AGENTS.md §5).
+    # Ni R_ABC001, ni dossier ABC, ni second classeur (gardes cassées une fois : CONTRIBUTING.md §7).
     assert pieces_du_dossier(p) == ["R_ABC010.json", "R_ECO001.json"]
     assert not (p.dossier_entite / "ABC").exists()
     assert classeurs_de_l_entite(p) == ["ECO/ROSARI_ECO.xlsx", "ROSARI_MASTER.xlsx"]

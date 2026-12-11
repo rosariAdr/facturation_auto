@@ -5,7 +5,7 @@ données fictives seulement. Sans Playwright installé (`python -m pip install -
 module est sauté à la collecte (`pytest.importorskip`) ; sans navigateur Chromium
 (`python -m playwright install chromium`), le test est sauté avec la commande à lancer.
 
-Règles (AGENTS.md §5) : aucune attente fixe, les vérifications attendent l'élément
+Règles (CONTRIBUTING.md §7) : aucune attente fixe, les vérifications attendent l'élément
 (`expect(locator)`) ; sélecteurs par rôle ARIA, `id` ou attribut `data-*`, jamais par classe CSS.
 """
 

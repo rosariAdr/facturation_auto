@@ -61,7 +61,7 @@ Au plus deux sessions en parallèle (ADR037). Ordre de priorité confirmé : F-2
 
 ### Fichiers possédés
 
-Règle (AGENTS.md §0) : un agent, une branche, un worktree, un port de test par ticket ; le brief donne cette liste ; `CHANGELOG.md` et `MASTER_SCHEMA.md` s'ajoutent en fin de section.
+Règle (AGENTS.md §3) : un agent, une branche, un worktree, un port de test par ticket ; le brief donne cette liste ; `CHANGELOG.md` et `MASTER_SCHEMA.md` s'ajoutent en fin de section.
 
 | Ticket | Possède | Ne touche pas | Dépend de |
 |---|---|---|---|
@@ -115,7 +115,7 @@ Si le budget manque : F-26b (évite de lancer à l'aveugle), F-26 (fausses alert
 | 6 | Jour de lancement du profil : passer de 25 à 20 (ADR037) | `profil verifier`, point « Lancement » |
 | 7 | Temps d'un mois fait à la main : environ 6 h (ADR037) | fait |
 
-Toute écriture dans le MASTER passe par un aperçu et une validation explicite d'Adrian (AGENTS.md §7).
+Toute écriture dans le MASTER passe par un aperçu et une validation explicite d'Adrian (AGENTS.md §4).
 
 ### Recette n° 3 sur copie, puis premier mois réel
 

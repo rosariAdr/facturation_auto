@@ -7,7 +7,7 @@ description: Génère et contrôle les factures et devis de formateurs indépend
 
 Factures XLSX pour des formateurs indépendants qui facturent des écoles à l'heure de cours. Deux entités aujourd'hui, **ROSARI** et **KAUR**, strictement séparées.
 
-Ce fichier est un aiguillage : les règles vivent dans `AGENTS.md` et dans `references/` (ADR025).
+Ce fichier est un aiguillage : les règles vivent dans `CONTRIBUTING.md`, `AGENTS.md` et `references/` (ADR025).
 
 Piloter le moteur sur un mois depuis Claude Code (fichier de décisions, seuil de 0,90, rejeu d'un mois passé) : skill [pilote-facturation](.claude/skills/pilote-facturation/SKILL.md) (F-62).
 
@@ -69,4 +69,5 @@ Le format a deux sources : le gabarit `facturation/assets/` et le module `factur
 - [references/ROADMAP.md](references/ROADMAP.md) — lots et critères d'acceptation
 - [references/ONBOARDING.md](references/ONBOARDING.md) — ajouter une école
 - [references/GLOSSAIRE.md](references/GLOSSAIRE.md) — vocabulaire
-- [AGENTS.md](AGENTS.md) — conventions de travail
+- [CONTRIBUTING.md](CONTRIBUTING.md) — méthode de travail
+- [AGENTS.md](AGENTS.md) — règles des agents et non négociables

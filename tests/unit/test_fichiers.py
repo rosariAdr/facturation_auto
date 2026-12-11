@@ -458,7 +458,7 @@ def test_t_fic_19_lire_json_abime_nomme_le_fichier(tmp_path):
 #
 # Constats des deux relecteurs. Écrits rouges avant le correctif : T-FIC-35, 39, 40 et 41.
 # T-FIC-37 couvre une garde déjà codée que les relecteurs ont trouvée sans test : il est vert, et a
-# été vérifié en cassant la garde (AGENTS.md §5).
+# été vérifié en cassant la garde (CONTRIBUTING.md §7).
 # - T-FIC-35 : `ajouter_jsonl` collait l'enregistrement à une dernière ligne sans « \n » ; après
 #   une écriture interrompue (§ 3.1), le journal devenait illisible (`FichierAbime`) et l'événement
 #   neuf perdu. Lecture retenue (validée par Adrian le 28/11/2026) : une fin illisible sans « \n » est
