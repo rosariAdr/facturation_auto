@@ -882,6 +882,8 @@ L'ADR012 voulait qu'au moment de facturer seul du code déterministe s'exécute,
 - **Interface ouverte.** Les décisions passent par un fichier JSON que lit le moteur, quel que soit le modèle qui l'a écrit. Claude d'abord ; un modèle local (Ollama) ou entraîné reste possible plus tard, sans réécrire le moteur : reporté, pas abandonné.
 - **Autonomie.** Le LLM applique seul une décision dont la confiance est d'au moins 90 % ; en dessous, il demande à Adrian. Toute décision est journalisée avec sa source, sa confiance et le modèle qui l'a prise.
 - **Règles des écoles.** Le LLM les propose à partir des contrats, des bons de commande et des factures passées. Si les taux divergent, le bon de commande fait foi et l'écart est signalé. Adrian ne relit que les lignes sous 90 %.
+- **Contrat et cours ajoutés en cours d'année.** Les contrats prévoient que le volume d'heures et la liste des cours peuvent changer. Un cours ajouté en cours d'année se facture sous le même numéro de contrat et le même numéro de commande : ce n'est pas un écart à signaler (précision d'Adrian du 11/12/2026).
+- **Bons de commande.** Le LLM vérifie la référence dans les mails d'Adrian avant de la proposer ; confirmée, elle suit le seuil de 90 % comme les autres décisions (11/12/2026, en remplacement de la règle du 10/12 qui la soumettait toujours à Adrian). Lever le blocage « période déjà facturée hors outil » reste réservé à Adrian.
 - **Une seule source pour les taux : le MASTER.** Les copies tenues ailleurs (récapitulatif mensuel, suivi du chiffre d'affaires) lisent le MASTER.
 - **Validation humaine inchangée.** Chaque facture est validée par Adrian avant émission (protocole PCF, étapes 1, 4 et 6, `references/PROC00_pcf.md`). Les mails restent des brouillons, jamais envoyés automatiquement.
 - **Le LLM tourne sur le PC d'Adrian** (Claude Code), pas dans le cloud : il atteint le moteur et les données locales.
@@ -892,7 +894,7 @@ L'ADR012 voulait qu'au moment de facturer seul du code déterministe s'exécute,
 - Le moteur gagne des sorties lisibles par le LLM (JSON) et la lecture d'un fichier de décisions qu'il contrôle contre le MASTER avant tout calcul.
 - Le lot 2 devient « Jonction LLM » : nouvelles fonctionnalités F-60 à F-68 (`references/ROADMAP.md`, note du 10/12/2026). F-30 et F-33 sont abandonnés ; la phase de design de l'ADR032 n'a plus d'objet.
 - `AGENTS.md` §7 suit : le calcul reste dans du code testé ; l'E2E Playwright n'est plus prévu.
-- Point à préciser au ticket qui écrira les règles proposées au MASTER : la règle « aperçu avant toute écriture dans le MASTER, puis validation explicite » (`AGENTS.md` §7) s'applique telle quelle ; la façon d'y faire entrer les lignes à 90 % ou plus, qu'Adrian ne relit pas, reste à décider par lui.
+- Écriture des règles proposées au MASTER (décidé par Adrian le 10/12/2026) : une validation groupée de la liste complète la première fois, puis, par accord donné d'avance, écriture sans nouvelle question si l'aperçu sur copie ne change aucun montant des brouillons en cours ; sinon arrêt et écart montré. Sauvegarde datée du MASTER avant chaque écriture. La règle « aperçu avant toute écriture » (`AGENTS.md` §7) reste donc respectée.
 
 ### Alternatives écartées
 - **Tout en code, sans modèle (ADR012 tel quel)** : les correspondances, règles et taux à écrire à la main restent le premier blocage.
