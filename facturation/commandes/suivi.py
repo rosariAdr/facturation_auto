@@ -2,7 +2,7 @@
 
     facturation suivi [--mois AAAA-MM] [--ouvrir] [--fichier AGENDA.ics] [--profil CHEMIN]
 
-Lit le MASTER (registre `Factures`, `Sessions`, `Cours`) et l'agenda, sans rien y écrire, puis
+Lit le MASTER (registre `Factures`, `Sessions`, `Cours`, `Devis`) et l'agenda, sans rien y écrire, puis
 écrit une page HTML autonome sous `<racine>/<ENTITE>/_sorties/suivi/` et affiche son chemin.
 `--ouvrir` l'ouvre dans le navigateur par défaut (fichier local, sans serveur).
 
@@ -30,7 +30,7 @@ def ajouter(sous) -> None:
     """Déclare `suivi` dans les sous-commandes de `facturation`."""
     commande = sous.add_parser(
         "suivi",
-        help="Page de suivi HTML : factures, heures non facturées, anomalies, CA par école",
+        help="Page de suivi HTML : factures, heures non facturées, anomalies, CA par école, bons de commande",
         description=(
             "Écrit une page HTML autonome sous _sorties/suivi/, lue dans le MASTER et l'agenda sans rien y "
             "écrire, et affiche son chemin."

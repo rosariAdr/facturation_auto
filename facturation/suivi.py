@@ -3,12 +3,13 @@
 Décisions d'Adrian (10/12/2026) : pas d'application ; une page HTML autonome, régénérée par le
 moteur (`facturation suivi`), ouverte dans le navigateur, sans serveur ni JavaScript.
 
-- `construire_modele(profil, …)` lit le MASTER (registre `Factures`, `Sessions`, `Cours`) et, si
+- `construire_modele(profil, …)` lit le MASTER (registre `Factures`, `Sessions`, `Cours`, `Devis`) et, si
   l'agenda est disponible, rejoue l'audit agenda ↔ facturé en mémoire (`audit.auditer`) ; il ne
   prend aucun verrou et n'écrit rien, ni dans le MASTER, ni dans un classeur, ni sous `_sorties/`.
 - `page_html(modele)` rend la page : factures émises, payées, échues ; heures faites et pas encore
   facturées ; anomalies et créneaux non reconnus ; chiffre d'affaires par école ; puis heures
-  facturées contre volume contractuel (onglet `Cours`). Couleurs, polices et espacements viennent
+  facturées contre volume contractuel (onglet `Cours`) ; enfin heures commandées, facturées et restantes
+  par bon de commande (onglet `Devis`, F-65). Couleurs, polices et espacements viennent
   de `facturation.jetons`, seule source du design system.
 - `lignes_export(modele)` : une ligne par facture (numéro, école, mois, échéance, envoi,
   paiement, montant HT, statut), prête pour une future synchronisation Notion (F-68), qui n'est
@@ -32,6 +33,19 @@ Décidé (F-35) :
 - volume contractuel : aucune alerte (décision d'Adrian du 10/12/2026) ; « en cours » sous le
   volume, « fait » une fois le volume atteint ou dépassé (le mot le dit) ; une ligne sans volume est « à faire » (volume non renseigné), jamais
   devinée.
+
+Bons de commande (F-65, décision d'Adrian : affichage seul, sans alerte ni seuil) :
+- une ligne par ligne de l'onglet `Devis` qui porte un `N° Devis`, un `PO reçu` ou des heures
+  commandées : école, devis, bon de commande (`PO reçu`, tel que saisi), heures commandées (colonne
+  facultative `Heures commandées (h)`), heures facturées, heures restantes ;
+- heures facturées : somme des `Durée_h` de `Sessions` dont le `N°_Facture` figure dans
+  `N° Facture générée` (plusieurs N° séparés par une virgule, un point-virgule ou un retour à la
+  ligne), N° abandonnés exclus, comme l'audit ; toutes périodes confondues, même avec `--mois` ;
+- états : « en cours » sous les heures commandées, « fait » une fois atteintes ou dépassées (le mot
+  le dit, les heures restantes ne descendent pas sous 0) ; « à faire » si les heures commandées
+  ne sont pas renseignées (« heures non renseignées ») ou si une durée de `Sessions` manque ;
+- un onglet `Devis` illisible met le bloc à l'état « bloqué » avec la raison, sans changer le code
+  de sortie (aucune alerte) ; un onglet absent laisse le bloc vide.
 """
 
 from __future__ import annotations
@@ -131,6 +145,26 @@ class VolumeCours:
     mot: str                  # « sous le volume », « volume atteint »…
 
 
+@dataclass(frozen=True)
+class BonCommande:
+    """Heures commandées, facturées et restantes d'une ligne de `Devis` (F-65), sans alerte."""
+
+    rang: int                 # ligne Excel de `Devis`
+    ecole: str
+    module: str
+    devis: str                # N° Devis
+    bon: str                  # PO reçu, tel que saisi
+    commandees: Decimal | None
+    facturees: Decimal        # durées connues des lignes de `Sessions` rattachées
+    restantes: Decimal | None # max(0, commandées − facturées) ; None si l'un des deux manque
+    factures: tuple[str, ...] # N° de `N° Facture générée`
+    nb_lignes: int            # lignes de `Sessions` rattachées (hors abandonnées)
+    sans_duree: int           # lignes rattachées dont la durée est vide
+    sans_ligne: tuple[str, ...]  # N° sans aucune ligne dans `Sessions`
+    etat: str
+    mot: str
+
+
 @dataclass
 class Bloc:
     """Un bloc de la page : disponible, ou bloqué avec sa raison."""
@@ -162,6 +196,8 @@ class ModeleSuivi:
     ca: list[CaEcole] = field(default_factory=list)
     volumes: list[VolumeCours] = field(default_factory=list)
     bloc_volumes: Bloc = field(default_factory=Bloc)
+    bons: list[BonCommande] = field(default_factory=list)
+    bloc_bons: Bloc = field(default_factory=Bloc)
 
     @property
     def echues(self) -> list[FactureSuivi]:
@@ -169,7 +205,9 @@ class ModeleSuivi:
 
     @property
     def attend_adrian(self) -> bool:
-        """Vrai si une action attend Adrian : facture échue, anomalie ou bloc bloqué."""
+        """Vrai si une action attend Adrian : facture échue, anomalie ou bloc bloqué.
+
+        Le bloc des bons de commande n'y compte pas, même bloqué : il ne donne aucune alerte (F-65)."""
         blocs = (self.bloc_factures, self.bloc_heures, self.bloc_anomalies, self.bloc_volumes)
         return bool(self.echues or self.anomalies or any(b.bloque for b in blocs))
 
@@ -361,6 +399,99 @@ def _volumes(modele: ModeleSuivi, m: Any) -> None:
         ))
 
 
+_SEPARATEURS_NUMEROS = re.compile(r"[,;\n\r]+")
+COL_HEURES_COMMANDEES = "Heures commandées (h)"
+
+
+def _texte(valeur: Any) -> str:
+    if valeur is None:
+        return ""
+    if isinstance(valeur, bool):
+        return "oui" if valeur else "non"
+    if isinstance(valeur, float) and valeur.is_integer():
+        return str(int(valeur))
+    return str(valeur).strip()
+
+
+def _heures_commandees(valeur: Any) -> tuple[Decimal | None, str]:
+    """(heures, "") ; (None, raison) si la cellule est vide, nulle, négative ou illisible.
+
+    Accepte un nombre ou un texte « 20 », « 20,5 », « 20 h »."""
+    if valeur is None or (isinstance(valeur, str) and not valeur.strip()):
+        return None, "heures non renseignées"
+    texte = valeur
+    if isinstance(valeur, str):
+        texte = valeur.strip().rstrip("hH").strip()
+    heures = _nombre(texte)
+    if heures is None:
+        return None, f"heures commandées illisibles (« {_texte(valeur)} »)"
+    if heures <= 0:
+        return None, "heures non renseignées"
+    return heures, ""
+
+
+def _bons(modele: ModeleSuivi, m: Any) -> None:
+    from facturation import registre, sessions
+
+    if "Devis" in getattr(m, "suivi_invalide", {}):
+        modele.bloc_bons.raison_blocage = f"onglet « Devis » ignoré : {m.suivi_invalide['Devis']}"
+        return
+    lignes, _ = sessions.lire_sessions(m)
+    par_numero: dict[str, list] = {}
+    for ligne in lignes:
+        cle = registre.cle_numero(ligne.n_facture)
+        if cle and not ligne.abandonnee:
+            par_numero.setdefault(cle, []).append(ligne)
+    abandonnes = {registre.cle_numero(n) for n in sessions.numeros_abandonnes(m.factures)}
+    devis = list(getattr(m, "devis", []) or [])
+    rangs = list(getattr(m, "rangs", {}).get("devis") or [])
+    if len(rangs) != len(devis):
+        rangs = list(range(2, len(devis) + 2))
+    for rang, brute in zip(rangs, devis):
+        n_devis, bon = _texte(brute.get("N° Devis")), _texte(brute.get("PO reçu"))
+        cellule_heures = brute.get(COL_HEURES_COMMANDEES)
+        if not (n_devis or bon or _texte(cellule_heures)):
+            continue  # ligne de total ou de commentaire : pas un devis
+        ecole_brute = brute.get("École")
+        try:
+            ecole = sessions.code_ecole(ecole_brute, m.ecoles) or _texte(ecole_brute)
+        except ValueError:
+            ecole = _texte(ecole_brute)
+        numeros = tuple(n.strip() for n in _SEPARATEURS_NUMEROS.split(_texte(brute.get("N° Facture générée")))
+                        if n.strip())
+        rattachees, sans_ligne = [], []
+        for numero in numeros:
+            cle = registre.cle_numero(numero)
+            if cle in abandonnes:
+                continue
+            trouvees = par_numero.get(cle, [])
+            rattachees += trouvees
+            if not trouvees:
+                sans_ligne.append(numero)
+        sans_duree = sum(1 for ligne in rattachees if ligne.duree_h is None)
+        facturees = sum((Decimal(str(ligne.duree_h)) for ligne in rattachees if ligne.duree_h is not None), Decimal(0))
+        commandees, raison = _heures_commandees(cellule_heures)
+        restantes = None
+        # Aucune alerte ni seuil (décision d'Adrian, F-65) : la page montre seulement où l'on en est.
+        if commandees is None:
+            etat, mot = A_FAIRE, raison
+        elif sans_duree:
+            etat, mot = A_FAIRE, f"heures facturées incomplètes ({sans_duree} ligne(s) de Sessions sans durée)"
+        elif facturees >= commandees:
+            restantes = Decimal(0)
+            etat = FAIT
+            mot = ("heures commandées atteintes" if facturees == commandees
+                   else f"heures commandées dépassées de {_heures(facturees - commandees)}")
+        else:
+            restantes = commandees - facturees
+            etat, mot = EN_COURS, "sous les heures commandées"
+        modele.bons.append(BonCommande(
+            rang=rang, ecole=ecole, module=_texte(brute.get("Module")), devis=n_devis, bon=bon,
+            commandees=commandees, facturees=facturees, restantes=restantes, factures=numeros,
+            nb_lignes=len(rattachees), sans_duree=sans_duree, sans_ligne=tuple(sans_ligne), etat=etat, mot=mot,
+        ))
+
+
 def construire_modele(profil: "Profil", *, mois: str | None = None, contenu_ics: bytes | None = None,
                       maintenant: datetime | None = None) -> ModeleSuivi:
     """Modèle de la page de suivi, lu dans le MASTER et l'agenda, sans rien écrire.
@@ -384,6 +515,7 @@ def construire_modele(profil: "Profil", *, mois: str | None = None, contenu_ics:
     _factures(modele, m, aujourd_hui)
     _audit(modele, profil, m, contenu_ics, maintenant)
     _volumes(modele, m)
+    _bons(modele, m)
     return modele
 
 
@@ -657,8 +789,8 @@ def _bloc_volumes(modele: ModeleSuivi) -> str:
         corps.append('<p class="vide">Onglet « Cours » vide : aucun volume à suivre.</p>')
     else:
         corps.append('<p class="meta">Suivi sans alerte. '
-                     "Le volume se lit par ligne de cours ; le MASTER ne porte pas encore les heures commandées par "
-                     "bon de commande.</p>")
+                     "Le volume se lit par ligne de cours ; les heures commandées par bon de commande sont dans "
+                     "le bloc « Bons de commande ».</p>")
         corps.append('<table><thead><tr><th>École</th><th>Module</th><th>Classe</th><th>Devis lié</th>'
                      '<th class="n">Facturées</th><th class="n">Volume</th><th class="n">Part</th><th>État</th>'
                      "</tr></thead><tbody>")
@@ -672,6 +804,45 @@ def _bloc_volumes(modele: ModeleSuivi) -> str:
         corps.append("</tbody></table>")
     corps.append(_source(modele, MOTEUR, f"onglet « Cours » du MASTER ({modele.nom_master}), colonnes « Heures "
                                          "facturées (h) » et « Volume contractuel (h) »"))
+    corps.append("</section>")
+    return "".join(corps)
+
+
+def _bloc_bons(modele: ModeleSuivi) -> str:
+    corps = ['<section id="bons-de-commande" data-bloc="bons-de-commande"><h2>Bons de commande</h2>']
+    if modele.bloc_bons.bloque:
+        corps.append(_bloque(modele.bloc_bons))
+    elif not modele.bons:
+        corps.append('<p class="vide">Onglet « Devis » absent ou vide : aucun bon de commande à suivre.</p>')
+    else:
+        corps.append('<p class="meta">Suivi sans alerte ni seuil : heures commandées, facturées et restantes, '
+                     "par ligne de l'onglet « Devis », toutes périodes confondues.</p>")
+        corps.append(
+            "<table><thead><tr><th>École</th><th>Module</th><th>N° Devis</th>"
+            f"<th>Bon de commande (PO reçu) {_origine(ADRIAN)}</th>"
+            f'<th class="n">Commandées {_origine(ADRIAN)}</th><th class="n">Facturées {_origine(MOTEUR)}</th>'
+            f'<th class="n">Restantes {_origine(MOTEUR)}</th><th>Factures rattachées</th>'
+            f"<th>État {_origine(MOTEUR)}</th></tr></thead><tbody>"
+        )
+        for b in modele.bons:
+            if b.factures:
+                rattachees = f"{', '.join(b.factures)} ({b.nb_lignes} ligne(s) de Sessions)"
+                if b.sans_ligne:
+                    rattachees += f" ; sans ligne dans Sessions : {', '.join(b.sans_ligne)}"
+            else:
+                rattachees = "aucune"
+            commandees = _heures(b.commandees) if b.commandees is not None else "heures non renseignées"
+            corps.append(
+                f'<tr data-bon="{_e(b.rang)}"><td>{_e(b.ecole or "—")}</td><td>{_e(b.module or "—")}</td>'
+                f'<td>{_e(b.devis or "—")}</td><td>{_e(b.bon or "—")}</td>'
+                f'<td class="n">{_e(commandees)}</td><td class="n">{_heures(b.facturees)}</td>'
+                f'<td class="n">{_heures(b.restantes)}</td><td>{_e(rattachees)}</td>'
+                f"<td>{_etat(b.etat, b.mot)}</td></tr>"
+            )
+        corps.append("</tbody></table>")
+    corps.append(_source(modele, MOTEUR, f"onglet « Devis » du MASTER ({modele.nom_master}), colonnes « PO reçu », "
+                                         f"« {COL_HEURES_COMMANDEES} » (saisies par Adrian) et « N° Facture générée » ; "
+                                         "heures facturées : « Durée_h » de l'onglet « Sessions », N° abandonnés exclus"))
     corps.append("</section>")
     return "".join(corps)
 
@@ -690,7 +861,7 @@ def page_html(modele: ModeleSuivi) -> str:
         f"par <code>facturation suivi</code> — {_e(portee)} ; audit du {du:%d/%m/%Y} au {au:%d/%m/%Y} — "
         f"MASTER {_e(modele.nom_master)}, lu sans écriture. Page figée : relancez la commande pour la mettre à jour.</p>"
         f"</header>{_legende()}{_bloc_factures(modele)}{_bloc_heures(modele)}{_bloc_anomalies(modele)}"
-        f"{_bloc_ca(modele)}{_bloc_volumes(modele)}</main></body></html>\n"
+        f"{_bloc_ca(modele)}{_bloc_volumes(modele)}{_bloc_bons(modele)}</main></body></html>\n"
     )
 
 
@@ -709,6 +880,6 @@ def ecrire_page(profil: "Profil", modele: ModeleSuivi) -> Path:
 
 
 __all__ = [
-    "Bloc", "CaEcole", "Constat", "FactureSuivi", "HeuresEcole", "ModeleSuivi", "VolumeCours",
+    "Bloc", "BonCommande", "CaEcole", "Constat", "FactureSuivi", "HeuresEcole", "ModeleSuivi", "VolumeCours",
     "chemin_page", "construire_modele", "ecrire_page", "lignes_export", "page_html",
 ]

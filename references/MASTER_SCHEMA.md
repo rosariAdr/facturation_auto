@@ -40,7 +40,7 @@ Le dossier d'une école est `<racine>/<ENTITE>/<CODE>/`, ou celui que nomme la c
 | `Cours` | Existant (suivi) | Volumes contractuels, heures dispensées, facturées, à facturer |
 | `Tarifs` | Existant (suivi) | Taux horaires par école, module et programme ; lu par la préparation et l'audit |
 | `Écoles` | Existant (suivi) | Liste des écoles et code de facturation ; traduit un libellé d'école en code |
-| `Devis` | Existant (suivi) | Devis et bons de commande reçus ; pas lu par l'outil |
+| `Devis` | Existant (suivi) | Devis et bons de commande reçus ; lu par la page de suivi (F-65), jamais écrit |
 | `Règles_facturation` | Lu s'il existe (F-14) | Règles propres à chaque école, une ligne par contrat |
 | `Correspondances` | Lu s'il existe (F-12, F-13) | Reconnaissance des créneaux d'agenda et heures facturables ; écrit par F-16b (prévu) |
 | `Factures` | Lu s'il existe ; écrit par `facturation registre` (F-25) | Registre des factures : échéance, envoi, paiement |
@@ -50,7 +50,7 @@ Le dossier d'une école est `<racine>/<ENTITE>/<CODE>/`, ou celui que nomme la c
 
 **Lecture par l'outil** (`facturation/master.py`) : les colonnes se lisent par leur nom (ligne 1), quel que soit leur ordre ; une colonne en plus est permise.
 - Un onglet obligatoire absent, ou une colonne absente d'un onglet obligatoire ou d'un onglet lu s'il existe, fait refuser le MASTER : l'erreur nomme l'onglet et la colonne, et `profil verifier` la signale en ERREUR.
-- Un onglet de suivi absent, ou auquel il manque une colonne exigée (ou qui la porte deux fois), est ignoré sans bloquer : `profil verifier` le signale en point d'attention. Colonnes exigées : `Tarifs` : `École`, `Module / Matière`, `Classe / Programme`, `Taux HT/h` ; `Écoles` : `École`, `Code facturation` ; `Cours` : ses dix colonnes.
+- Un onglet de suivi absent, ou auquel il manque une colonne exigée (ou qui la porte deux fois), est ignoré sans bloquer : `profil verifier` le signale en point d'attention. Colonnes exigées : `Tarifs` : `École`, `Module / Matière`, `Classe / Programme`, `Taux HT/h` ; `Écoles` : `École`, `Code facturation` ; `Cours` : ses dix colonnes ; `Devis` : `École`, `N° Devis`, `PO reçu`, `N° Facture générée`.
 - `profil verifier` signale aussi ce qu'un enregistrement du MASTER par l'outil perdrait (graphiques, images, validations, formules dont la valeur se lirait vide…), contrôle fait sur une copie temporaire.
 
 ### Ce que l'outil écrit dans le MASTER (02/12/2026)
@@ -149,9 +149,18 @@ L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en
 
 ### `Devis` — existant (suivi)
 
-| A | B | C | D | E | F | G | H |
-|---|---|---|---|---|---|---|---|
-| École | Module | N° Devis | Date émission | Montant HT | Statut | PO reçu | N° Facture générée |
+| A | B | C | D | E | F | G | H | I *(facultative)* |
+|---|---|---|---|---|---|---|---|---|
+| École | Module | N° Devis | Date émission | Montant HT | Statut | PO reçu | N° Facture générée | Heures commandées (h) |
+
+**Lecture par la page de suivi** (F-65, `facturation suivi`, bloc « Bons de commande ») — affichage seul, **sans alerte ni seuil** (décision d'Adrian) ; l'outil n'écrit jamais dans cet onglet :
+- colonnes exigées : `École`, `N° Devis`, `PO reçu`, `N° Facture générée`. Une colonne exigée manquante ou en double : l'onglet est ignoré, le bloc est « bloqué » avec la raison (sans changer le code de sortie), et `profil verifier` le signale en point d'attention ;
+- **`Heures commandées (h)`** est **facultative** : un MASTER sans elle reste valide, la page affiche alors « heures non renseignées ». Elle se lit en nombre, ou en texte « 20 », « 20,5 », « 20 h » ; vide, nulle ou négative : « heures non renseignées » ; autre texte : « heures commandées illisibles », jamais deviné ;
+- une ligne est suivie dès qu'elle porte un `N° Devis`, un `PO reçu` ou des heures commandées (une ligne de total est ignorée) ; `PO reçu` s'affiche tel que saisi, comme n° du bon de commande ;
+- `N° Facture générée` relie la ligne à ses factures : un ou plusieurs N°, séparés par une virgule, un point-virgule ou un retour à la ligne. Les **heures facturées** sont la somme des `Durée_h` des lignes de `Sessions` de ces N° (N° abandonnés exclus, comme l'audit), toutes périodes confondues ; les **heures restantes** = heures commandées − heures facturées, jamais sous 0 ;
+- état : « en cours » sous les heures commandées, « fait » une fois atteintes ou dépassées (le mot dit de combien), « à faire » si les heures commandées ne sont pas renseignées ou si une ligne de `Sessions` rattachée n'a pas de durée.
+
+Décidé (F-65) : `Devis` reste hors du contrôle des formules de `profil verifier` : la page n'y lit que des références et des heures, jamais un montant, et la formule de pied de `Montant HT` ne la concerne pas.
 
 ### `Règles_facturation` — lu s'il existe (F-14, F-16a, F-19)
 

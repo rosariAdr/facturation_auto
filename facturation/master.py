@@ -7,7 +7,7 @@ puis lit chaque colonne par son nom, quel que soit son ordre. Les onglets prévu
 ils donnent une liste vide. Un MASTER mal formé lève `MasterInvalide`, qui nomme
 l'onglet et la colonne fautifs.
 
-Les onglets de suivi (`Tarifs`, `Écoles`, `Cours`, P-0b) sont lus de façon tolérante, car un
+Les onglets de suivi (`Tarifs`, `Écoles`, `Cours`, P-0b ; `Devis`, F-65) sont lus de façon tolérante, car un
 onglet de suivi « ne bloque pas » (MASTER_SCHEMA) : absent, il donne une liste vide ; une
 colonne exigée manquante, ou une colonne en double, donne une liste vide et un message dans
 `Master.suivi_invalide[onglet]`, sans lever. Un fichier abîmé lève toujours `MasterInvalide`.
@@ -97,8 +97,14 @@ ONGLETS_SUIVI: dict[str, tuple[str, ...]] = {
         "Heures dispensées (h)", "Heures facturées (h)", "Heures à facturer (h)",
         "N° Facture liée", "N° Devis lié", "Statut",
     ),
+    # F-65 : seules les colonnes que lit la page de suivi sont exigées ; `Heures commandées (h)` est
+    # facultative (un MASTER sans elle reste valide, la page dit « heures non renseignées »).
+    "Devis": ("École", "N° Devis", "PO reçu", "N° Facture générée"),
 }
-COLONNES_FACULTATIVES: dict[str, tuple[str, ...]] = {"Tarifs": ("Notes", "Réf. contrat")}
+COLONNES_FACULTATIVES: dict[str, tuple[str, ...]] = {
+    "Tarifs": ("Notes", "Réf. contrat"),
+    "Devis": ("Module", "Date émission", "Montant HT", "Statut", "Heures commandées (h)"),
+}
 # Onglet → attribut de `Master`.
 ATTRIBUTS = {
     "Coordonnées": "coordonnees",
@@ -109,9 +115,13 @@ ATTRIBUTS = {
     "Tarifs": "tarifs",
     "Écoles": "ecoles",
     "Cours": "cours",
+    "Devis": "devis",
 }
 # Onglets que lit l'outil : leurs formules se liraient vides après un enregistrement par openpyxl.
-ONGLETS_LUS = (*ONGLETS_OBLIGATOIRES, *ONGLETS_PREVUS, *ONGLETS_SUIVI)
+# Décidé (F-65) : `Devis` n'y figure pas. La page de suivi n'y lit que des références et les heures
+# commandées, jamais un montant ; la formule de pied de `Montant HT` (MASTER réel, § 15) ne la
+# concerne pas, et une cellule d'heures lue vide s'affiche « heures non renseignées », sans calcul faux.
+ONGLETS_LUS = (*ONGLETS_OBLIGATOIRES, *ONGLETS_PREVUS, *(o for o in ONGLETS_SUIVI if o != "Devis"))
 
 DOSSIER_SAUVEGARDES = "sauvegardes"
 SUFFIXE_VERROU = ".verrou"
@@ -155,6 +165,7 @@ class Master:
     tarifs: list[Ligne] = field(default_factory=list)
     ecoles: list[Ligne] = field(default_factory=list)
     cours: list[Ligne] = field(default_factory=list)
+    devis: list[Ligne] = field(default_factory=list)
     rangs: dict[str, list[int]] = field(default_factory=dict)
     suivi_invalide: dict[str, str] = field(default_factory=dict)
 
@@ -269,7 +280,7 @@ def _lire_onglet(
 def lire_master(chemin: str | os.PathLike) -> Master:
     """Lit le MASTER en contrôlant sa forme (MASTER_SCHEMA).
 
-    Les onglets de suivi (`Tarifs`, `Écoles`, `Cours`) sont lus de façon tolérante : absents,
+    Les onglets de suivi (`Tarifs`, `Écoles`, `Cours`, `Devis`) sont lus de façon tolérante : absents,
     ils donnent une liste vide ; une colonne exigée manquante ou une colonne en double donne une
     liste vide et un message dans `suivi_invalide`, sans lever.
 
