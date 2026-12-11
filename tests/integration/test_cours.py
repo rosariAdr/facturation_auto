@@ -503,7 +503,7 @@ def test_t_crs_19_avertissement_montre_a_l_emission(tmp_path, monkeypatch, capsy
 
 
 def test_t_crs_20_plan_annonce_l_etape_cours(tmp_path):
-    """T-CRS-20 — AGENTS.md § 7 (aperçu avant toute écriture dans le MASTER) : le plan d'émission, montré
+    """T-CRS-20 — AGENTS.md § 4 (aperçu avant toute écriture dans le MASTER) : le plan d'émission, montré
     avant la confirmation et par `--dry-run`, annonce l'étape `cours` de chaque facture à émettre, puisque
     `emettre` écrit désormais dans l'onglet `Cours`."""
     p, _ = scenario(tmp_path, cours=cours_fictif())

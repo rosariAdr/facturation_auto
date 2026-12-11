@@ -340,7 +340,7 @@ def test_t_jrn_11_preparation_reussie_sans_erreur(tmp_path):
 #
 # Constats des deux relecteurs. Écrits rouges avant le correctif : T-JRN-12 et T-JRN-14. T-JRN-13
 # couvre des gardes déjà codées que les relecteurs ont trouvées sans test : il est vert, et chaque
-# garde a été vérifiée en la cassant (AGENTS.md §5).
+# garde a été vérifiée en la cassant (CONTRIBUTING.md §7).
 # - T-JRN-12 : une pièce d'émission abîmée (fichier vide après un arrêt brutal, pièce finale
 #   tronquée) remontait le conseil générique de `lire_json` : « supprimez-le pour qu'il soit
 #   recréé ». Une pièce réserve son n° et n'est jamais recréée ; la supprimer libérerait le n°, ou

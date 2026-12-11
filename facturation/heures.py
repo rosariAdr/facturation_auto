@@ -31,7 +31,7 @@ clé peut lui aussi porter le code ou le libellé (revue de P-0b).
 Aucune valeur n'est devinée : un mode inconnu, une `Valeur` manquante, une durée d'agenda
 nulle ou négative, une colonne de `Tarifs` absente, une clé tarif introuvable ou un taux
 vide ou illisible lèvent une `ValueError` qui nomme la cause et dit quoi corriger dans le
-MASTER ou l'agenda (« ne jamais inventer un taux ni un volume horaire », AGENTS.md §7).
+MASTER ou l'agenda (« ne jamais inventer un taux ni un volume horaire », AGENTS.md §4).
 
 Une durée d'agenda nulle (événement sans fin ni durée, que F-10 lit
 comme durant zéro) ou négative est refusée en `agenda` et en `coefficient` ; le `forfait`, qui

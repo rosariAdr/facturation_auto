@@ -4,6 +4,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 
 ## [Unreleased]
 
+### Process (11/12/2026, ADR041)
+- `CONTRIBUTING.md` : méthode de travail (branches `type/F-xx-quelques-mots`, Conventional Commits, tickets avec taille et maturité, DoD par type, règle MASTER et profil, porte, PR, release `0.X` par lot avec grille de recette, déploiement). `AGENTS.md` réduit aux règles des agents et aux non négociables ; `.claude/CLAUDE.md` versionné importe les deux.
+- Aucune attribution d'outil dans les commits et les PR : `scripts/check_conventions.py` et job `conventions` de la CI (attribution, titre de PR, nom de branche) ; modèle de PR `.github/pull_request_template.md`.
+- CI : couverture affichée sans seuil ; e2e Playwright sur les PR vers `main`, les pushs sur `main` et à la demande, plus sur les PR vers `dev` ; branches `test/**`, `docs/**`, `refactor/**`, `perf/**`, `style/**` suivies.
+- `references/RECETTE.md` (grille de release), `references/DEPLOIEMENT.md`, `references/TACHES_PLANIFIEES.md` ; F-70 (code renommé en anglais) ajouté au lot 4.
+
 ### Ajouté (sprint de décembre)
 - F-69 : délai de paiement « le J du mois suivant » (contrats ESG : paiement le 15 du mois qui suit la facture). L'échéance est le jour J du mois qui suit l'émission, ramenée au dernier jour d'un mois plus court ; un jour hors de 1 à 31 est refusé.
 - F-65 : heures des bons de commande sur la page de suivi, sans alerte ni seuil (décision d'Adrian). Nouveau bloc « Bons de commande » (`facturation suivi`) : par ligne de l'onglet `Devis`, école, module, n° de devis, bon de commande (`PO reçu`), heures commandées, facturées (somme des `Durée_h` de `Sessions` pour les N° de `N° Facture générée`, abandonnées exclues) et restantes, avec un état du vocabulaire de `jetons.py` (« en cours », « fait », « à faire ») et sa source. `Devis` devient un onglet de suivi lu par l'outil (colonnes exigées : `École`, `N° Devis`, `PO reçu`, `N° Facture générée`) ; nouvelle colonne facultative `Heures commandées (h)` : un MASTER sans elle reste valide, la page affiche « heures non renseignées ».

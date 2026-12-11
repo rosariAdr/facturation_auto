@@ -50,6 +50,7 @@ Décisions en vigueur. Celles qui ne le sont plus (NA_ADR008, 009, 017, 020, 022
 | ADR038 | Facture d'une école rangée dans le classeur d'un autre dossier | Acté (03/12/2026) |
 | ADR039 | Tranches horaires : couverture d'une tranche, séance entamée en file à classer | Acté (03/12/2026) |
 | ADR040 | Le LLM fait la jonction, le code calcule (amende ADR012) | Acté (10/12/2026) |
+| ADR041 | Règles de développement du 11/12/2026 : CONTRIBUTING.md, aucune attribution d'outil, release et déploiement (précise ADR023 et ADR025) | Acté (11/12/2026) |
 
 ---
 
@@ -810,3 +811,34 @@ L'ADR012 voulait qu'au moment de facturer seul du code déterministe s'exécute,
 - **Lier le moteur à un seul modèle** : écarté au profit du fichier de décisions JSON, lisible quel que soit le modèle.
 - **Appli .exe (ADR020, ADR032)** : abandonnée, le terminal et le LLM suffisent.
 - **LLM dans le cloud** : écarté, il n'atteindrait ni le moteur ni les données locales.
+
+---
+
+## ADR041 — Règles de développement du 11/12/2026 (précise ADR023 et ADR025)
+
+**Date** : 2026-12-11
+**Statut** : Acté (11/12/2026), décision d'Adrian (formulaire du 11/12/2026)
+
+### Contexte
+Des commits fusionnés sur `dev` le 10 et le 11/12/2026 portaient un trailer `Co-authored-by: Claude`, alors qu'`AGENTS.md` l'interdisait déjà : `CLAUDE.md`, qui importait `AGENTS.md`, n'était pas versionné, et une session dans le cloud ne lisait donc pas les règles. Adrian a voulu remettre à plat la méthode à partir de celle qu'il avait fiabilisée sur un projet précédent, en ne gardant que ce qui vaut pour ce dépôt. Deux règles se contredisaient (taille des PR, qui fusionne) ; la release et le déploiement n'étaient écrits nulle part (aucun tag, `main` resté au lot 0).
+
+### Décision
+- **Deux fichiers** : `CONTRIBUTING.md` pour la méthode (branches, nommage, commits, tickets, DoD, tests, PR, release, déploiement) ; `AGENTS.md` pour les règles des agents et les non négociables. `.claude/CLAUDE.md`, versionné, importe les deux.
+- **Aucune attribution d'outil** dans les commits, les messages de squash et les descriptions de PR (ni trailer, ni pied, ni ligne « Demandé par »). Un job de CI le vérifie, avec le titre de la PR et le nom de la branche. L'historique déjà fusionné n'est pas réécrit.
+- **Git** : l'agent fusionne vers `dev` (squash) quand la porte, la CI et la revue sont vertes ; une PR porte 2 ou 3 tickets liés ; plusieurs sessions en parallèle sont permises avec les garde-fous d'`AGENTS.md` §3 ; branche `type/F-xx-quelques-mots`, préfixe = type de commit.
+- **Tickets** : `F-xx` seul numéro de travail (les numéros propres aux plans de sprint sont abandonnés) ; taille et maturité ajoutées aux fiches Notion ; priorité en trois niveaux.
+- **Notion mis à jour à chaque PR** (précise ADR025, qui le mettait à jour par vague).
+- **Tests de bout en bout à la release** (précise ADR023 et ADR040) : hors de la porte des PR vers `dev`, condition de la PR `dev → main`.
+- **Release** : un lot = une version `0.X`, tag à chaque `dev → main` ; grille de recette (`references/RECETTE.md`) sur une copie des vraies données ; première release `v0.2.0` après la recette de décembre 2026.
+- **Déploiement** : procédure `references/DEPLOIEMENT.md`, faite par Claude en Remote Control avec l'accord d'Adrian ; le poste de facturation tourne sur `dev` pendant le sprint, puis sur le dernier tag ; un seul poste émet (ADR032). Inventaire des tâches planifiées : `references/TACHES_PLANIFIEES.md`.
+- **Code** : noms en anglais pour le code neuf, le code existant renommé plus tard en une fois (F-70) ; couverture mesurée en CI sans seuil ; règle MASTER et profil recommandée, pas bloquante ; ruff et pre-commit reportés.
+
+### Conséquences
+- `AGENTS.md` est réduit ; le « process allégé » du 10/12 est absorbé dans `CONTRIBUTING.md`.
+- `origin/develop` et les branches déjà fusionnées sont supprimées ; la branche d'une PR est supprimée à la fusion.
+- Un seuil de couverture bloquant pourra venir plus tard.
+
+### Alternatives écartées
+- **Tout garder dans `AGENTS.md`** : une personne qui découvre le dépôt cherche d'abord `CONTRIBUTING.md`.
+- **Adrian commite lui-même** (méthode du projet précédent) : trop lent pour le rythme du sprint.
+- **Réécrire l'historique de `dev`** : casserait les branches en cours et les clones des deux postes.
