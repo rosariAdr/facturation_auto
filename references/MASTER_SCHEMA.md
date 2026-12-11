@@ -65,6 +65,7 @@ Le dossier d'une école est `<racine>/<ENTITE>/<CODE>/`, ou celui que nomme la c
 | `scripts/nouvelle_facture.py` | Rien : il écrit l'onglet de la facture dans le classeur de l'école |
 | `facturation classer`, `facturation corriger` | Une règle gardée dans `Correspondances`, au choix d'Adrian ; le reste va au journal du mois |
 | `facturation valider`, `facturation recontroler`, `facturation signalements` | Rien : journaux sous `<racine>/<ENTITE>/_sorties/` |
+| `facturation brouillons` | Rien : `_sorties/<AAAA-MM>/brouillons.json` ou `relances.json` ; aucun mail envoyé |
 | `facturation emettre` | `Sessions` et `Factures` (ajout), `Cours` (heures et N° de facture lié, F-17b) ; hors MASTER, l'onglet de la facture dans le classeur de l'école et le PDF |
 
 Une écriture du registre suit toujours ce chemin : l'avant et l'après sont montrés, puis validés par « oui » (ou `--oui`) ; refus si le classeur est ouvert dans Excel ou LibreOffice ; verrou `<ENTITE>_MASTER.verrou` ; copie intacte dans `sauvegardes/<nom>_AAAAMMJJ-HHMMSS.xlsx` ; refus si l'enregistrement perdrait quelque chose (même contrôle que `profil verifier`), ou si le MASTER a changé depuis l'aperçu ; enregistrement atomique, puis relecture : seules les cellules annoncées ont changé ; événement `registre` dans `_sorties/journal.jsonl`. L'outil écrit des valeurs, jamais de formule, et n'écrase jamais une cellule qui en contient une.
