@@ -10,6 +10,7 @@ Toutes les données de cette page sont fictives.
 |---|---|
 | `version_format` des sorties `--json` | `1` (`facturation.sorties_json.VERSION_FORMAT`) |
 | `version_format` du fichier de décisions | `1` (`facturation.fichier_decisions.VERSION_FORMAT`) |
+| `version_format` du fichier de règles proposées | `1` (`facturation.proposed_rules.FORMAT_VERSION`, § 11) |
 | Seuil de confiance | `0.90` (`fichier_decisions.SEUIL_CONFIANCE`), atteint à 0,90 compris |
 
 Un changement incompatible augmente la version. Un fichier d'une autre version est refusé en entier. Un champ ajouté à une sortie ne change pas la version : le lecteur ignore les champs qu'il ne connaît pas.
@@ -23,7 +24,7 @@ Enveloppe commune :
 | Champ | Contenu |
 |---|---|
 | `version_format` | `1` |
-| `commande` | `preparer`, `apercu`, `classer`, `registre`, `signalements`, `decisions`, `brouillons`, `taux` |
+| `commande` | `preparer`, `apercu`, `classer`, `registre`, `signalements`, `decisions`, `brouillons`, `taux`, `rejouer`, `regles` |
 | `entite` | entité du profil |
 | `code` | code de retour de la commande (0, 3, 4, 1…) |
 | `erreur` | seulement en cas d'erreur : le message, écrit aussi sur la sortie d'erreur |
@@ -385,3 +386,133 @@ Champs propres : `vue: "notion"`, `aujourd_hui`, `base` (« Registre des facture
 
 Codes : 0, ou 1 si le MASTER ou le registre est illisible (`erreur`). Rien n'est écrit.
 
+
+## 11. Règles proposées à partir des pièces : `facturation regles proposer` (F-60, F-63)
+
+À chaque pièce nouvelle (contrat, bon de commande, mail de taux, facture passée), le LLM propose la modification du MASTER par un **fichier de règles proposées**. Le moteur le contrôle, l'essaie sur une copie de travail hors dépôt (mécanique du rejeu, § 8), puis n'écrit au vrai MASTER que ce qu'Adrian a accepté d'avance : confiance ≥ 0,90, rien qui lui revienne toujours, et **aucun montant des brouillons en cours changé** (ADR040, conséquences). Le reste est listé « à demander à Adrian ». Code : `facturation/proposed_rules.py`, `facturation/commandes/rules.py`.
+
+```json
+{
+  "version_format": 1,
+  "entite": "ROSARI",
+  "propositions": [
+    {
+      "id": "P2",
+      "onglet": "Règles_facturation",
+      "action": "ajouter",
+      "valeurs": {"École": "NOU", "Statut lot": "Lot 1", "Délai de paiement": "30 jours fin de mois",
+                  "N° de contrat": "CTR-FICTIF-0042", "Bon de commande requis": "oui"},
+      "source": {"type": "contrat", "reference": "contrat_fictif_CTR-FICTIF-0042.pdf", "date": "2026-12-02", "page": 1,
+                 "extrait": "Article 3 — Facturation (contrat CTR-FICTIF-0042) : payable à 30 jours fin de mois"},
+      "confiance": 0.95,
+      "modele": "modele-fictif-1"
+    },
+    {
+      "id": "D1",
+      "onglet": "Devis",
+      "action": "ajouter",
+      "valeurs": {"École": "ECO", "PO reçu": "BC-FICTIF-0001", "Heures commandées (h)": 24},
+      "source": {"type": "bon_de_commande", "reference": "BC-FICTIF-0001", "date": "2026-12-01",
+                 "extrait": "Bon de commande BC-FICTIF-0001 — Économie L3 : 24 heures commandées."},
+      "confiance": 0.95,
+      "modele": "modele-fictif-1",
+      "conflits": [{"champ": "Heures commandées (h)", "retenu": "bon_de_commande", "lectures": [
+        {"source": {"type": "contrat", "reference": "contrat fictif ECO", "date": "2026-09-01",
+                    "extrait": "Volume : 20 heures pour Économie L3."}, "valeur": 20},
+        {"source": {"type": "bon_de_commande", "reference": "BC-FICTIF-0001", "date": "2026-12-01",
+                    "extrait": "Bon de commande BC-FICTIF-0001 — Économie L3 : 24 heures commandées."}, "valeur": 24}]}]
+    },
+    {
+      "id": "R1",
+      "onglet": "Règles_facturation",
+      "action": "modifier",
+      "cle": {"École": "ABC", "N° de contrat": "CTR-FICTIF-01"},
+      "valeurs": {"Délai de paiement": "le 15 du mois suivant"},
+      "source": {"type": "mail", "reference": "mail fictif de l'école ABC", "date": "2026-12-05",
+                 "extrait": "nos paiements se font désormais le 15 du mois suivant"},
+      "confiance": 0.93,
+      "modele": "modele-fictif-1"
+    }
+  ]
+}
+```
+
+Champs de la racine : `version_format` (obligatoire, `1`), `propositions` (liste non vide), `entite` (facultatif ; donné, ce doit être l'entité du profil). Champs d'une proposition :
+
+| Champ | Obligatoire | Contenu |
+|---|---|---|
+| `id` | oui | identifiant stable dans le fichier (`P1`…), unique ; il nomme la proposition dans le rapport, le journal et les questions |
+| `onglet` | oui | `Écoles`, `Règles_facturation`, `Tarifs`, `Correspondances`, `Devis` |
+| `action` | oui | `ajouter` (une ligne) ou `modifier` (des cellules d'une ligne existante) ; **jamais de suppression** |
+| `cle` | `modifier` seulement | clé stable de la ligne (ci-dessous), `{colonne : valeur}` |
+| `valeurs` | oui | `{colonne : valeur}` : colonnes de l'onglet (MASTER_SCHEMA), valeurs non vides (texte, nombre, booléen) ; nombres positifs pour les colonnes de nombres, `AAAA-MM-JJ` pour les dates |
+| `source` | oui | la pièce : `type` (`contrat`, `bon_de_commande`, `mail`, `facture_passee`), `reference`, `date` (`AAAA-MM-JJ`), `extrait` (court, 800 caractères au plus, celui qui porte la valeur), `page` facultative |
+| `confiance` | oui | nombre de 0 à 1 |
+| `modele` | oui | modèle qui propose |
+| `conflits` | non | une entrée par désaccord entre pièces : `champ` (une colonne des `valeurs`), `lectures` (au moins deux `{source, valeur}`), `retenu` (type de la pièce retenue), `commentaire` facultatif |
+| `commentaire` | non | texte libre |
+
+Tout autre champ est refusé.
+
+**Onglets, clés stables et colonnes**
+
+| Onglet | Clé stable (`cle`) | Exigées pour `ajouter` | Valeur citée dans l'extrait | Toujours à Adrian |
+|---|---|---|---|---|
+| `Écoles` | `Code facturation` | `École`, `Code facturation` (3 lettres, ADR029) | `Email contact` | — |
+| `Règles_facturation` | `École` + `N° de contrat` (vide : « ») | `École` | `N° de contrat` | — |
+| `Tarifs` | `École` + `Module / Matière` + `Classe / Programme` | les quatre colonnes de la clé tarif et `Taux HT/h` | `Taux HT/h`, `Réf. contrat` | `Taux HT/h` (ajout comme modification) |
+| `Correspondances` | `Type de clé` + `Clé` | `Clé`, `Type de clé`, `École`, `Clé tarif` | — | — |
+| `Devis` | `École` + `N° Devis`, ou `École` + `PO reçu` | `École` et l'une des deux clés | `Montant HT`, `Heures commandées (h)`, `N° Devis`, `PO reçu` | `Montant HT` |
+
+Une colonne d'école porte le code ou le libellé de `Écoles`. `Gardée le` d'une correspondance ajoutée prend la date du jour si elle manque. Hors du fichier : `Coordonnées` (identités, adresses, coordonnées bancaires), `Sessions`, `Factures`, `Cours`, et la colonne `N° Facture générée` de `Devis` (un numéro de facture).
+
+### Ce que le moteur refuse
+
+**Le fichier entier** (code 1, rien n'est écrit, tous les motifs listés) : version inconnue ; champ non admis ; onglet hors de la liste ; action autre que `ajouter` ou `modifier` ; colonne inconnue de l'onglet ; valeur vide, formule (« = »), caractère de contrôle, « € » dans un texte ; nombre attendu et texte reçu ; `cle` qui n'est pas une clé stable de l'onglet, ou `modifier` qui change une colonne de la clé ; **valeur bancaire** n'importe où dans la proposition (mot IBAN, BIC, SWIFT, SIRET, SIREN ou RIB, forme d'IBAN, 14 chiffres d'un SIRET, coordonnée de l'émetteur lue au MASTER) ; **pièce source absente** ou incomplète ; **valeur citée absente de l'extrait** de sa pièce (refus d'inventer : le nombre au même montant, « 55 », « 55,00 », « 1 200 », ou le texte sans casse) ; confiance hors de [0, 1] ; modèle absent ; même `id` deux fois ; entité autre que celle du profil ; onglet visé absent du MASTER.
+
+**Une proposition** (code 1 : une seule suffit, rien n'est écrit) : colonne absente de l'onglet du MASTER ; `modifier` dont la clé est absente ou ambiguë, sans effet, ou qui vise une cellule à formule ; `ajouter` d'une ligne dont la clé existe déjà ; même ligne visée deux fois ; école inconnue (ni au MASTER ni ajoutée par le fichier) ; `Clé tarif` absente de `Tarifs` au MASTER comme dans le fichier, ou d'une autre école ; MASTER de la copie qui ne se prépare plus avec la proposition (règle illisible, par exemple) ; dépendance refusée.
+
+### Ce qui revient à Adrian
+
+Une proposition valide est **à demander** (jamais écrite, même avec `--oui`) quand :
+- sa confiance est sous le seuil (`--seuil`, 0,90 par défaut, jamais moins) ;
+- elle écrit un taux ou un montant (`Taux HT/h` de `Tarifs`, `Montant HT` de `Devis`), donc toujours une **modification d'un taux existant** (ADR040 : le LLM n'écrit pas un taux sans l'accord d'Adrian) ;
+- elle porte un **conflit** : le bon de commande fait foi, la valeur proposée doit être la sienne ; l'écart (valeurs lues dans chaque pièce, valeur proposée) est toujours porté à Adrian, et un conflit non résolu en faveur du bon de commande est signalé comme tel ;
+- son aperçu sur copie **change un montant d'un brouillon en cours** (seule, ou ensemble avec les autres propositions à appliquer) ;
+- elle dépend d'une proposition à demander (une correspondance qui cite le tarif proposé, une règle de l'école ajoutée par le fichier).
+
+### Aperçu sur copie
+
+Le dossier de l'entité est copié hors de tout dépôt git (sans sauvegardes, PDF, verrous, `_recette/` ni `agenda.secret`), le MASTER de la copie est réenregistré en valeurs, et le mois (`--mois`, par défaut le mois courant) y est préparé : avant toute proposition, après chaque proposition (avec celles dont elle dépend), après toutes, puis après celles à appliquer, ensemble. Pour chaque brouillon, le montant change quand le total HT, ou les heures, le taux ou le montant d'une séance changent, ou quand le brouillon apparaît ou disparaît ; les autres changements (statut, échéance, contrat, bon de commande, blocage nouveau) sont rapportés sans arrêter l'écriture. Agenda : celui du profil, ou `--agenda AGENDA.ics`.
+
+### Commande
+
+```bash
+facturation regles proposer --fichier regles.json --dry-run --json      # aperçu, rien n'est écrit
+facturation regles proposer --fichier regles.json --oui --json          # pilote : accord donné d'avance
+facturation regles proposer --fichier regles.json                       # aperçu, puis « oui »
+```
+
+| Code | Sens |
+|---|---|
+| 0 | tout est appliqué (ou applicable, avec `--dry-run`) |
+| 7 | des propositions sont à demander à Adrian ; les autres sont appliquées (sauf `--dry-run`) |
+| 1 | fichier ou proposition refusés, aperçu sur copie impossible, MASTER changé depuis l'aperçu, réponse autre que « oui », ou erreur : rien n'est écrit |
+| 2 | erreur d'usage : `--json` sans `--dry-run` ni `--oui`, `--dry-run` avec `--oui`, seuil sous 0,90 |
+
+Décidé : le code 7 est nouveau, distinct des codes déjà pris (3 « À FAIRE », 4 décisions à demander, 5 et 6 du rejeu).
+
+Rapport `--json` (enveloppe du § 2, `commande: "regles"`) : `action` (`proposer`), `fichier`, `mois`, `dry_run`, `seuil_confiance`, `master_empreinte` (sha256 du MASTER lu pour l'aperçu), `propositions` (chacune avec ses champs, `statut` « à appliquer », « appliquée », « à demander » ou « refusée », `motifs`, `motif_refus`, `depend_de`, `ligne_master` et `avant` pour une modification, `conflits` avec `ecart` et `en_faveur_du_bon`, `brouillons_changes`, `ligne_ecrite`), `a_appliquer`, `a_demander`, `refusees` (`id`, `motif`), `appliquees`, `apercu` (`brouillons` : `identifiant`, `ecole`, `total_avant`, `total_apres`, `montant_change`, `autres_changements` ; `montant_change` global ; `erreur`), `questions` (la liste groupée pour Adrian, une ligne par proposition à demander, avec sa pièce et ses motifs), `sauvegarde` après une écriture, `motifs` quand le fichier est refusé.
+
+**Écriture** (`--oui`, ou « oui ») : refus si le MASTER a changé depuis l'aperçu (empreinte relue avant et sous le verrou), si un enregistrement par l'outil perdrait quelque chose (contrôle de `profil verifier`), si le classeur est ouvert ou verrouillé ; puis sauvegarde datée dans `sauvegardes/`, écriture des seules propositions à appliquer (une ligne ajoutée sous la dernière ligne remplie ; une modification à la ligne de sa clé, vérifiée de nouveau ; jamais une formule écrasée), enregistrement atomique, relecture (seules les cellules annoncées ont changé), et un événement `regle_proposee` par proposition au journal des écritures (`_sorties/journal.jsonl`) :
+
+```json
+{"v": 1, "type": "regle_proposee", "proposition": "P2", "onglet": "Règles_facturation", "action": "ajouter",
+ "valeurs": {"École": "NOU", "N° de contrat": "CTR-FICTIF-0042"},
+ "source": {"type": "contrat", "reference": "contrat_fictif_CTR-FICTIF-0042.pdf", "date": "2026-12-02",
+            "extrait": "Article 3 — Facturation (contrat CTR-FICTIF-0042) : payable à 30 jours fin de mois"},
+ "confiance": 0.95, "modele": "modele-fictif-1", "sauvegarde": "sauvegardes/ROSARI_MASTER_20261211-101500.xlsx",
+ "rang": 5}
+```
+
+Champs facultatifs : `rang` (ligne écrite), `cle` et `avant` (modification), `conflits`, `commentaire`.
