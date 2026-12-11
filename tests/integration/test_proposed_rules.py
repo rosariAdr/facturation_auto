@@ -1,0 +1,393 @@
+"""Tests de F-60 et F-63 : règles du MASTER proposées à partir des pièces (banque T-RGP).
+
+Données fictives du jeu standard (`tests.aide_preparation`, mois 2026-12, écoles `ABC`, `ECO`, `FUT`,
+`SRG`) ; le « LLM » est remplacé par un fichier de propositions fixe, tiré d'un contrat d'essai fictif
+(`tests/fixtures/contrat_fictif.txt`). Critères : chaque école a une fiche proposée, chaque ligne cite
+sa pièce ; en cas de conflit le bon de commande fait foi et l'écart est signalé ; rien n'est écrit sous
+0,90, ni ce qui change un montant d'un brouillon, ni un taux, sans l'accord d'Adrian ; sauvegarde
+datée et journal à chaque écriture.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import io
+import json
+import sys
+import urllib.request
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from facturation import chemins, journal, master
+from facturation import pcf_format as fmt
+from facturation import proposed_rules as PR
+from tests.aide_preparation import MOIS, SEANCES_STANDARD, ics, installer
+
+pytestmark = pytest.mark.integration
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+CONTRAT = FIXTURES / "contrat_fictif.txt"
+PROPOSITIONS_CONTRAT = FIXTURES / "regles_proposees_contrat_fictif.json"
+MODELE = "modele-fictif-1"
+
+
+@pytest.fixture(autouse=True)
+def _isolement(monkeypatch):
+    def refuser(*args, **kwargs):
+        raise AssertionError("accès réseau interdit dans les tests : l'agenda est un fichier local")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuser)
+    ancienne = fmt._DATA_ROOT
+    yield
+    fmt._DATA_ROOT = ancienne
+    fmt._MASTER_DATA_CACHE.clear()
+
+
+@pytest.fixture
+def poste(tmp_path):
+    p = installer(tmp_path)
+    agenda = tmp_path / "agenda_fictif.ics"
+    agenda.write_bytes(ics(SEANCES_STANDARD))
+    return p, agenda
+
+
+def _cli(capsys, *arguments: str) -> tuple[int, str, str]:
+    from facturation import cli
+
+    try:
+        code = cli.main(list(arguments))
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+    capture = capsys.readouterr()
+    return code, capture.out, capture.err
+
+
+def _proposer(capsys, poste, fichier: Path, *options: str) -> tuple[int, dict]:
+    p, agenda = poste
+    code, sortie, _ = _cli(capsys, "regles", "proposer", "--fichier", str(fichier), "--json",
+                           *(options or ("--oui",)), "--mois", MOIS, "--agenda", str(agenda), "--profil", str(p.chemin))
+    return code, json.loads(sortie)
+
+
+def _fichier(tmp_path: Path, propositions: list[dict], nom: str = "propositions.json") -> Path:
+    chemin = tmp_path / nom
+    chemin.write_text(json.dumps({"version_format": 1, "propositions": propositions}, ensure_ascii=False),
+                      encoding="utf-8")
+    return chemin
+
+
+def _source(extrait: str, type_: str = "mail", reference: str = "mail fictif du 01/12/2026") -> dict:
+    return {"type": type_, "reference": reference, "date": "2026-12-01", "extrait": extrait}
+
+
+def _proposition(ident: str, onglet: str, valeurs: dict, extrait: str, confiance: float = 0.95, **plus) -> dict:
+    return {"id": ident, "onglet": onglet, "action": "ajouter", "valeurs": valeurs, "source": _source(extrait),
+            "confiance": confiance, "modele": MODELE, **plus}
+
+
+ECOLE_NOUVELLE = {"École": "ÉCOLE FICTIVE NOUVELLE", "Code facturation": "NOU", "Email contact": "compta@ecole-n.example"}
+EXTRAIT_ECOLE = "Contact facturation : compta@ecole-n.example"
+
+
+def _empreinte_dossier(dossier: Path) -> dict[str, str]:
+    """sha256 de chaque fichier du dossier de l'entité : rien ne doit y bouger au --dry-run."""
+    return {f.relative_to(dossier).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
+            for f in sorted(dossier.rglob("*")) if f.is_file()}
+
+
+def _sauvegardes(p) -> list[Path]:
+    dossier = p.master.parent / master.DOSSIER_SAUVEGARDES
+    return sorted(dossier.glob("*.xlsx")) if dossier.is_dir() else []
+
+
+def _evenements(p) -> list[dict]:
+    return journal.lire_evenements(chemins.journal_ecritures(p), types={PR.JOURNAL_EVENT})
+
+
+def _par_id(rapport: dict) -> dict[str, dict]:
+    return {r["id"]: r for r in rapport["propositions"]}
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Parcours du critère : contrat d'essai → propositions → aperçu → écriture
+# ──────────────────────────────────────────────────────────────────────
+
+
+def test_t_rgp_01_contrat_essai_bonne_proposition_et_application(poste, capsys):
+    """T-RGP-01 — Le contrat d'essai fictif donne la fiche école attendue (école, règles, tarif,
+    correspondance), chaque ligne citant sa pièce ; l'aperçu ne change aucun montant ; à --oui, l'école
+    et ses règles (≥ 0,90) sont écrites avec sauvegarde datée et journal, le taux et la correspondance
+    qui en dépend attendent Adrian (code 7)."""
+    p, _ = poste
+    contrat = CONTRAT.read_text(encoding="utf-8")
+    fichier = json.loads(PROPOSITIONS_CONTRAT.read_text(encoding="utf-8"))
+    assert {x["onglet"] for x in fichier["propositions"]} == {"Écoles", "Règles_facturation", "Tarifs",
+                                                              "Correspondances"}
+    for x in fichier["propositions"]:   # chaque ligne cite sa pièce : l'extrait vient du contrat
+        assert x["source"]["extrait"] in contrat, x["id"]
+    octets = p.master.read_bytes()
+
+    code, apercu = _proposer(capsys, poste, PROPOSITIONS_CONTRAT, "--dry-run")
+    assert code == 7
+    assert (apercu["a_appliquer"], apercu["a_demander"], apercu["refusees"]) == (["P1", "P2"], ["P3", "P4"], [])
+    assert apercu["apercu"]["montant_change"] is False
+    assert p.master.read_bytes() == octets and not _sauvegardes(p)
+
+    code, rapport = _proposer(capsys, poste, PROPOSITIONS_CONTRAT, "--oui")
+    assert code == 7
+    assert rapport["appliquees"] == ["P1", "P2"] and rapport["a_demander"] == ["P3", "P4"]
+    propositions = _par_id(rapport)
+    assert any("taux" in m for m in propositions["P3"]["motifs"])
+    assert any("P3" in m for m in propositions["P4"]["motifs"])
+    assert len(rapport["questions"]) == 2 and rapport["questions"][0].startswith("P3")
+
+    sauvegardes = _sauvegardes(p)
+    assert len(sauvegardes) == 1 and sauvegardes[0].read_bytes() == octets
+    lu = master.lire_master(p.master)
+    assert {"Code facturation": "NOU", "Email contact": "compta@ecole-n.example"}.items() <= next(
+        e for e in lu.ecoles if e.get("Code facturation") == "NOU").items()
+    regle = next(r for r in lu.regles_facturation if r.get("École") == "NOU")
+    assert (regle["N° de contrat"], regle["Délai de paiement"]) == ("CTR-FICTIF-0042", "30 jours fin de mois")
+    assert not any(t.get("École") == "NOU" for t in lu.tarifs)
+    assert not any(c.get("Clé") == "#NOU-M2-DATA" for c in lu.correspondances)
+    evenements = _evenements(p)
+    assert [e["proposition"] for e in evenements] == ["P1", "P2"]
+    assert all(e["source"]["reference"] == "contrat_fictif_CTR-FICTIF-0042.pdf" for e in evenements)
+    assert evenements[0]["confiance"] == 0.97 and evenements[0]["modele"] == MODELE
+    assert evenements[0]["sauvegarde"].startswith(master.DOSSIER_SAUVEGARDES)
+
+
+def test_t_rgp_02_confiance_sous_le_seuil_rien_ecrit(poste, tmp_path, capsys):
+    """T-RGP-02 — Une proposition à 0,80 n'est jamais écrite, même avec --oui : listée à demander (code 7)."""
+    p, _ = poste
+    octets = p.master.read_bytes()
+    fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE, 0.80)])
+    code, rapport = _proposer(capsys, poste, fichier, "--oui")
+    assert code == 7
+    assert rapport["a_demander"] == ["E1"] and rapport["appliquees"] == []
+    assert any("confiance 0,80" in m for m in _par_id(rapport)["E1"]["motifs"])
+    assert p.master.read_bytes() == octets and not _sauvegardes(p) and not _evenements(p)
+
+
+def test_t_rgp_03_proposition_qui_change_un_montant_rien_ecrit(poste, tmp_path, capsys):
+    """T-RGP-03 — Une correspondance qui ferait facturer la réunion du 11/12 change le montant du
+    brouillon ABC : elle n'est pas écrite, et l'écart est montré par brouillon."""
+    p, _ = poste
+    octets = p.master.read_bytes()
+    fichier = _fichier(tmp_path, [_proposition(
+        "C1", "Correspondances",
+        {"Clé": "Réunion pédagogique", "Type de clé": "exact", "École": "ABC", "Module": "Statistiques",
+         "Promotion": "M1", "Clé tarif": "ABC|Statistiques|M1"},
+        "La réunion pédagogique se facture comme une heure de Statistiques M1.", 0.97)])
+    code, rapport = _proposer(capsys, poste, fichier, "--oui")
+    assert code == 7 and rapport["appliquees"] == []
+    changes = _par_id(rapport)["C1"]["brouillons_changes"]
+    assert [c["identifiant"] for c in changes] == ["ABC-2026-12"] and changes[0]["montant_change"] is True
+    apercu = {b["identifiant"]: b for b in rapport["apercu"]["brouillons"]}
+    assert apercu["ABC-2026-12"]["montant_change"] is True
+    assert apercu["ECO-2026-12"]["montant_change"] is False
+    assert any("change un montant" in m for m in _par_id(rapport)["C1"]["motifs"])
+    assert p.master.read_bytes() == octets and not _sauvegardes(p)
+
+
+BON = "BC-FICTIF-0001"
+DEVIS_ECO = {"École": "ECO", "Module": "Économie", "PO reçu": BON, "Heures commandées (h)": 24}
+EXTRAIT_BON = f"Bon de commande {BON} — Économie L3 : 24 heures commandées."
+
+
+def _avec_heures_commandees(p) -> None:
+    """Ajoute à `Devis` la colonne facultative `Heures commandées (h)` (F-65), absente du MASTER fictif."""
+    from openpyxl import load_workbook
+
+    wb = load_workbook(p.master)
+    ws = wb["Devis"]
+    ws.cell(row=1, column=ws.max_column + 1, value="Heures commandées (h)")
+    wb.save(p.master)
+    wb.close()
+
+
+def _conflit(retenu: str = "bon_de_commande") -> list[dict]:
+    return [{"champ": "Heures commandées (h)", "retenu": retenu, "lectures": [
+        {"source": _source("Volume : 20 heures pour Économie L3.", "contrat", "contrat fictif ECO"), "valeur": 20},
+        {"source": _source(EXTRAIT_BON, "bon_de_commande", BON), "valeur": 24},
+    ]}]
+
+
+def test_t_rgp_04_conflit_contrat_bon_le_bon_fait_foi_et_l_ecart_est_signale(poste, tmp_path, capsys):
+    """T-RGP-04 — Contrat (20 h) et bon de commande (24 h) divergent : la proposition retient le bon,
+    l'écart est porté au rapport, et la ligne attend Adrian ; sans conflit, la même ligne s'écrit seule."""
+    p, _ = poste
+    _avec_heures_commandees(p)
+    octets = p.master.read_bytes()
+    avec = _proposition("D1", "Devis", DEVIS_ECO, EXTRAIT_BON, 0.95, conflits=_conflit())
+    avec["source"] = _source(EXTRAIT_BON, "bon_de_commande", BON)
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [avec]), "--oui")
+    assert code == 7 and rapport["appliquees"] == []
+    conflit = _par_id(rapport)["D1"]["conflits"][0]
+    assert conflit["en_faveur_du_bon"] is True and conflit["propose"] == 24
+    assert "20" in conflit["ecart"] and "24" in conflit["ecart"] and "résolu en faveur du bon" in conflit["ecart"]
+    assert p.master.read_bytes() == octets
+
+    sans = copy.deepcopy(avec)
+    del sans["conflits"]
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [sans], "sans.json"), "--oui")
+    assert code == 0 and rapport["appliquees"] == ["D1"]
+
+
+def test_t_rgp_05_conflit_non_resolu_en_faveur_du_bon(poste, tmp_path, capsys):
+    """T-RGP-05 — Une proposition qui garde la valeur du contrat contre celle du bon est signalée « non
+    résolu en faveur du bon de commande » et n'est jamais écrite."""
+    p, _ = poste
+    _avec_heures_commandees(p)
+    contre = _proposition("D2", "Devis", {**DEVIS_ECO, "Heures commandées (h)": 20},
+                          "Volume : 20 heures pour Économie L3, bon BC-FICTIF-0001.", 0.99, conflits=_conflit("contrat"))
+    octets = p.master.read_bytes()
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [contre]), "--oui")
+    assert code == 7 and rapport["appliquees"] == []
+    assert any("non résolu en faveur du bon de commande" in m for m in _par_id(rapport)["D2"]["motifs"])
+    assert p.master.read_bytes() == octets
+
+
+def test_t_rgp_06_modification_d_un_taux_jamais_seule(poste, tmp_path, capsys):
+    """T-RGP-06 — Changer le taux d'une ligne de Tarifs hors des brouillons du mois (aucun montant ne
+    change), à 0,99, n'est jamais écrit seul."""
+    p, _ = poste
+    octets = p.master.read_bytes()
+    modification = {"id": "T1", "onglet": "Tarifs", "action": "modifier",
+                    "cle": {"École": "FUT", "Module / Matière": "Projet", "Classe / Programme": "B2"},
+                    "valeurs": {"Taux HT/h": 52}, "source": _source("Nouveau taux du projet B2 : 52 € HT de l'heure."),
+                    "confiance": 0.99, "modele": MODELE}
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [modification]), "--oui")
+    assert code == 7 and rapport["appliquees"] == []
+    t1 = _par_id(rapport)["T1"]
+    assert t1["brouillons_changes"] == [] and t1["avant"] == {"Taux HT/h": 50}
+    assert any("modifie un taux" in m for m in t1["motifs"])
+    assert p.master.read_bytes() == octets
+
+
+def test_t_rgp_07_proposition_sans_source_refusee(poste, tmp_path, capsys):
+    """T-RGP-07 — Sans pièce source, ou avec une valeur absente de l'extrait, le fichier est refusé
+    (code 1) : le moteur n'invente rien."""
+    p, _ = poste
+    octets = p.master.read_bytes()
+    sans = _proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)
+    del sans["source"]
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [sans]), "--oui")
+    assert code == 1 and any("pièce source absente" in m for m in rapport["motifs"])
+
+    invente = _proposition("E2", "Écoles", ECOLE_NOUVELLE, "Contact facturation : voir le site de l'école.")
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [invente], "invente.json"), "--oui")
+    assert code == 1 and any("ne se lit pas dans l'extrait" in m for m in rapport["motifs"])
+    assert p.master.read_bytes() == octets and not _sauvegardes(p)
+
+
+def test_t_rgp_08_dry_run_laisse_le_master_reel_intact(poste, tmp_path, capsys):
+    """T-RGP-08 — `--dry-run` d'une proposition applicable : code 0, rien ne bouge dans le dossier de
+    l'entité (empreinte de chaque fichier, MASTER compris)."""
+    p, _ = poste
+    avant = _empreinte_dossier(p.dossier_entite)
+    fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)])
+    code, rapport = _proposer(capsys, poste, fichier, "--dry-run")
+    assert code == 0 and rapport["a_appliquer"] == ["E1"] and rapport["appliquees"] == []
+    assert _empreinte_dossier(p.dossier_entite) == avant
+
+
+def test_t_rgp_09_oui_cree_une_sauvegarde_et_journalise(poste, tmp_path, capsys):
+    """T-RGP-09 — `--oui` écrit la ligne applicable, après une sauvegarde datée identique au MASTER d'avant,
+    et journalise l'écriture avec sa pièce."""
+    p, _ = poste
+    octets = p.master.read_bytes()
+    fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)])
+    code, rapport = _proposer(capsys, poste, fichier, "--oui")
+    assert code == 0 and rapport["appliquees"] == ["E1"]
+    sauvegardes = _sauvegardes(p)
+    assert len(sauvegardes) == 1 and sauvegardes[0].read_bytes() == octets
+    assert Path(rapport["sauvegarde"]).name == sauvegardes[0].name
+    assert p.master.read_bytes() != octets
+    (evenement,) = _evenements(p)
+    assert (evenement["onglet"], evenement["action"], evenement["source"]["extrait"]) == ("Écoles", "ajouter",
+                                                                                         EXTRAIT_ECOLE)
+
+
+def test_t_rgp_10_modification_appliquee_et_cle_absente_refusee(poste, tmp_path, capsys):
+    """T-RGP-10 — Une modification par clé stable (délai de paiement de FUT, hors brouillons) s'écrit ;
+    une clé absente du MASTER fait refuser le fichier, sans rien écrire."""
+    p, _ = poste
+    absente = {"id": "R9", "onglet": "Règles_facturation", "action": "modifier",
+               "cle": {"École": "ZZZ", "N° de contrat": ""}, "valeurs": {"Délai de paiement": "30 jours"},
+               "source": _source("Paiement à 30 jours."), "confiance": 0.99, "modele": MODELE}
+    octets = p.master.read_bytes()
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [absente]), "--oui")
+    assert code == 1 and rapport["refusees"][0]["id"] == "R9" and "clé absente" in rapport["refusees"][0]["motif"]
+    assert p.master.read_bytes() == octets
+
+    bonne = {**absente, "id": "R1", "cle": {"École": "FUT", "N° de contrat": ""}}
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [bonne], "bonne.json"), "--oui")
+    assert code == 0 and rapport["appliquees"] == ["R1"]
+    regle = next(r for r in master.lire_master(p.master).regles_facturation if r.get("École") == "FUT")
+    assert regle["Délai de paiement"] == "30 jours" and regle["Statut lot"] == "Plus tard"
+    (evenement,) = _evenements(p)
+    assert evenement["avant"] == {"Délai de paiement": None} and evenement["cle"]["École"] == "FUT"
+
+
+@pytest.mark.parametrize("defaut, motif", [
+    ({"onglet": "Coordonnées"}, "hors du fichier"),
+    ({"action": "supprimer"}, "ne supprime jamais"),
+    ({"valeurs": {**ECOLE_NOUVELLE, "Couleur": "bleu"}}, "colonne(s) inconnue(s)"),
+    ({"valeurs": {**ECOLE_NOUVELLE, "Contact": "IBAN FR76 0000 0000 0000 0000 0000 000"}}, "valeur bancaire"),
+    ({"commentaire": "SIRET 000 000 000 00000"}, "valeur bancaire"),
+])
+def test_t_rgp_11_fichier_refuse(poste, tmp_path, capsys, defaut, motif):
+    """T-RGP-11 — Onglet hors du fichier, suppression, colonne inconnue, valeur bancaire (où qu'elle
+    soit) : le fichier entier est refusé, rien n'est écrit."""
+    p, _ = poste
+    octets = p.master.read_bytes()
+    proposition = {**_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE), **defaut}
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [proposition]), "--oui")
+    assert code == 1 and any(motif in m for m in rapport["motifs"]), rapport["motifs"]
+    assert p.master.read_bytes() == octets
+
+
+def test_t_rgp_12_usage_et_question(poste, tmp_path, capsys, monkeypatch):
+    """T-RGP-12 — Un seuil sous 0,90 est une erreur d'usage (code 2) ; sans --oui, la réponse « non »
+    n'écrit rien (code 1), et l'aperçu texte dit si un montant change."""
+    p, agenda = poste
+    fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)])
+    code, _, erreur = _cli(capsys, "regles", "proposer", "--fichier", str(fichier), "--seuil", "0.5", "--profil",
+                           str(p.chemin))
+    assert code == 2 and "0,90" in erreur
+    octets = p.master.read_bytes()
+    monkeypatch.setattr(sys, "stdin", io.StringIO("non\n"))
+    code, sortie, _ = _cli(capsys, "regles", "proposer", "--fichier", str(fichier), "--mois", MOIS, "--agenda",
+                           str(agenda), "--profil", str(p.chemin))
+    assert code == 1 and "Rien n'est écrit." in sortie and "montant inchangé" in sortie
+    assert p.master.read_bytes() == octets and not _sauvegardes(p)
+
+
+def test_t_rgp_13_master_change_depuis_l_apercu(poste, tmp_path):
+    """T-RGP-13 — Si le MASTER a changé depuis l'aperçu (empreinte), l'écriture est refusée sans
+    sauvegarde ni écriture."""
+    p, _ = poste
+    fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)])
+    reviews = PR.examine(p, PR.read_file(fichier))
+    PR.classify(reviews)
+    assert reviews[0].status == PR.TO_APPLY
+    octets = p.master.read_bytes()
+    with pytest.raises(PR.WriteRefused, match="a changé depuis l'aperçu"):
+        PR.write_to_master(p, reviews, expected_fingerprint="0" * 64, today=date(2026, 12, 11))
+    assert p.master.read_bytes() == octets and not _sauvegardes(p)
+
+
+def test_t_rgp_14_ecole_inconnue_refusee(poste, tmp_path, capsys):
+    """T-RGP-14 — Une ligne de règles pour une école qui n'existe ni au MASTER ni dans le fichier est
+    refusée : l'école se propose d'abord dans `Écoles`."""
+    p, _ = poste
+    octets = p.master.read_bytes()
+    fichier = _fichier(tmp_path, [_proposition("R1", "Règles_facturation", {"École": "ZZZ", "Statut lot": "Lot 1"},
+                                               "Contrat fictif de l'école ZZZ.")])
+    code, rapport = _proposer(capsys, poste, fichier, "--oui")
+    assert code == 1 and "inconnue" in rapport["refusees"][0]["motif"]
+    assert p.master.read_bytes() == octets
