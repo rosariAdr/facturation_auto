@@ -12,6 +12,8 @@ on:
 jobs:
   pytest:
     name: pytest (${{ matrix.os }}, Python ${{ matrix.python }})
+    # Une description de PR modifiée ne change pas le code : seule la vérification des conventions repart.
+    if: github.event.action != 'edited'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -73,7 +75,7 @@ jobs:
     # main et à la demande, pas sur les PR vers dev. PDF par LibreOffice s'il est sur le runner, sinon par
     # le convertisseur fictif des tests (avertissement pytest).
     name: e2e Playwright (ubuntu-latest, Python 3.12)
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.base_ref == 'main'
+    if: github.event.action != 'edited' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.base_ref == 'main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
