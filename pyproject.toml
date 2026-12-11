@@ -28,6 +28,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5"]
+# Tests de bout en bout (F-33, `pytest -m e2e`) : facultatifs, à part de `dev` pour que la CI et
+# `pip install -e ".[dev]"` ne téléchargent rien de plus. Navigateur : `python -m playwright install chromium`.
+e2e = ["pytest>=8", "playwright>=1.40"]
 
 [project.scripts]
 facturation = "facturation.cli:main"
@@ -47,5 +50,5 @@ markers = [
     "integration: plusieurs modules ou scripts, sur données fictives",
     "regression: non-régression du format et du rendu des factures",
     "recette: parcours complet d'une facture, vérifié sur le fichier relu depuis le disque",
-    "e2e: parcours dans l'appli avec Playwright (lot 2)",
+    "e2e: page de suivi et parcours complet en vrai navigateur (Playwright, F-33), sautés sans Playwright",
 ]

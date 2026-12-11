@@ -72,7 +72,7 @@ facturation_auto/
 │   ├── nouvelle_facture.py       spec JSON → facture
 │   ├── check_coherence.py        contrôles du MASTER (lecture seule)
 │   └── build_template.py         reconstruction du gabarit (maintenance)
-├── tests/                        pytest : unit, integration, regression (données fictives)
+├── tests/                        pytest : unit, integration, regression, e2e (données fictives)
 ├── examples/
 │   ├── profil_exemple.toml
 │   ├── spec_exemple.json
@@ -188,9 +188,20 @@ python -m pytest -m unit          # fonctions pures : profil, agenda, MASTER, r�
 python -m pytest -m integration   # scripts et commande facturation
 python -m pytest -m regression    # format et rendu des factures
 python -m pytest -m recette       # facture complète, vérifiée sur le fichier relu
+python -m pytest -m e2e tests/e2e # bout en bout en vrai navigateur (Playwright), voir ci-dessous
 ```
 
-Tous les tests tournent sur des données fictives créées à la volée. Un défaut connu peut être marqué `xfail` strict : il reste visible dans le rapport et fait échouer la suite le jour où il est corrigé, pour rappeler de retirer le marqueur (les défauts T-FMT-07 du gabarit ont été corrigés par F-18). GitHub Actions rejoue la banque à chaque pull request et à chaque push sur `main`, `dev` et les branches de travail (`feat/**`, `fix/**`, `chore/**`), sous Windows et Ubuntu, avec Python 3.11 et 3.12. Le rendu PDF est sauté si LibreOffice est absent.
+**Tests de bout en bout (F-33).** Ils ouvrent la page de suivi dans Chromium et rejouent un parcours complet (`preparer`, fichier de décisions fixe à la place du LLM, `valider`, `emettre`, `suivi`) sur données fictives. Playwright est une dépendance facultative :
+
+```bash
+python -m pip install -e ".[dev,e2e]"
+python -m playwright install chromium     # une fois par poste : télécharge le navigateur
+python -m pytest -m e2e tests/e2e
+```
+
+Sans Playwright, ces tests sont sautés et le reste de la banque tourne comme avant. Sans LibreOffice, le parcours produit son PDF par le convertisseur fictif des tests et le signale par un avertissement.
+
+Tous les tests tournent sur des données fictives créées à la volée. Un défaut connu peut être marqué `xfail` strict : il reste visible dans le rapport et fait échouer la suite le jour où il est corrigé, pour rappeler de retirer le marqueur (les défauts T-FMT-07 du gabarit ont été corrigés par F-18). GitHub Actions rejoue la banque à chaque pull request et à chaque push sur `main`, `dev` et les branches de travail (`feat/**`, `fix/**`, `chore/**`), sous Windows et Ubuntu, avec Python 3.11 et 3.12. Le rendu PDF est sauté si LibreOffice est absent. Un job à part, facultatif, lance les tests de bout en bout sous Ubuntu.
 
 ## Documentation
 
