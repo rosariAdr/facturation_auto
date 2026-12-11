@@ -195,7 +195,8 @@ Tous les tests tournent sur des données fictives créées à la volée. Un déf
 
 | Fichier | Contenu |
 |---|---|
-| [references/ADR.md](references/ADR.md) | Toutes les décisions, ADR001 à 037 |
+| [references/ADR.md](references/ADR.md) | Décisions en vigueur, ADR001 à 040 |
+| [references/ADR_NA.md](references/ADR_NA.md) | Décisions remplacées (`NA_ADRxxx`), pour la piste d'audit |
 | [references/ROADMAP.md](references/ROADMAP.md) | Lots, critères de sortie, fonctionnalités et critères d'acceptation |
 | [references/PLAN_ATTAQUE.md](references/PLAN_ATTAQUE.md) | Ordre, dépendances, fichiers et effort des fonctionnalités restantes, décisions attendues |
 | [references/PROC00_pcf.md](references/PROC00_pcf.md) | Le protocole : aujourd'hui, puis la cible du lot 1 |
