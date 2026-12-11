@@ -31,9 +31,10 @@ Factures mensuelles d'un formateur indépendant, à partir de son agenda de cour
 | Préparer le 20, rappeler le 25 et du 28 à la fin du mois | Disponible (F-20, ADR027, ADR035) | `facturation tache installer` (une fois, avec confirmation) : la tâche planifiée prépare et notifie seule, sans jamais valider ni émettre ; `facturation tache etat`, `tache executer --simuler --date JJ/MM/AAAA` |
 | Mentions légales de l'ADR030 (échéance, contrat, NDA, pénalités, 40 €…) | Disponible (F-24) | Écrites par `nouvelle_facture.py` ; refus si le NDA ou « EI » manque ; dans la préparation, leur absence bloque le brouillon |
 | Sorties JSON pour un pilote LLM, fichier de décisions (le LLM choisit une ligne existante du MASTER, jamais un montant), rejeu du journal | Disponible (F-61) | `--json` sur `preparer`, `apercu`, `classer` (file à classer et lignes candidates), `registre`, `signalements` ; `facturation decisions appliquer FICHIER.json [--dry-run \| --oui] [--json]` (confiance ≥ 0,90 appliquée, sinon code 4 « à demander à Adrian ») ; `facturation decisions journal --mois AAAA-MM`. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) |
-| Appli .exe, brouillons Gmail, tableau de bord de suivi | Prévu, lot 2 | Après une phase de design (ADR032) |
+| Appli .exe | Abandonnée (ADR040) | Le terminal et le LLM suffisent |
 | Formulaire d'onboarding à envoyer aux écoles | Idée | — |
 | Page de suivi : factures émises, payées, échues, heures non facturées, anomalies, CA par école, volumes contractuels | Disponible (F-35, F-65) | `facturation suivi [--mois AAAA-MM] [--ouvrir]` ; page HTML sous `_sorties/suivi/`, rien écrit dans le MASTER |
+| Brouillons de mail des factures émises, relances de paiement à 30 et 45 jours | Disponible (F-32, F-66) | `facturation brouillons [--mois AAAA-MM] [--relances] [--json]` : prépare objet, corps, destinataires (`Écoles`), PDF et canal d'envoi ; Claude crée les brouillons dans Gmail ; rien n'est envoyé ni écrit dans le MASTER. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) § 7 |
 
 ## Où vit quoi (ADR025)
 
@@ -146,6 +147,8 @@ Aucune de ces commandes n'envoie quoi que ce soit. `preparer`, `apercu` et `audi
 ```bash
 facturation suivi                    # tout le registre, audit du 1er du mois M−3 à hier
 facturation suivi --mois 2026-12 --ouvrir
+facturation brouillons --mois 2026-12  # brouillons de mail à créer dans Gmail ; rien n'est envoyé
+facturation brouillons --relances      # relances des factures échues depuis 30 ou 45 jours
 ```
 
 La commande lit le MASTER (`Factures`, `Sessions`, `Cours`) et l'agenda sans rien y écrire, puis écrit une page HTML autonome sous `<racine>/<ENTITE>/_sorties/suivi/` (`suivi.html`, ou `suivi_AAAA-MM.html`) et affiche son chemin ; `--ouvrir` l'ouvre dans le navigateur, sans serveur. La page montre les factures émises, payées et échues, les heures faites et pas encore facturées, les anomalies et les créneaux non reconnus, le chiffre d'affaires par école, puis les heures facturées contre le volume contractuel de `Cours` (sans alerte). Chaque chiffre porte son origine (calculé par le moteur, proposé par le LLM, validé par Adrian), sa source et la date de génération ; l'accent est réservé à ce qui attend une action (facture échue, anomalie). Page figée, imprimable, sans JavaScript : la relancer pour la mettre à jour. Code 3 si une action attend, 0 sinon. Couleurs et polices : `facturation/jetons.py`, seule source.
