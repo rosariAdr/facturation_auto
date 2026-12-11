@@ -32,6 +32,9 @@ Lectures retenues (validées par Adrian le 28/11/2026) :
   modifié pendant la question refuse l'écriture (code 1) ;
 - une écriture que le contrôle après écriture trouve non conforme, qui ne peut pas être relue, ou
   dont le journal ne s'écrit pas rend 2 : le MASTER est écrit, le message cite la sauvegarde.
+
+`registre --json` (F-61) : le tableau (ou, avec `--trous`, les numéros manquants) en JSON
+(`version_format`), mêmes filtres et mêmes codes ; les actions d'écriture n'ont pas de `--json`.
 """
 
 from __future__ import annotations
@@ -71,6 +74,7 @@ def ajouter(sous) -> None:
     registre.add_argument("--echues", action="store_true", help="Seulement les factures échues non payées")
     registre.add_argument("--trous", action="store_true", help="Lister les numéros manquants sans raison notée")
     registre.add_argument("--profil", type=Path, default=None, help=_AIDE_PROFIL)
+    registre.add_argument("--json", action="store_true", help="Sortie JSON (F-61) du tableau, sans rien écrire")
     registre.set_defaults(func=_tableau)
     actions = registre.add_subparsers(dest="action", metavar="ACTION")
 
@@ -250,13 +254,18 @@ def _code_filtre(valeur: str, m, lignes, seances) -> str:
     return code
 
 
-def _trous(profil, m, lignes, code_filtre: str | None) -> int:
+def _trous(profil, m, lignes, code_filtre: str | None, json_: bool = False) -> int:
     from facturation import numerotation, registre
 
     numeros = numerotation.lire_numeros(profil.master)
     vide = not lignes and bool(numeros)  # des factures existent hors du registre vide : il ne rassure pas (F-26b)
     codes = [code_filtre] if code_filtre is not None else registre.codes_ecoles(m)
     trous = registre.trous_sans_raison(lignes, numeros, prefixe=profil.prefixe_facture, ecoles=codes)
+    if json_:
+        from facturation import sorties_json
+
+        return sorties_json.sortir("registre", profil.entite, 3 if trous or vide else 0, vue="trous",
+                                   filtre_ecole=code_filtre, registre_vide=vide, trous=list(trous))
     if vide:
         print(f"Le registre est vide : les factures de Sessions n'y sont pas reprises. Reprenez-les d'abord : "
               f"facturation {registre.COMMANDE_REPRISE}")
@@ -281,6 +290,10 @@ def _tableau(args: argparse.Namespace) -> int:
     try:
         m = master.lire_master(profil.master)
         if not _onglet_factures_present(profil.master):
+            if args.json:
+                from facturation import sorties_json
+
+                sorties_json.erreur("registre", profil.entite, f"onglet « Factures » absent du MASTER {profil.master.name}")
             print(
                 f"{ETIQUETTES[ERREUR]}Registre — onglet « Factures » absent du MASTER {profil.master.name} : ajoutez "
                 f"l'onglet Factures avec `{registre.COMMANDE_INITIALISER}` (--reprendre-historique pour y reprendre "
@@ -292,11 +305,16 @@ def _tableau(args: argparse.Namespace) -> int:
         seances, illisibles = sessions.lire_sessions(m)
         aujourd_hui = date.today()
         code_filtre = None if args.ecole is None else _code_filtre(args.ecole, m, lignes, seances)
-        print(f"Registre des factures — entité {profil.entite} — aujourd'hui {aujourd_hui:%d/%m/%Y}")
+        if not args.json:
+            print(f"Registre des factures — entité {profil.entite} — aujourd'hui {aujourd_hui:%d/%m/%Y}")
         if args.trous:
-            return _trous(profil, m, lignes, code_filtre)
+            return _trous(profil, m, lignes, code_filtre, args.json)
     except _erreurs_attendues() as exc:
         _erreur(exc)
+        if args.json:
+            from facturation import sorties_json
+
+            sorties_json.erreur("registre", profil.entite, f"Registre — {exc}")
         return 1
 
     filtres = []
@@ -311,7 +329,7 @@ def _tableau(args: argparse.Namespace) -> int:
         filtres.append("factures échues")
         affichees = [ligne for ligne in affichees if registre.statut_affiche(ligne, aujourd_hui=aujourd_hui)
                      == registre.ECHUE]
-    if filtres:
+    if filtres and not args.json:
         print(f"Filtre : {', '.join(filtres)}")
 
     par_numero: dict[str, list] = {}
@@ -324,11 +342,18 @@ def _tableau(args: argparse.Namespace) -> int:
 
     constats: list[str] = []
     rangees = [_ENTETES]
+    donnees: list[dict[str, Any]] = []
     for ligne in ordre:
         propres = registre.anomalies([ligne], par_numero.get(_cle(ligne.n_facture), []))
         constats.extend(propres)
         statut = registre.statut_affiche(ligne, aujourd_hui=aujourd_hui)
         retard = registre.retard_jours(ligne, aujourd_hui=aujourd_hui)
+        donnees.append({
+            "n_facture": ligne.n_facture, "ecole": ligne.ecole, "contrat": ligne.contrat, "periode": ligne.periode,
+            "date_emission": ligne.date_emission, "echeance": ligne.echeance, "total_ht": ligne.total_ht,
+            "date_envoi": ligne.date_envoi, "date_paiement": ligne.date_paiement, "statut": statut,
+            "retard_jours": retard, "note": ligne.note, "anomalies": propres,
+        })
         rangees.append((
             ligne.n_facture, ligne.ecole, ligne.periode, _jj(ligne.date_emission), _jj(ligne.echeance),
             _euros(ligne.total_ht), _jj(ligne.date_envoi), _jj(ligne.date_paiement),
@@ -343,6 +368,12 @@ def _tableau(args: argparse.Namespace) -> int:
         if not filtres:
             constats.extend(message for _, message in illisibles)
 
+    if args.json:
+        from facturation import sorties_json
+
+        return sorties_json.sortir("registre", profil.entite, 3 if echues or constats else 0, vue="tableau",
+                                   aujourd_hui=aujourd_hui, filtres=filtres, factures=donnees,
+                                   echues=len(echues), anomalies=constats)
     print()
     if len(rangees) > 1:
         for texte in _tableau_texte(rangees):

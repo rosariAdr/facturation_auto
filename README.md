@@ -30,6 +30,7 @@ Factures mensuelles d'un formateur indépendant, à partir de son agenda de cour
 | Signaler une séance modifiée après émission | Disponible (F-23) | `facturation recontroler [--mois AAAA-MM] [--fichier agenda.ics]`, puis `facturation signalements` et `signalements traiter ID --suite …` ; rien n'est modifié : la correction se fait par un avoir, jamais en modifiant la facture émise (avis de l'expert-comptable, ADR036), et l'avoir reste à faire à la main |
 | Préparer le 20, rappeler le 25 et du 28 à la fin du mois | Disponible (F-20, ADR027, ADR035) | `facturation tache installer` (une fois, avec confirmation) : la tâche planifiée prépare et notifie seule, sans jamais valider ni émettre ; `facturation tache etat`, `tache executer --simuler --date JJ/MM/AAAA` |
 | Mentions légales de l'ADR030 (échéance, contrat, NDA, pénalités, 40 €…) | Disponible (F-24) | Écrites par `nouvelle_facture.py` ; refus si le NDA ou « EI » manque ; dans la préparation, leur absence bloque le brouillon |
+| Sorties JSON pour un pilote LLM, fichier de décisions (le LLM choisit une ligne existante du MASTER, jamais un montant), rejeu du journal | Disponible (F-61) | `--json` sur `preparer`, `apercu`, `classer` (file à classer et lignes candidates), `registre`, `signalements` ; `facturation decisions appliquer FICHIER.json [--dry-run \| --oui] [--json]` (confiance ≥ 0,90 appliquée, sinon code 4 « à demander à Adrian ») ; `facturation decisions journal --mois AAAA-MM`. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) |
 | Appli .exe, brouillons Gmail, tableau de bord de suivi | Prévu, lot 2 | Après une phase de design (ADR032) |
 | Formulaire d'onboarding à envoyer aux écoles | Idée | — |
 | Page de suivi : factures émises, payées, échues, heures non facturées, anomalies, CA par école, volumes contractuels | Disponible (F-35, F-65) | `facturation suivi [--mois AAAA-MM] [--ouvrir]` ; page HTML sous `_sorties/suivi/`, rien écrit dans le MASTER |
@@ -206,6 +207,7 @@ Tous les tests tournent sur des données fictives créées à la volée. Un déf
 | [references/GLOSSAIRE.md](references/GLOSSAIRE.md) | Vocabulaire du projet |
 | [references/RECETTE_DOC.md](references/RECETTE_DOC.md) | Vérifier que la documentation suffit, sur un exemple fictif |
 | [CHANGELOG.md](CHANGELOG.md) | Historique des versions |
+| [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) | Sorties `--json` et fichier de décisions d'un LLM (F-61) : schéma versionné, refus, rejeu |
 
 ## Conventions
 

@@ -15,6 +15,10 @@ Natures (`NATURES`) et cible :
 
 Lecture (F-16a) : `decisions_actives(profil, mois)`.
 
+Provenance (F-61) : une décision venue d'un fichier de décisions (`facturation decisions appliquer`)
+porte aussi `source`, `confiance`, `modele` et `ligne` (`Decision.provenance`), écrits au journal
+comme champs facultatifs (`journal.FACULTATIFS`) ; ils ne changent ni l'id ni l'effet de la décision.
+
 Écriture (F-16b, contrats des vagues 3 à 5, § 1.4, 1.5 et 5) :
 - `nouvelle_decision(...)` construit une décision ; son id vaut les 12 premiers caractères du
   sha256 de son contenu (nature, cible, valeurs, mois, horodatage, poste) ;
@@ -122,6 +126,18 @@ class Decision:
     horodatage: datetime
     poste: str
     commentaire: str = ""
+    # Provenance d'une décision venue d'un fichier de décisions (F-61, `facturation.fichier_decisions`) ;
+    # vide pour une décision saisie par Adrian et pour un journal écrit avant F-61.
+    source: Any = None
+    confiance: float | None = None
+    modele: str = ""
+    ligne: str = ""
+
+    @property
+    def provenance(self) -> dict[str, Any]:
+        """Champs facultatifs de l'événement `decision` (`journal.FACULTATIFS`) : seulement ceux remplis."""
+        champs = {"source": self.source, "confiance": self.confiance, "modele": self.modele, "ligne": self.ligne}
+        return {cle: valeur for cle, valeur in champs.items() if valeur not in (None, "")}
 
 
 def _texte(valeur) -> str:
@@ -149,7 +165,18 @@ def _decision(evenement: dict, chemin) -> Decision:
         horodatage=horodatage,
         poste=_texte(evenement.get("poste")),
         commentaire=_texte(evenement.get("commentaire")),
+        source=evenement.get("source"),
+        confiance=_confiance(evenement.get("confiance")),
+        modele=_texte(evenement.get("modele")),
+        ligne=_texte(evenement.get("ligne")),
     )
+
+
+def _confiance(valeur: Any) -> float | None:
+    """Confiance relue du journal ; None si absente ou illisible (champ facultatif, jamais bloquant)."""
+    if isinstance(valeur, bool) or not isinstance(valeur, (int, float)):
+        return None
+    return float(valeur)
 
 
 def decisions_actives(profil: "Profil", mois: str) -> list[Decision]:
@@ -455,6 +482,16 @@ def _controler(profil: "Profil", decision: Decision, preparation: "Preparation")
             )
 
 
+def controler_decision(profil: "Profil", decision: Decision, *, preparation: "Preparation") -> None:
+    """Les contrôles d'`enregistrer_decision`, sans verrou ni écriture : pour l'aperçu d'un fichier de
+    décisions (F-61). `enregistrer_decision` les refait sous le verrou au moment d'écrire.
+
+    Raises:
+        ValueError: comme `enregistrer_decision`.
+    """
+    _controler(profil, decision, preparation)
+
+
 def enregistrer_decision(profil: "Profil", decision: Decision, *, preparation: "Preparation") -> None:
     """Contrôle la décision, puis ajoute l'événement `decision` au journal du mois.
 
@@ -477,7 +514,7 @@ def enregistrer_decision(profil: "Profil", decision: Decision, *, preparation: "
         journal.ajouter_evenement(
             chemins.journal_mois(profil, decision.mois), "decision", poste=decision.poste, entite=profil.entite,
             mois=decision.mois, id=decision.id, nature=decision.nature, cible=decision.cible,
-            valeurs=dict(decision.valeurs), commentaire=decision.commentaire,
+            valeurs=dict(decision.valeurs), commentaire=decision.commentaire, **decision.provenance,
         )
 
 

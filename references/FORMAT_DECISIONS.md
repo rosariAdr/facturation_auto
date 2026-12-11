@@ -1,0 +1,212 @@
+# Sorties JSON et fichier de décisions (F-61)
+
+Architecture hybride (ADR040) : **le code calcule, le LLM fait la jonction**. Le LLM (Claude d'abord, tout modèle ensuite) lit les questions du moteur et répond par un fichier de décisions. Il choisit **uniquement parmi des lignes existantes du MASTER**. Il n'écrit jamais un montant, un taux, des heures ni un numéro de facture. Une décision de confiance ≥ 0,90 s'applique seule ; en dessous, elle est rendue « à demander à Adrian ».
+
+Toutes les données de cette page sont fictives.
+
+## 1. Version du format
+
+| Élément | Valeur |
+|---|---|
+| `version_format` des sorties `--json` | `1` (`facturation.sorties_json.VERSION_FORMAT`) |
+| `version_format` du fichier de décisions | `1` (`facturation.fichier_decisions.VERSION_FORMAT`) |
+| Seuil de confiance | `0.90` (`fichier_decisions.SEUIL_CONFIANCE`), atteint à 0,90 compris |
+
+Un changement incompatible augmente la version. Un fichier d'une autre version est refusé en entier. Un champ ajouté à une sortie ne change pas la version : le lecteur ignore les champs qu'il ne connaît pas.
+
+## 2. Sorties `--json` des commandes de lecture
+
+Sans `--json`, l'affichage ne change pas. Avec `--json`, la commande écrit un seul objet JSON (UTF-8) sur la sortie standard. Elle écrit les mêmes fichiers et rend le même code qu'en mode texte.
+
+Enveloppe commune :
+
+| Champ | Contenu |
+|---|---|
+| `version_format` | `1` |
+| `commande` | `preparer`, `apercu`, `classer`, `registre`, `signalements`, `decisions` |
+| `entite` | entité du profil |
+| `code` | code de retour de la commande (0, 3, 4, 1…) |
+| `erreur` | seulement en cas d'erreur : le message, écrit aussi sur la sortie d'erreur |
+
+Conventions : dates et horodatages en ISO 8601, montants en texte décimal (`"111.06"`), heures et taux en nombres. Toute adresse est masquée (`<adresse masquée>`).
+
+| Commande | Champs propres |
+|---|---|
+| `preparer --json`, `apercu --json` | `mois`, `prepare_le`, `dossier`, `a_faire` (lignes de « À FAIRE »), `brouillons` (identifiant, `numero_court`, école, statut, état de validation, période, contrat, bon de commande, échéance, numéro probable, totaux, empreinte, blocages, avertissements, `lignes`), `a_classer`, `deja_facturees`, `exclues`, `ecoles_sans_regle`, `ecoles_non_preparees`, `deja_emises` |
+| `classer --json` | les **questions du moteur** (§ 3) ; aucune question posée, rien n'est écrit |
+| `registre --json` | `vue: "tableau"`, `aujourd_hui`, `filtres`, `factures` (une par ligne, avec `statut`, `retard_jours`, `anomalies`), `echues`, `anomalies` ; avec `--trous` : `vue: "trous"`, `trous`, `registre_vide` |
+| `signalements --json` | `ouverts`, `tous`, `signalements` (état, suite, commentaire, description, puis les champs du signalement) |
+
+## 3. Questions du moteur (`facturation classer --json`)
+
+```json
+{
+  "version_format": 1,
+  "commande": "classer",
+  "entite": "ROSARI",
+  "code": 0,
+  "mois": "2026-12",
+  "preparation": "2026-12-20T16:00:00+01:00",
+  "seuil_confiance": 0.9,
+  "natures": ["classer", "exclure", "inclure", "bon_commande"],
+  "creneaux": [
+    {
+      "cle_seance": "inconnu-1@2026-12-11T13:00+0100",
+      "numero_court": "S4",
+      "date": "2026-12-11",
+      "debut": "2026-12-11T13:00:00+01:00",
+      "fin": "2026-12-11T14:00:00+01:00",
+      "duree_h": 1.0,
+      "intitule": "Réunion pédagogique",
+      "description": "",
+      "raison": "non reconnue",
+      "hors_du_mois": false,
+      "candidats": ["tarif:ABC|Statistiques|M1", "tarif:ECO|Économie|L3"]
+    }
+  ],
+  "deja_decides": [],
+  "factures": [
+    {"identifiant": "ABC-2026-12", "numero_court": "F1", "ecole": "ABC", "statut": "prêt",
+     "contrat": null, "bon_commande": null, "blocages": [], "avertissements": []}
+  ],
+  "lignes": {
+    "tarif:ABC|Statistiques|M1": {"onglet": "Tarifs", "ecole": "ABC", "module": "Statistiques",
+                                   "promotion": "M1", "cle_tarif": "ABC|Statistiques|M1", "mode_heures": "agenda"},
+    "correspondance:exact|Économie L3": {"onglet": "Correspondances", "ecole": "ECO", "module": "Économie",
+                                          "promotion": "L3", "cle_tarif": "ECO|Économie|L3",
+                                          "mode_heures": "agenda", "regle": "Économie L3", "type_cle": "exact"}
+  }
+}
+```
+
+- `cle_seance` (`<uid>@<début>`) est la clé stable d'un créneau. Le numéro court (`S4`) change d'une préparation à l'autre : il sert à l'affichage, jamais de cible.
+- **Clé stable d'une ligne du MASTER** :
+  - `tarif:<CODE>|<module>|<classe>` désigne une ligne de `Tarifs` au taux lisible ;
+  - `correspondance:<type>|<clé>` désigne une ligne valide de `Correspondances`.
+
+  Ce sont les lignes que propose `facturation classer`, avec les mêmes filtres. La clé reste la même tant que la ligne ne change pas dans le MASTER.
+- `candidats` d'un créneau : d'abord les règles proches de `Correspondances` (au plus 5), puis toutes les lignes de `Tarifs`. `lignes` liste toutes les lignes que le fichier de décisions peut désigner.
+- Décidé : les lignes candidates ne montrent pas le taux, dont le LLM n'a pas besoin pour choisir.
+- `deja_decides` liste les créneaux déjà classés ou exclus depuis la préparation. Ils ne sont pas reproposés.
+
+## 4. Fichier de décisions
+
+```json
+{
+  "version_format": 1,
+  "mois": "2026-12",
+  "entite": "ROSARI",
+  "preparation": "2026-12-20T16:00:00+01:00",
+  "decisions": [
+    {
+      "nature": "classer",
+      "cible": "inconnu-1@2026-12-11T13:00+0100",
+      "ligne": "tarif:ABC|Statistiques|M1",
+      "confiance": 0.95,
+      "source": {"piece": "agenda", "page": 1, "raisonnement": "réunion de l'équipe du module de statistiques"},
+      "modele": "modele-fictif-1"
+    },
+    {
+      "nature": "exclure",
+      "cible": "inconnu-2@2026-12-18T15:00+0100",
+      "raison": "jury non facturé (convention fictive)",
+      "confiance": 0.92,
+      "source": "convention fictive, article 3",
+      "modele": "modele-fictif-1"
+    },
+    {
+      "nature": "bon_commande",
+      "cible": "ABC-2026-12",
+      "bon_commande": "BC-FICTIF-0001",
+      "confiance": 0.6,
+      "source": {"piece": "bon_de_commande_fictif.pdf", "page": 1},
+      "modele": "modele-fictif-1",
+      "commentaire": "référence peu lisible"
+    }
+  ]
+}
+```
+
+Champs de la racine : `version_format` et `mois` sont obligatoires. `entite` est facultatif ; s'il est donné, ce doit être l'entité du profil. `preparation` est facultatif ; s'il est donné, ce doit être l'horodatage de la préparation courante, sinon les questions sont périmées. `non_rejouables` est écrit par l'export et ignoré à la relecture.
+
+Champs d'une décision :
+
+| Champ | Obligatoire | Contenu |
+|---|---|---|
+| `nature` | oui | `classer`, `exclure`, `inclure`, `bon_commande` |
+| `cible` | oui | `cle_seance` ; identifiant de brouillon pour `bon_commande` et pour `inclure` d'une facture |
+| `ligne` | `classer` seulement | clé d'une ligne du MASTER (§ 3) |
+| `raison` | `exclure` seulement | pourquoi la séance n'est pas facturée |
+| `bon_commande` | `bon_commande` seulement | référence lue sur la pièce |
+| `confiance` | oui | nombre de 0 à 1 |
+| `source` | oui | texte court, ou `{"piece", "page", "raisonnement"}` avec au moins `piece` ou `raisonnement` |
+| `modele` | oui | modèle qui a décidé |
+| `commentaire` | non | texte libre |
+
+Tout autre champ est refusé.
+
+### Ce que le moteur refuse
+
+**Le fichier entier** est refusé (code 1, rien n'est écrit, tous les motifs sont listés) quand :
+- la version de format est inconnue ;
+- le JSON n'a pas la forme attendue, ou porte un champ non admis ;
+- une **clé de montant, de taux, de prix, de total, d'heures ou de numéro de facture** apparaît, à n'importe quelle profondeur, y compris dans `source` : `montant`, `taux`, `prix`, `total_ht`, `n_facture`, `numéro`, `heures`… ;
+- un « € » figure dans une raison, une référence ou un commentaire ;
+- une confiance est absente ou hors de [0, 1] ;
+- une source ou un modèle manque ;
+- le mois, l'entité ou la préparation ne sont pas ceux de la préparation courante.
+
+**Une décision** est refusée quand :
+- sa **ligne est absente du MASTER** ;
+- sa cible est absente de la préparation ;
+- sa cible est déjà visée par une autre décision du fichier ;
+- les contrôles de `facturation corriger` la refusent : séance déjà facturée, déjà classée ou exclue, hors période, décision sans effet…
+
+Une seule décision refusée suffit : rien n'est appliqué. Le fichier est à corriger, puis à relancer.
+
+**À demander à Adrian** : une décision valide de confiance < 0,90 n'est jamais appliquée, même avec `--oui`. La commande la liste et rend le code 4. Une décision revient toujours à Adrian, quelle que soit la confiance (10/12/2026) : `inclure` qui vise une facture (levée du blocage « période déjà facturée hors outil »). Un `bon_commande` suit le seuil : la référence est vérifiée dans les mails avant d'être proposée, et appliquée seule à 0,90 ou plus (décision d'Adrian du 10/12/2026, 20 h 18).
+
+## 5. Appliquer : `facturation decisions appliquer`
+
+```bash
+facturation classer --mois 2026-12 --json > questions.json                    # questions pour le LLM
+facturation decisions appliquer decisions.json --dry-run                       # aperçu, rien n'est écrit
+facturation decisions appliquer decisions.json                                 # aperçu, puis « oui »
+facturation decisions appliquer decisions.json --oui --json                    # pilote : sans question, rapport JSON
+facturation preparer --mois 2026-12                                            # aperçus à jour
+```
+
+| Code | Sens |
+|---|---|
+| 0 | tout est appliqué (ou applicable, avec `--dry-run`) |
+| 4 | des décisions sont à demander à Adrian ; les autres sont appliquées (sauf `--dry-run`) |
+| 1 | fichier ou décision refusés, réponse autre que « oui », ou erreur : rien n'est écrit |
+| 2 | erreur d'usage, par exemple `--json` sans `--dry-run` ni `--oui` |
+
+Le rapport `--json` contient `action`, `fichier`, `mois`, `dry_run`, `seuil_confiance`, `a_appliquer`, `a_demander`, `refusees` (avec `motif`), `appliquees` (ids) et, en cas de refus du fichier, `motifs`.
+
+La commande n'écrit **rien dans le MASTER** ni dans un classeur d'école. Chaque décision appliquée devient un événement `decision` du journal du mois (`_sorties/<AAAA-MM>/journal.jsonl`). Ses `valeurs` sont tirées de la ligne choisie, comme pour `facturation classer`. Il porte aussi ces champs facultatifs (`journal.FACULTATIFS`) :
+
+```json
+{"v": 1, "type": "decision", "mois": "2026-12", "id": "5beb3b6b2a19", "nature": "classer",
+ "cible": "inconnu-1@2026-12-11T13:00+0100",
+ "valeurs": {"ecole": "ABC", "module": "Statistiques", "promotion": "M1", "cle_tarif": "ABC|Statistiques|M1",
+             "mode_heures": "agenda", "valeur": ""},
+ "commentaire": "", "source": {"piece": "agenda", "page": 1}, "confiance": 0.95,
+ "modele": "modele-fictif-1", "ligne": "tarif:ABC|Statistiques|M1"}
+```
+
+Les décisions saisies par Adrian (`classer`, `corriger`) et les journaux d'avant F-61 n'ont pas ces champs. Ils restent lisibles tels quels, et la version `v` du journal ne change pas.
+
+Une décision s'annule comme les autres : `facturation corriger --mois 2026-12 --annuler <id>`.
+
+Décidé : `decisions appliquer` ne garde pas de règle dans `Correspondances` (`garder_regle`). Une règle reste à garder par `facturation classer`, avec la confirmation d'Adrian.
+
+## 6. Rejouer un mois : `facturation decisions journal`
+
+```bash
+facturation decisions journal --mois 2026-12 > rejeu.json
+facturation decisions appliquer rejeu.json --oui      # sur une copie préparée sur les mêmes données
+```
+
+L'export suit le format du fichier de décisions (§ 4). Il reprend les décisions actives du mois, sans les décisions annulées. Une décision saisie par Adrian y vaut `modele: "humain"` et `confiance: 1`. Sa ligne est retrouvée parmi les lignes candidates de mêmes valeurs, `Tarifs` d'abord. Une décision dont aucune ligne ne porte plus les valeurs est listée dans `non_rejouables`, et la commande rend 1. Appliqué à une copie préparée sur le même agenda et le même MASTER, l'export redonne les mêmes brouillons, avec les mêmes empreintes (test T-FDL-05).

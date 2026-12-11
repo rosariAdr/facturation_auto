@@ -15,6 +15,13 @@ Chaque événement porte les champs communs `v`, `horodatage` (ISO à la seconde
 les chaînes passent par `fichiers.masquer_secrets` : aucune adresse n'entre dans un journal.
 Toute évolution du schéma passe par un ticket `chore`.
 
+Champs facultatifs (`FACULTATIFS`, F-61) : un événement `decision` venu d'un fichier de décisions
+(`facturation decisions appliquer`, un LLM ou le rejeu d'un journal) porte aussi sa provenance :
+`source` (pièce et page, ou raisonnement court), `confiance` (0 à 1), `modele` et `ligne` (clé de
+la ligne du MASTER choisie, pour `classer`). Ils sont absents des décisions saisies par Adrian
+(`classer`, `corriger`) et des journaux écrits avant F-61, qui restent lisibles tels quels : la
+version `v` ne change pas (extension rétrocompatible). Format : `references/FORMAT_DECISIONS.md`.
+
 Ce module lit aussi les pièces d'émission (`<N°>.json`, `<N°>.final.json`, écrites par F-17)
 et calcule l'état de validation d'une facture.
 
@@ -77,6 +84,11 @@ SCHEMA: dict[str, frozenset[str]] = {
     "installation": frozenset({"nom", "declencheurs"}),
 }
 
+# Champs facultatifs, connus du schéma (documentés, jamais exigés) : rétrocompatibles (F-61).
+FACULTATIFS: dict[str, frozenset[str]] = {
+    "decision": frozenset({"source", "confiance", "modele", "ligne"}),
+}
+
 # États de validation, dans l'ordre de priorité de `etat_validation`.
 EMISE, EN_EMISSION, ABANDONNEE = "émise", "en émission", "abandonnée"
 BLOQUEE, A_REVALIDER, VALIDEE, REFUSEE, A_CORRIGER, A_VALIDER = (
@@ -101,6 +113,11 @@ def _masquer(valeur: Any) -> Any:
     if isinstance(valeur, list):
         return [_masquer(element) for element in valeur]
     return valeur
+
+
+def masquer(valeur: Any) -> Any:
+    """Valeur JSON dont toutes les chaînes passent par `masquer_secrets` (sorties `--json`, F-61)."""
+    return _masquer(valeur)
 
 
 def ajouter_evenement(chemin: Path, type_: str, *, poste: str, entite: str | None, **donnees: Any) -> dict[str, Any]:

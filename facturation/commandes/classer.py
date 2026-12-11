@@ -15,6 +15,10 @@ choix d'une ligne, la règle possible est montrée (aperçu avant toute écritur
 (`decisions.garder_regle`, seule écriture dans le MASTER). Fin : « Relancez `facturation preparer`
 pour mettre les aperçus à jour ».
 
+`classer --json` (F-61) n'interroge pas : il rend la file à classer en JSON, chaque créneau avec sa
+clé de séance et les clés des lignes candidates du MASTER (`fichier_decisions.questions`), à
+donner à un LLM, qui répond par un fichier de décisions (`facturation decisions appliquer`).
+
 `corriger` enregistre une décision : il résout les numéros courts (`S<n>`, `F<n>`) dans la
 préparation courante, affiche la décision, puis l'enregistre avec la clé complète.
 
@@ -94,6 +98,9 @@ def ajouter(sous) -> None:
     classer.add_argument("--mois", type=argument_mois, default=None,
                          help="Mois préparé, AAAA-MM (défaut : selon le jour de lancement du profil)")
     classer.add_argument("--profil", type=Path, default=None, help="Profil à utiliser (défaut : emplacement standard)")
+    classer.add_argument("--json", action="store_true",
+                         help="Exporter la file à classer en JSON (questions du moteur, F-61), sans rien demander "
+                              "ni écrire")
     classer.set_defaults(func=_classer)
 
     corriger = sous.add_parser("corriger", help="Enregistrer une décision sur le mois préparé")
@@ -461,6 +468,8 @@ def _classer(args: argparse.Namespace) -> int:
     if profil is None:
         return 1
     mois = args.mois or mois_par_defaut(profil, date.today())
+    if args.json:
+        return _questions_json(profil, mois)
     print(entete(profil, mois))
     preparation = _preparation(profil, mois)
     if preparation is None:
@@ -520,6 +529,31 @@ def _classer(args: argparse.Namespace) -> int:
         code = 1
     _bilan(bilan, mois)
     return code
+
+
+def _questions_json(profil, mois: str) -> int:
+    """`classer --json` : la file à classer et les lignes candidates du MASTER, en JSON (F-61)."""
+    from facturation import decisions as D
+    from facturation import fichier_decisions as FD
+    from facturation import preparation as prp
+    from facturation import sorties_json
+
+    def echec(message: str) -> int:
+        _erreur(message)
+        return sorties_json.erreur("classer", profil.entite, message)
+
+    try:
+        preparation = prp.lire_preparation(profil, mois)
+    except ValueError as exc:
+        return echec(f"Préparation — {exc}")
+    if preparation is None:
+        return echec(f"Préparation — aucune préparation pour ce mois : lancez `facturation preparer --mois {mois}`")
+    try:
+        actives = D.decisions_actives(profil, mois)
+        lu = master.lire_master(profil.master)
+    except (ValueError, OSError, master.MasterVerrouille) as exc:
+        return echec(f"MASTER ou journal du mois — {exc}")
+    return sorties_json.sortir("classer", profil.entite, 0, **FD.questions(preparation, lu, actives))
 
 
 # ──────────────────────────────────────────────────────────────────────
