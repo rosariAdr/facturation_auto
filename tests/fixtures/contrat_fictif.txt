@@ -1,0 +1,7 @@
+CONTRAT DE PRESTATION DE FORMATION (document fictif, données de test, aucune donnée réelle)
+Entre ÉCOLE FICTIVE NOUVELLE, ci-après « l'école », et FORMATEUR FICTIF ROSARI EI, ci-après « le formateur ».
+Article 1 — Objet : interventions du module Data, promotion M2, pour un volume de 20 heures.
+Article 2 — Rémunération (contrat CTR-FICTIF-0042) : 55 € HT par heure de cours effectuée.
+Article 3 — Facturation (contrat CTR-FICTIF-0042) : une facture par mois, payable à 30 jours fin de mois ; toute facture mentionne le bon de commande de l'école.
+Article 4 — Contact facturation : compta@ecole-n.example
+Fait à Villefictive, le 2 décembre 2026.

@@ -1,6 +1,6 @@
 # MASTER_SCHEMA — Structure du classeur de données
 
-**Dernière mise à jour** : 2026-12-03
+**Dernière mise à jour** : 2026-12-11
 
 > Le module ne contient aucune donnée : tout vient du MASTER de l'entité, lu au moment de l'exécution. Ce document décrit ce que le classeur doit contenir. Le MASTER est la source de vérité (ADR005) et le seul endroit où vivent les règles réelles des écoles (ADR026).
 >
@@ -69,10 +69,12 @@ Le dossier d'une école est `<racine>/<ENTITE>/<CODE>/`, ou celui que nomme la c
 | `facturation taux` | Rien : lecture de `Tarifs` (et des lignes `Info` de l'émetteur, pour en retirer SIRET, IBAN et BIC) ; avec `--exporter`, `_sorties/taux/taux.json` (F-67) |
 | `facturation registre --notion` | Rien : lecture de `Factures` ; sortie JSON pour la base Notion (F-68) |
 | `facturation emettre` | `Sessions` et `Factures` (ajout), `Cours` (heures et N° de facture lié, F-17b) ; hors MASTER, l'onglet de la facture dans le classeur de l'école et le PDF |
+| `facturation regles proposer --dry-run` | Rien : aperçu sur une copie de travail hors dépôt (F-60, F-63) |
+| `facturation regles proposer --oui` (ou « oui ») | Les lignes proposées à partir d'une pièce, ajoutées ou modifiées par clé stable, jamais supprimées, dans `Écoles`, `Règles_facturation`, `Tarifs`, `Correspondances` et `Devis` : seulement celles de confiance ≥ 0,90, sans taux, montant ni conflit de pièces, et dont l'aperçu ne change aucun montant des brouillons en cours ; sauvegarde datée, verrou, relecture, événement `regle_proposee` au journal des écritures (`references/FORMAT_DECISIONS.md` § 11) |
 
 Une écriture du registre suit toujours ce chemin : l'avant et l'après sont montrés, puis validés par « oui » (ou `--oui`) ; refus si le classeur est ouvert dans Excel ou LibreOffice ; verrou `<ENTITE>_MASTER.verrou` ; copie intacte dans `sauvegardes/<nom>_AAAAMMJJ-HHMMSS.xlsx` ; refus si l'enregistrement perdrait quelque chose (même contrôle que `profil verifier`), ou si le MASTER a changé depuis l'aperçu ; enregistrement atomique, puis relecture : seules les cellules annoncées ont changé ; événement `registre` dans `_sorties/journal.jsonl`. L'outil écrit des valeurs, jamais de formule, et n'écrase jamais une cellule qui en contient une.
 
-Écrits par l'outil : la ligne gardée de `Correspondances` (F-16b) ; les lignes de `Sessions` et la ligne `Factures` d'une facture émise (F-17) ; le suivi `Cours` d'une facture émise (F-17b).
+Écrits par l'outil : la ligne gardée de `Correspondances` (F-16b) ; les lignes de `Sessions` et la ligne `Factures` d'une facture émise (F-17) ; le suivi `Cours` d'une facture émise (F-17b) ; les lignes proposées à partir des pièces et acceptées d'avance (F-60, F-63), par le même chemin d'écriture sûr.
 
 ### `Coordonnées` — existant, obligatoire
 
@@ -156,7 +158,7 @@ L'outil lit `École` et `Code facturation` pour traduire un libellé d'école en
 |---|---|---|---|---|---|---|---|---|
 | École | Module | N° Devis | Date émission | Montant HT | Statut | PO reçu | N° Facture générée | Heures commandées (h) |
 
-**Lecture par la page de suivi** (F-65, `facturation suivi`, bloc « Bons de commande ») — affichage seul, **sans alerte ni seuil** (décision d'Adrian) ; l'outil n'écrit jamais dans cet onglet :
+**Lecture par la page de suivi** (F-65, `facturation suivi`, bloc « Bons de commande ») — affichage seul, **sans alerte ni seuil** (décision d'Adrian) ; la page n'écrit jamais dans cet onglet (seul `facturation regles proposer` y ajoute ou complète une ligne lue sur un bon de commande, F-63, jamais `N° Facture générée`) :
 - colonnes exigées : `École`, `N° Devis`, `PO reçu`, `N° Facture générée`. Une colonne exigée manquante ou en double : l'onglet est ignoré, le bloc est « bloqué » avec la raison (sans changer le code de sortie), et `profil verifier` le signale en point d'attention ;
 - **`Heures commandées (h)`** est **facultative** : un MASTER sans elle reste valide, la page affiche alors « heures non renseignées ». Elle se lit en nombre, ou en texte « 20 », « 20,5 », « 20 h » ; vide, nulle ou négative : « heures non renseignées » ; autre texte : « heures commandées illisibles », jamais deviné ;
 - une ligne est suivie dès qu'elle porte un `N° Devis`, un `PO reçu` ou des heures commandées (une ligne de total est ignorée) ; `PO reçu` s'affiche tel que saisi, comme n° du bon de commande ;

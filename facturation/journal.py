@@ -6,7 +6,7 @@ Trois journaux JSON Lines, plus les signalements, partagent ce schéma (contrats
 | Journal | Emplacement | Contenu |
 |---|---|---|
 | du mois | `_sorties/<AAAA-MM>/journal.jsonl` | préparations, décisions, validations |
-| des écritures | `_sorties/journal.jsonl` | émission, abandon, onglet refait, registre, correspondances |
+| des écritures | `_sorties/journal.jsonl` | émission, abandon, onglet refait, registre, correspondances, règles proposées |
 | de la tâche | à côté du profil | exécutions de la tâche planifiée |
 | signalements | `_sorties/signalements.jsonl` | constats, disparitions, traitements |
 
@@ -21,6 +21,11 @@ Champs facultatifs (`FACULTATIFS`, F-61) : un événement `decision` venu d'un f
 la ligne du MASTER choisie, pour `classer`). Ils sont absents des décisions saisies par Adrian
 (`classer`, `corriger`) et des journaux écrits avant F-61, qui restent lisibles tels quels : la
 version `v` ne change pas (extension rétrocompatible). Format : `references/FORMAT_DECISIONS.md`.
+
+Type `regle_proposee` (F-60, F-63) : une ligne du MASTER écrite par `facturation regles proposer`,
+avec sa proposition, son onglet, son action, ses valeurs, sa pièce source, sa confiance, son modèle
+et la sauvegarde faite avant l'écriture ; facultatifs : `rang`, `cle` et `avant` (modification),
+`conflits`, `commentaire`. Extension rétrocompatible, sans changer `v`.
 
 Ce module lit aussi les pièces d'émission (`<N°>.json`, `<N°>.final.json`, écrites par F-17)
 et calcule l'état de validation d'une facture.
@@ -71,6 +76,8 @@ SCHEMA: dict[str, frozenset[str]] = {
     "emise": frozenset({"n_facture", "identifiant", "pdf", "pdf_sha256"}),
     "registre": frozenset({"n_facture", "avant", "apres", "sauvegarde"}),
     "correspondance": frozenset({"ligne", "sauvegarde"}),
+    "regle_proposee": frozenset({"proposition", "onglet", "action", "valeurs", "source", "confiance", "modele",
+                                 "sauvegarde"}),   # F-60, F-63
     # Signalements
     "constat": frozenset({"id", "signalement"}),
     "disparu": frozenset({"id"}),
@@ -88,6 +95,7 @@ SCHEMA: dict[str, frozenset[str]] = {
 # Champs facultatifs, connus du schéma (documentés, jamais exigés) : rétrocompatibles (F-61).
 FACULTATIFS: dict[str, frozenset[str]] = {
     "decision": frozenset({"source", "confiance", "modele", "ligne"}),
+    "regle_proposee": frozenset({"rang", "cle", "avant", "conflits", "commentaire"}),
 }
 
 # États de validation, dans l'ordre de priorité de `etat_validation`.

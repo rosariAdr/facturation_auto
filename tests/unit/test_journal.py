@@ -66,6 +66,8 @@ SCHEMA_ATTENDU = {
     "fin": {"execution", "code"},
     "installation": {"nom", "declencheurs"},
     "export_taux": {"execution", "statut", "fichier", "nb_taux", "erreur"},   # F-67 : 19e type, journal de la tâche
+    # F-60, F-63 : 20e type, journal des écritures (ligne du MASTER écrite depuis une pièce)
+    "regle_proposee": {"proposition", "onglet", "action", "valeurs", "source", "confiance", "modele", "sauvegarde"},
 }
 COMMUNS = {"v", "horodatage", "poste", "pid", "entite", "type"}
 HORODATAGE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}")
@@ -94,7 +96,7 @@ def _validation(identifiant: str, empreinte: str, decision: str, commentaire: st
 
 def test_t_jrn_03_version_et_schema_figes():
     """T-JRN-03 — `VERSION` vaut 1 ; `SCHEMA` porte exactement les 18 types du § 3.4, plus `export_taux`
-    (F-67), et leurs champs obligatoires, en ensembles figés."""
+    (F-67) et `regle_proposee` (F-60, F-63), et leurs champs obligatoires, en ensembles figés."""
     jrn = _jrn()
     assert jrn.VERSION == 1
     assert set(jrn.SCHEMA) == set(SCHEMA_ATTENDU)

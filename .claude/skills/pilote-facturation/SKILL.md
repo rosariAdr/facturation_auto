@@ -1,6 +1,6 @@
 ---
 name: pilote-facturation
-description: Piloter le moteur `facturation` sur un mois (lire l'état, classer la file par un fichier de décisions, préparer, présenter à Adrian, suivre après émission, recopier le registre dans Notion, rejouer un mois passé) sans jamais écrire un montant, un taux ni un numéro de facture.
+description: Piloter le moteur `facturation` sur un mois (lire l'état, classer la file par un fichier de décisions, proposer les règles d'une pièce nouvelle, préparer, présenter à Adrian, suivre après émission, recopier le registre dans Notion, rejouer un mois passé) sans jamais écrire un montant, un taux ni un numéro de facture sans son accord.
 ---
 
 # Pilote du moteur de facturation (F-62)
@@ -14,7 +14,7 @@ Références, à lire plutôt qu'à recopier :
 - [references/FORMAT_DECISIONS.md](../../../references/FORMAT_DECISIONS.md) : sorties `--json`, questions du moteur, fichier de décisions, codes de retour ;
 - [references/PROC00_pcf.md](../../../references/PROC00_pcf.md) : protocole PCF, étapes A à D ;
 - [references/ADR.md](../../../references/ADR.md), ADR040 : ce que le LLM peut décider seul ;
-- [references/MASTER_SCHEMA.md](../../../references/MASTER_SCHEMA.md) : onglets `Tarifs`, `Correspondances`, `Règles_facturation`, `Sessions`, `Factures` ;
+- [references/MASTER_SCHEMA.md](../../../references/MASTER_SCHEMA.md) : onglets `Écoles`, `Tarifs`, `Correspondances`, `Règles_facturation`, `Devis`, `Sessions`, `Factures` ;
 - [AGENTS.md](../../../AGENTS.md) §4 : règles non négociables.
 
 Tous les exemples de ce fichier sont fictifs (écoles `ABC`, `ECO`, bon `BC-FICTIF-0001`).
@@ -30,8 +30,8 @@ Tous les exemples de ce fichier sont fictifs (écoles `ABC`, `ECO`, bon `BC-FICT
 5. **Seuil de confiance 0,90** : au-dessus, la décision s'applique seule ; en dessous, elle va dans
    **une seule liste de questions** pour l'utilisateur, posée en une fois.
 6. **Toujours soumis à l'utilisateur**, quelle que soit la confiance : `inclure` qui vise une facture
-   (levée du blocage « période déjà facturée hors outil »), toute écriture d'un taux, toute action
-   irréversible ou qui sort du PC (envoi, suppression, partage).
+   (levée du blocage « période déjà facturée hors outil »), toute écriture d'un taux ou d'un montant,
+   tout conflit entre pièces, toute action irréversible ou qui sort du PC (envoi, suppression, partage).
 7. **Décisions réversibles prises seul** quand une information manque (attendre, exclure
    provisoirement, garder une séance en file) : prendre l'option prudente, la noter dans le
    `commentaire` de la décision et dans le compte rendu (« Décidé : … »), continuer.
@@ -104,23 +104,41 @@ Une décision appliquée à tort s'annule : `facturation corriger --mois AAAA-MM
 
 ## 4. Écrire au MASTER une règle nouvelle
 
-Une règle nouvelle (ligne de `Correspondances` qui reconnaît un créneau) passe par l'outil :
-`facturation classer --mois AAAA-MM`, puis « Garder comme règle ? ». Elle ne crée jamais de taux.
-Une ligne de `Tarifs` nouvelle (donc un taux) est toujours écrite ou validée par l'utilisateur.
+Une règle qui reconnaît un créneau se garde par `facturation classer --mois AAAA-MM` (« Garder comme
+règle ? »). Toute autre ligne du MASTER tirée d'une pièce (école, règles, tarif, correspondance, bon
+de commande) passe par `facturation regles proposer` : section suivante. Jamais d'écriture du MASTER
+à la main ni par un script hors dépôt.
 
-1. **La première fois**, présenter la liste complète des règles proposées et obtenir une validation
-   groupée. Ensuite, par accord donné d'avance, une règle s'écrit sans nouvelle question si
-   l'aperçu sur copie ne change aucun montant (ADR040).
-2. **Sauvegarde datée** du MASTER avant d'écrire : l'outil en fait une dans `sauvegardes/` ; la
-   vérifier.
-3. **Aperçu sur copie** : copier le dossier de l'entité hors Drive et hors de tout dépôt git, avec un
-   profil de copie (même fichier, `racine` changée vers la copie, `fichier_url_secrete` en chemin
-   absolu vers l'original : le secret n'est pas recopié). Écrire la règle sur la copie, puis
-   `facturation preparer --mois AAAA-MM --json --profil <profil de copie>`.
-4. **Comparer** les totaux de chaque brouillon de la copie à ceux de `prep.json` :
-   - aucun montant ne change : écrire la même règle sur le vrai MASTER (fermé dans Excel) ;
-   - un montant change : **s'arrêter**, montrer l'écart (brouillon, avant, après, règle en cause) et
-     attendre l'utilisateur.
+## Lire une pièce nouvelle (F-63) et proposer une fiche école (F-60)
+
+À chaque pièce nouvelle (contrat, avenant, bon de commande, mail qui donne un taux ou un délai), et
+pour toute école sans fiche complète au MASTER. Format : FORMAT_DECISIONS.md § 11.
+
+1. **Où chercher** : le dossier de l'école dans la racine de données (sous-dossier Contrats, bons de
+   commande), puis Gmail (connecteur : nom de l'école, n° du contrat ou du bon, « taux », « tarif »).
+   Les factures passées confirment un taux ou un délai déjà pratiqué.
+2. **Remplir le fichier de règles proposées**, hors du dépôt : une proposition par ligne du MASTER
+   (`ajouter`, ou `modifier` par clé stable ; jamais de suppression), avec sa pièce (`type`,
+   `reference`, `date`, `extrait` court **où se lit la valeur** : le moteur refuse une valeur absente de
+   l'extrait), une `confiance` honnête et le `modele`. Rien d'inventé : un taux, une adresse, un
+   volume illisibles = pas de proposition, une question. Aucune coordonnée bancaire.
+3. **Conflit entre pièces** (contrat ≠ bon de commande) : proposer la valeur du bon, qui fait foi, et
+   décrire l'écart dans `conflits` (valeur lue dans chaque pièce) ; la ligne ira à l'utilisateur.
+4. **Aperçu, puis écriture** :
+
+   ```bash
+   facturation regles proposer --fichier regles.json --dry-run --json
+   facturation regles proposer --fichier regles.json --oui --json
+   ```
+
+   - Code 1 : fichier ou proposition refusés, rien n'est écrit ; lire `motifs` ou `refusees`, corriger.
+   - Code 7 : les propositions de `a_demander` ne sont pas écrites : sous 0,90, taux ou montant,
+     conflit, montant d'un brouillon changé (`brouillons_changes`), ou dépendance. Les autres sont
+     écrites (sauvegarde dans `sauvegardes/`, journal des écritures). La première fois, faire valider
+     la liste complète par l'utilisateur avant `--oui` (ADR040).
+5. **Questions** : reprendre `questions` du rapport dans la liste unique de la passe (§ 7), avec la
+   pièce et l'écart. Une ligne à demander que l'utilisateur accepte, il la saisit lui-même dans
+   le MASTER : l'outil ne l'écrit pas. Puis `facturation preparer --mois AAAA-MM --json`.
 
 ## 5. Préparer et présenter
 
