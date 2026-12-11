@@ -146,6 +146,7 @@ Deux passes sur une copie locale des vraies données, avec le code de `dev` du 3
 | F-34 | Installeur et guide d'installation (mis à jour le 23/11) | Important | Une installation sur un PC vierge aboutit en suivant le guide seul ; première recette sur deux postes. |
 | F-35 | Tableau de bord de suivi (nouveau, 23/11) | Important | Vue des factures émises, envoyées, payées et échues, par école et par mois, lue dans le registre des factures. |
 | F-65 | Suivi des bons de commande (11/12/2026) | Important | La page de suivi montre, par bon de commande, les heures commandées, facturées et restantes, sans alerte. |
+| F-62 | Skill pilote (nouveau, 11/12/2026) | Important | Le LLM rejoue un mois passé seul jusqu'à l'aperçu en suivant le skill, sans écrire de montant. Skill : `.claude/skills/pilote-facturation/SKILL.md`. |
 
 ### Lot 3 — Parv
 
