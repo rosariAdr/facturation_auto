@@ -66,7 +66,7 @@ Format **Conventional Commits**, en français : `type(scope): description courte
 | `style` | formatage seul |
 | `chore` | maintenance, dépendances, CI, outillage |
 
-**Scopes** (liste ouverte : un scope nouveau s'ajoute ici dans la même PR) : `agenda`, `brouillons`, `ci`, `cli`, `decisions`, `e2e`, `format`, `gabarit`, `git`, `master`, `pdf`, `profil`, `regles`, `registre`, `skill`, `suivi`, `tests`, `lotN` (livrable d'un lot), `release`.
+**Scopes** (liste ouverte : un scope nouveau s'ajoute ici dans la même PR) : `agenda`, `brouillons`, `ci`, `cli`, `decisions`, `e2e`, `format`, `gabarit`, `git`, `master`, `pdf`, `profil`, `regles`, `registre`, `skill`, `suivi`, `taux`, `tests`, `lotN` (livrable d'un lot), `release`.
 
 Exemples :
 ```

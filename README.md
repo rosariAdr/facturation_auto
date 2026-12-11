@@ -36,6 +36,8 @@ Factures mensuelles d'un formateur indépendant, à partir de son agenda de cour
 | Page de suivi : factures émises, payées, échues, heures non facturées, anomalies, CA par école, volumes contractuels, heures des bons de commande | Disponible (F-35, F-65) | `facturation suivi [--mois AAAA-MM] [--ouvrir]` ; page HTML sous `_sorties/suivi/`, rien écrit dans le MASTER |
 | Brouillons de mail des factures émises, relances de paiement à 30 et 45 jours | Disponible (F-32, F-66) | `facturation brouillons [--mois AAAA-MM] [--relances] [--json]` : prépare objet, corps, destinataires (`Écoles`), PDF et canal d'envoi ; Claude crée les brouillons dans Gmail ; rien n'est envoyé ni écrit dans le MASTER. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) § 7 |
 | Rejouer un mois déjà facturé sur une copie et le comparer aux factures émises (non-régression) | Disponible (F-64) | `facturation rejouer figer --mois AAAA-MM` fige les attendus, puis `facturation rejouer --mois AAAA-MM [--decisions F] [--json]` ; attendus et rapports sous `<racine>/<ENTITE>/_recette/`, hors dépôt ; jamais de validation ni d'émission ; codes 0 identique, 5 écarts, 6 attendus absents. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) § 8 |
+| Taux du MASTER, seule source des taux, exportés pour les autres récapitulatifs | Disponible (F-67) | `facturation taux [--json] [--exporter]` : lit l'onglet `Tarifs` sans rien écrire dans le MASTER ; `--exporter` écrit `<racine>/<ENTITE>/_sorties/taux/taux.json` (horodaté, empreinte du MASTER, sans SIRET, IBAN ni BIC), aussi rafraîchi chaque jour par la tâche planifiée. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) § 9 |
+| Registre des factures recopié dans la base Notion « Registre des factures » | Disponible (F-68) | `facturation registre --notion` : par facture, clé (le N°), empreinte et propriétés de la base ; Claude recopie avec son connecteur (skill pilote), sans doublon ni suppression. Format : [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) § 10 |
 
 ## Où vit quoi (ADR025)
 
@@ -152,6 +154,13 @@ facturation suivi                    # tout le registre, audit du 1er du mois M�
 facturation suivi --mois 2026-12 --ouvrir
 facturation brouillons --mois 2026-12  # brouillons de mail à créer dans Gmail ; rien n'est envoyé
 facturation brouillons --relances      # relances des factures échues depuis 30 ou 45 jours
+```
+
+### Taux et registre pour les autres outils (F-67, F-68)
+
+```bash
+facturation taux --exporter          # <racine>/<ENTITE>/_sorties/taux/taux.json, lu par les récapitulatifs (Drive)
+facturation registre --notion        # lignes de la base Notion « Registre des factures », recopiées par Claude
 ```
 
 ### Rejouer un mois passé (F-64)
