@@ -24,6 +24,7 @@ Lot 1 :
     facturation tache installer | desinstaller | etat | executer [--simuler --date JJ/MM/AAAA]   # F-20
     facturation decisions appliquer FICHIER.json [--dry-run | --oui] [--json] | decisions journal [--mois AAAA-MM]   # F-61
     (--json, F-61 : preparer, apercu, classer, registre, signalements ; voir references/FORMAT_DECISIONS.md)
+    facturation suivi [--mois AAAA-MM] [--ouvrir] [--fichier AGENDA.ics]   # F-35, page HTML, lecture seule
 Toutes acceptent `--profil CHEMIN`.
 
 `preparer` écrit les brouillons et les aperçus sous `_sorties/<AAAA-MM>/`, `audit` son rapport
@@ -52,6 +53,7 @@ from facturation.commandes import emettre
 from facturation.commandes import signalements
 from facturation.commandes import tache
 from facturation.commandes import decisions
+from facturation.commandes import suivi
 
 _COMMANDES = [
     profil,
@@ -64,6 +66,7 @@ _COMMANDES = [
     signalements,
     tache,
     decisions,
+    suivi,
 ]
 
 

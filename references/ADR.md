@@ -1,16 +1,18 @@
 # ADR — Architecture Decision Records
 
-**Dernière mise à jour** : 2026-12-03
+**Dernière mise à jour** : 2026-12-11
 
 > **Ce fichier fait foi pour toutes les décisions du projet** (ADR025). Il réunit les ADR001 à 011 (v1), les ADR012 à 024 (v2, rapatriés du journal de décisions Notion le 23/11/2026) et les décisions suivantes. Notion n'en garde que l'index.
 >
-> Une décision actée ne se réécrit pas : si elle change, un nouvel ADR la remplace et le statut de l'ancien est mis à jour. Format : **Contexte** → **Décision** → **Conséquences** → **Alternatives écartées**.
+> Une décision actée ne se réécrit pas : si elle change, un nouvel ADR la remplace et le statut de l'ancien est mis à jour. **Ce fichier ne garde que les décisions en vigueur**, entières ou en partie. Une décision entièrement remplacée passe dans [ADR_NA.md](ADR_NA.md), renommée `NA_ADRxxx` avec son numéro d'origine (piste d'audit), et un renvoi vers celle qui la remplace (choix d'Adrian du 11/12/2026). Format : **Contexte** → **Décision** → **Conséquences** → **Alternatives écartées**.
 >
 > Aucune donnée réelle ici (règle de `AGENTS.md` §7) : les exemples sont fictifs. Les règles propres à chaque école vivent dans le MASTER (ADR026).
 
 ---
 
 ## Index
+
+Décisions en vigueur. Celles qui ne le sont plus (NA_ADR008, 009, 017, 020, 022, 024) sont dans [ADR_NA.md](ADR_NA.md).
 
 | # | Sujet | Statut |
 |---|---|---|
@@ -21,23 +23,17 @@
 | ADR005 | Source de vérité = MASTER, pas l'agenda | Acté |
 | ADR006 | Migration partielle Tiime/Shine après la v1.0 | Acté (intention), précisé par ADR033 |
 | ADR007 | Dépôt Git privé géré par Claude Code | Acté ; modèle de branches remplacé par `AGENTS.md` §1 |
-| ADR008 | Multi-utilisateur KAUR gelé | Remplacé par ADR014 |
-| ADR009 | Conventions horaires formalisées en table | Repris par ADR016 |
 | ADR010 | Nomenclature des fichiers .md | Acté pour le dépôt ; `CONTEXT.md` abandonné (ADR026) |
 | ADR011 | Onboarding d'une école en checklist | Acté |
-| ADR012 | Exécution par le code, pas par MCP | Acté |
+| ADR012 | Exécution par le code, pas par MCP | Acté, amendé par ADR040 |
 | ADR013 | Fichiers plats : ni base de données ni serveur | Acté |
 | ADR014 | Multi-utilisateur par configuration | Acté (remplace ADR008) |
 | ADR015 | Gabarit unique par entité + règles par école | Acté |
 | ADR016 | Rapprochement agenda : code, sinon table Correspondances | Acté, précisé par ADR028 |
-| ADR017 | Lancement en fin de mois | Remplacé par ADR024 |
-| ADR018 | Ordre de livraison : moteur, appli, Parv | Acté |
+| ADR018 | Ordre de livraison : moteur, appli, Parv | Acté ; lot 2 redéfini par ADR040 (jonction LLM, plus d'appli) |
 | ADR019 | Lecture de l'agenda par adresse iCal secrète | Acté |
-| ADR020 | Appli du lot 2 : appli web locale empaquetée en .exe | Acté, précisé par ADR032 |
 | ADR021 | PDF par LibreOffice sans interface | Acté |
-| ADR022 | Documentation : Notion pour piloter, le dépôt pour la référence technique | Remplacé par ADR025 |
-| ADR023 | Tests : pytest, Playwright et banque de tests documentée | Acté |
-| ADR024 | Lancement le 25 sur le mois entier, émission au 1er | Remplacé par ADR027 |
+| ADR023 | Tests : pytest, Playwright et banque de tests documentée | Acté ; volet Playwright recentré par ADR040 sur la page de suivi et un parcours de bout en bout |
 | ADR025 | La documentation fait foi dans le dépôt | Acté (23/11/2026) |
 | ADR026 | Les règles réelles des écoles vivent uniquement dans le MASTER | Acté (23/11/2026) |
 | ADR027 | Calendrier mensuel : préparation le 20, rappels, émission au 1er | Acté (23/11/2026), précisé par ADR035 |
@@ -45,7 +41,7 @@
 | ADR029 | Numérotation : codes conservés, aucun numéro réutilisé | Acté (23/11/2026) |
 | ADR030 | Contenu légal de la facture | Acté (23/11/2026) |
 | ADR031 | Émission : validation par facture, reprise, suivi d'envoi et de paiement | Acté (23/11/2026), précisé par ADR034 |
-| ADR032 | Lot 2 : le design d'abord, deux postes, un seul écrivain | Acté (23/11/2026) |
+| ADR032 | Lot 2 : le design d'abord, deux postes, un seul écrivain | Remplacé par ADR040 pour l'appli et la phase de design ; un seul poste écrivain par MASTER et brouillons Gmail toujours en vigueur |
 | ADR033 | Facturation électronique : Tiime pour la réception | Acté (23/11/2026) |
 | ADR034 | État d'exécution et émission | Acté (28/11/2026) |
 | ADR035 | Tâche quotidienne et notifications | Acté (28/11/2026) |
@@ -53,6 +49,7 @@
 | ADR037 | Directives du 02/12/2026 : gabarit, tranches, dossiers, messages, calendrier | Acté (02/12/2026), critère de F-28 précisé par ADR038, D3 précisé par ADR039 |
 | ADR038 | Facture d'une école rangée dans le classeur d'un autre dossier | Acté (03/12/2026) |
 | ADR039 | Tranches horaires : couverture d'une tranche, séance entamée en file à classer | Acté (03/12/2026) |
+| ADR040 | Le LLM fait la jonction, le code calcule (amende ADR012) | Acté (10/12/2026) |
 
 ---
 
@@ -233,48 +230,6 @@ Versionner le projet pour la traçabilité, la sauvegarde et une collaboration f
 
 ---
 
-## ADR008 — Multi-utilisateur KAUR gelé pour stabilisation
-
-**Date** : 2026-05-04
-**Statut** : **Remplacé par ADR014** (26/10/2026)
-
-### Contexte
-Faut-il une interface dédiée pour Parv (KAUR) afin qu'elle lance ses propres facturations ?
-
-### Décision (historique)
-Gelé : Adrian opère pour les deux entités, pas d'interface séparée.
-
-### Alternatives écartées à l'époque
-- Streamlit comme interface : complexité avant stabilité
-- Claude Code chez Parv : prématuré
-
----
-
-## ADR009 — Conventions horaires formalisées en table
-
-**Date** : 2026-05-04
-**Statut** : **Repris par ADR016** (26/10/2026) : les conventions deviennent les colonnes « Mode heures » et « Valeur » de l'onglet Correspondances.
-
-### Contexte
-Connaissance métier critique éparpillée. Exemples (rendus fictifs le 23/11/2026) :
-- École A, module X : 8 h d'agenda = 8 h facturées (1:1)
-- École A, module Y : 9 h d'agenda = 7 h facturées (pause non facturée)
-- École B : 9 h d'agenda = 8 h facturées (1 h de pause)
-
-Risque : oubli, divergence entre sessions de travail, calculs faux.
-
-### Décision
-Une table des conventions dans chaque MASTER, lue par le PCF, qui applique le coefficient automatiquement.
-
-### Conséquences
-- Source unique pour les conventions, calcul sans intervention humaine, justification documentée
-
-### Alternatives écartées
-- Prose dans `CONTEXT.md` : non exploitable par un script
-- Valeurs codées en dur dans le module : pas évolutif
-
----
-
 ## ADR010 — Nomenclature des fichiers .md
 
 **Date** : 2026-05-04
@@ -393,16 +348,6 @@ Format proposé du code : `#ÉCOLE-PROMO-MODULE` dans la description de l'évén
 
 ---
 
-## ADR017 — Lancement en fin de mois, émission au 1er du mois suivant
-
-**Date** : 2026-10-26
-**Statut** : **Remplacé par ADR024** (28/10/2026)
-
-### Décision (historique)
-L'outil tourne le dernier jour du mois sur le mois en cours ; les factures sont datées du 1er du mois suivant.
-
----
-
 ## ADR018 — Ordre de livraison : moteur, appli, Parv
 
 **Date** : 2026-10-26
@@ -429,19 +374,6 @@ iCal pour le lot 1, derrière une interface qui permet de brancher l'API sans to
 
 ---
 
-## ADR020 — Appli du lot 2 : appli web locale empaquetée en .exe
-
-**Date** : proposé le 2026-10-26, acté le 2026-10-29
-**Statut** : Acté ; précisé par ADR032 (phase de design d'abord)
-
-### Décision
-Une interface servie en local par Python, empaquetée en .exe avec PyInstaller. Le choix entre NiceGUI et FastAPI + HTMX se fait au démarrage du lot 2, après la phase de design (ADR032).
-
-### Conséquences
-- Testable par Playwright comme une page web, une seule langue pour tout le projet, aucun serveur distant
-
----
-
 ## ADR021 — PDF par LibreOffice en mode sans interface
 
 **Date** : proposé le 2026-10-26, acté le 2026-10-29
@@ -452,16 +384,6 @@ LibreOffice en mode sans interface : gratuit, scriptable, même rendu chez Parv.
 
 ---
 
-## ADR022 — Documentation : Notion pour piloter, le dépôt pour la référence technique
-
-**Date** : 2026-10-26
-**Statut** : **Remplacé par ADR025** (23/11/2026)
-
-### Décision (historique)
-Notion portait cadrage, planification, décisions, banque de tests et journal de bord ; le dépôt gardait la référence technique, et renvoyait à Notion pour les décisions à partir de l'ADR012.
-
----
-
 ## ADR023 — Tests : pytest, Playwright et banque de tests documentée
 
 **Date** : 2026-10-26
@@ -469,20 +391,6 @@ Notion portait cadrage, planification, décisions, banque de tests et journal de
 
 ### Décision
 Tests unitaires, d'intégration et de non-régression avec pytest ; tests d'utilisation de l'appli avec Playwright ; chaque test inscrit dans la banque de tests avec sa nature et son dernier résultat, pour être rejoué à chaque évolution.
-
----
-
-## ADR024 — Lancement le 25 sur le mois entier, émission au 1er du mois suivant (remplace ADR017)
-
-**Date** : 2026-10-28
-**Statut** : **Remplacé par ADR027** (23/11/2026). Restent valables : préparation du mois entier, date d'émission au 1er du mois suivant, aucun envoi par l'outil.
-
-### Décision (historique)
-L'outil préparait les factures le 25 de chaque mois, pour le mois en cours tout entier : séances déjà tenues et séances encore prévues. Factures datées du 1er du mois suivant. Du 25 au 1er, Adrian vérifiait et programmait l'envoi lui-même. Heure du lancement : 16 h (Q6, 29/10/2026).
-
-### Conséquences reprises par ADR027
-- L'aperçu distingue les séances tenues des séances à venir et peut être régénéré jusqu'à la validation
-- Après émission, une séance facturée puis annulée est signalée par l'audit et se corrige par un avoir, jamais en modifiant une facture émise (F-23)
 
 ---
 
@@ -862,3 +770,43 @@ D3 (ADR037) veut que les bornes et la valeur des tranches d'une école se lisent
 ### Alternatives écartées
 - Compter les tranches couvertes et ignorer la tranche entamée (lecture littérale du critère de F-13b) : écartée, elle découperait la séance à la place de l'utilisateur.
 - Grille de tranches commune ou par défaut, dans le code ou partagée entre utilisateurs : écartée, les tranches dépendent de l'école et de l'utilisateur.
+
+---
+
+# Décisions du 10/12/2026 (ADR040)
+
+## ADR040 — Le LLM fait la jonction, le code calcule (amende ADR012)
+
+**Date** : 2026-12-10
+**Statut** : Acté (10/12/2026), décision d'Adrian ; amende ADR012 ; remplace ADR020 et, pour l'appli et la phase de design, ADR032 ; lot 2 de l'ADR018 redéfini ; volet Playwright de l'ADR023 recentré (11/12/2026)
+
+### Contexte
+L'ADR012 voulait qu'au moment de facturer seul du code déterministe s'exécute, sans aucun modèle d'IA. La recette sur copie des vraies données a montré que le blocage n'est pas le calcul, mais le lien entre des sources que le code lit mal : l'agenda et la façon dont il est tenu, la fiche de l'entrepreneur, les règles de chaque école, les contrats et les bons de commande. Sans règles au MASTER, aucune séance n'est reconnue (`references/ROADMAP.md`, constats du 30/11 et du 01/12/2026). Le lot 2 prévoyait une appli .exe (ADR020, ADR032) pour piloter l'outil sans ligne de commande.
+
+### Décision
+- **Architecture hybride.** Du code déterministe aux deux bouts : lecture de l'agenda, calcul des heures et des montants, numérotation, classeur XLSX et PDF, registre, contrôles. Au milieu, un LLM fait la **jonction** entre l'agenda, la fiche de l'entrepreneur, les règles de l'école, la façon de tenir l'agenda, les contrats et les bons de commande.
+- **Le LLM choisit, il n'écrit pas de valeur.** Il lit, propose et choisit uniquement parmi des lignes existantes du MASTER (`Correspondances`, `Tarifs`, `Règles_facturation`). Il n'écrit jamais un montant, un taux ni un numéro de facture. Le moteur refuse toute décision qui sort du MASTER.
+- **Interface ouverte.** Les décisions passent par un fichier JSON que lit le moteur, quel que soit le modèle qui l'a écrit. Claude d'abord ; un modèle local (Ollama) ou entraîné reste possible plus tard, sans réécrire le moteur : reporté, pas abandonné.
+- **Autonomie.** Le LLM applique seul une décision dont la confiance est d'au moins 90 % ; en dessous, il demande à Adrian. Toute décision est journalisée avec sa source, sa confiance et le modèle qui l'a prise.
+- **Règles des écoles.** Le LLM les propose à partir des contrats, des bons de commande et des factures passées. Si les taux divergent, le bon de commande fait foi et l'écart est signalé. Adrian ne relit que les lignes sous 90 %.
+- **Contrat et cours ajoutés en cours d'année.** Les contrats prévoient que le volume d'heures et la liste des cours peuvent changer. Un cours ajouté en cours d'année se facture sous le même numéro de contrat et le même numéro de commande : ce n'est pas un écart à signaler (précision d'Adrian du 11/12/2026).
+- **Bons de commande.** Le LLM vérifie la référence dans les mails d'Adrian avant de la proposer ; confirmée, elle suit le seuil de 90 % comme les autres décisions (11/12/2026, en remplacement de la règle du 10/12 qui la soumettait toujours à Adrian). Lever le blocage « période déjà facturée hors outil » reste réservé à Adrian.
+- **Une seule source pour les taux : le MASTER.** Les copies tenues ailleurs (récapitulatif mensuel, suivi du chiffre d'affaires) lisent le MASTER.
+- **Validation humaine inchangée.** Chaque facture est validée par Adrian avant émission (protocole PCF, étapes 1, 4 et 6, `references/PROC00_pcf.md`). Les mails restent des brouillons, jamais envoyés automatiquement.
+- **Le LLM tourne sur le PC d'Adrian** (Claude Code), pas dans le cloud : il atteint le moteur et les données locales.
+- **Pas d'application.** L'appli .exe (ADR020, ADR032, F-30) est abandonnée : le terminal et le LLM suffisent. Un tableau de suivi reste prévu, en page HTML régénérée par le moteur, branchée à une base Notion pour la traçabilité.
+- **Tests de bout en bout gardés (Playwright, ADR023).** F-33 est recentré (choix d'Adrian du 11/12/2026) : la page de suivi ouverte en vrai navigateur, et un parcours complet sur données fictives (préparer, décisions, valider, émettre, suivi). Le LLM n'est pas dans ces tests : ils rejouent un fichier de décisions fixe, pour rester reproductibles.
+
+### Conséquences
+- L'ADR012 est amendé : au moment de facturer, un LLM peut intervenir, mais seulement pour choisir des lignes du MASTER par le fichier de décisions ; tout ce qui donne un montant, un taux ou un numéro reste du code testé. Les autres points de l'ADR012 tiennent (règles en données ou en code testé, résultat reproductible à décisions égales).
+- Le moteur gagne des sorties lisibles par le LLM (JSON) et la lecture d'un fichier de décisions qu'il contrôle contre le MASTER avant tout calcul.
+- Le lot 2 devient « Jonction LLM » : nouvelles fonctionnalités F-60 à F-68 (`references/ROADMAP.md`, note du 10/12/2026). F-30 est abandonné et F-33 recentré sur le bout en bout ; la phase de design de l'ADR032 n'a plus d'objet.
+- `AGENTS.md` §7 suit : le calcul reste dans du code testé ; l'E2E Playwright porte sur la page de suivi et le parcours complet.
+- Écriture des règles proposées au MASTER (décidé par Adrian le 10/12/2026) : une validation groupée de la liste complète la première fois, puis, par accord donné d'avance, écriture sans nouvelle question si l'aperçu sur copie ne change aucun montant des brouillons en cours ; sinon arrêt et écart montré. Sauvegarde datée du MASTER avant chaque écriture. La règle « aperçu avant toute écriture » (`AGENTS.md` §7) reste donc respectée.
+
+### Alternatives écartées
+- **Tout en code, sans modèle (ADR012 tel quel)** : les correspondances, règles et taux à écrire à la main restent le premier blocage.
+- **Laisser le LLM calculer ou écrire les montants** : écarté, le résultat ne serait plus reproductible ni vérifiable.
+- **Lier le moteur à un seul modèle** : écarté au profit du fichier de décisions JSON, lisible quel que soit le modèle.
+- **Appli .exe (ADR020, ADR032)** : abandonnée, le terminal et le LLM suffisent.
+- **LLM dans le cloud** : écarté, il n'atteindrait ni le moteur ni les données locales.
