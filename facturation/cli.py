@@ -25,6 +25,7 @@ Lot 1 :
     facturation decisions appliquer FICHIER.json [--dry-run | --oui] [--json] | decisions journal [--mois AAAA-MM]   # F-61
     (--json, F-61 : preparer, apercu, classer, registre, signalements ; voir references/FORMAT_DECISIONS.md)
     facturation suivi [--mois AAAA-MM] [--ouvrir] [--fichier AGENDA.ics]   # F-35, page HTML, lecture seule
+    facturation brouillons [--mois AAAA-MM] [--relances] [--json]   # F-32, F-66, brouillons de mail, rien n'est envoyé
 Toutes acceptent `--profil CHEMIN`.
 
 `preparer` écrit les brouillons et les aperçus sous `_sorties/<AAAA-MM>/`, `audit` son rapport
@@ -54,6 +55,7 @@ from facturation.commandes import signalements
 from facturation.commandes import tache
 from facturation.commandes import decisions
 from facturation.commandes import suivi
+from facturation.commandes import brouillons
 
 _COMMANDES = [
     profil,
@@ -67,6 +69,7 @@ _COMMANDES = [
     tache,
     decisions,
     suivi,
+    brouillons,
 ]
 
 

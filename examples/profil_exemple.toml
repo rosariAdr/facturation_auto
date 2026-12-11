@@ -24,3 +24,10 @@ date_emission = "premier_du_mois_suivant"
 
 [pdf]
 moteur = "libreoffice"            # ou "excel" (en option, pas encore disponible)
+
+# [mails]                         # facultatif : gabarits des brouillons de mail (F-32, F-66)
+# objet_facture = "Facture {numero} — {mois}"
+# corps_facture = "Bonjour,\n\nVeuillez trouver ci-joint la facture {numero} ({montant} HT, échéance le {echeance})."
+# objet_relance = "Relance {niveau} — facture {numero}"
+# corps_relance = "Bonjour,\n\nLa facture {numero} ({mois}), échue le {echeance}, reste impayée."
+# Variables : {numero} {ecole} {mois} {montant} {echeance} ; relances : + {niveau} {jours_retard}
