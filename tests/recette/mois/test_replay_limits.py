@@ -237,3 +237,60 @@ def test_recognised_sessions_counter(september, tmp_path):
     report = _replay(m, drop_rule)
     assert (report.seances_reconnues, report.seances_rejouables) == (3, 5)
     assert "Séances reconnues : 3 / 5" in rejeu.resume_texte(report)
+
+
+# ── Factures faites à la main, bon de commande non figé ────────────────────────────────────────────────
+#
+# Gardes cassées une fois (CONTRIBUTING § 7), chacune rouge puis rétablie :
+# - `by_hand` ignoré par `classify_invoices` → `test_invoice_by_hand_is_info` rouge ;
+# - blocage « bon de commande » toujours compté en écart → `test_po_not_frozen_is_info` rouge.
+
+
+def _forget_all_mappings(profile) -> None:
+    """Rend toutes les correspondances de la copie méconnaissables : les séances ne sont plus reconnues."""
+    wb = load_workbook(profile.master)
+    ws = wb["Correspondances"]
+    for row in ws.iter_rows(min_row=2):
+        value = row[0].value
+        if value:
+            row[0].value = f"{value}-ZZZ" if str(value).startswith("#") else f"{value} (renommé)"
+    wb.save(profile.master)
+
+
+def test_invoice_by_hand_is_info(september, tmp_path):
+    m = jeux.copier(september, tmp_path)
+    rejeu.figer(m.profil, "2026-09")
+    without = _replay(m, _forget_all_mappings)
+    assert any(n == "R_JUR001" for _, n in _gaps(without))
+    report = _replay(m, _forget_all_mappings, a_la_main=["R_JUR001"])
+    assert not any(n == "R_JUR001" for _, n in _gaps(report))
+    assert [(e.n_facture, e.gravite) for e in report.ecarts if e.nature == rejeu.INVOICED_BY_HAND] == \
+        [("R_JUR001", rejeu.INFO)]
+    assert next(f for f in report.factures if f["n_facture"] == "R_JUR001")["statut"] == "non rejouable"
+
+
+def test_invoice_by_hand_from_file(september, tmp_path):
+    m = jeux.copier(september, tmp_path)
+    rejeu.figer(m.profil, "2026-09")
+    rejeu.by_hand_file(m.profil).write_text("# factures faites à la main\nR_JUR001  # jury\n", encoding="utf-8")
+    assert rejeu.read_by_hand(m.profil) == {"R_JUR001"}
+    report = _replay(m, _forget_all_mappings)
+    assert not any(n == "R_JUR001" for _, n in _gaps(report))
+
+
+def test_po_not_frozen_is_info(october, tmp_path):
+    """Facture faite hors outil : aucune référence de bon figée, rien à reprendre ; le blocage du brouillon
+    faute de bon devient une info, pas un écart."""
+    m = jeux.copier(october, tmp_path)
+    rejeu.figer(m.profil, "2026-10")
+    path = rejeu.fichier_attendus(m.profil, "2026-10")
+    data = json.loads(path.read_text("utf-8"))
+    for invoice in data["factures"]:
+        invoice["bon_commande"] = None
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    report = _replay(m, _drop_po_decisions)
+    assert report.bons_repris == {}
+    assert report.identique, [(e.nature, e.n_facture, e.detail) for e in report.ecarts if e.gravite == rejeu.ECART]
+    infos = sorted(e.n_facture for e in report.ecarts if e.nature == rejeu.PO_NOT_FROZEN)
+    assert infos == ["R_BCO001", "R_BCO002"]
+    assert all(e.gravite == rejeu.INFO for e in report.ecarts if e.nature == rejeu.PO_NOT_FROZEN)

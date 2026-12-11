@@ -121,9 +121,11 @@ BON_COMMANDE_REPRIS = "bon de commande repris"
 NON_REJOUABLE = "non rejouable"
 SEANCE_HORS_DU_MOIS = "séance hors du mois"
 ECOLE_HORS_LOT = "école hors du lot ou reportée"
+INVOICED_BY_HAND = "facturée à la main"
+PO_NOT_FROZEN = "bon de commande non figé"
 NATURES = (SEANCE_MANQUANTE, SEANCE_EN_TROP, SEANCE_NON_RECONNUE, HEURES, DECOUPAGE, TAUX, TOTAL, NUMERO, ECHEANCE, CONTRAT,
            BON_COMMANDE, LIBELLE, BLOCAGE, ECOLE_SANS_BROUILLON, BROUILLON_SANS_FACTURE, CRENEAU_A_CLASSER,
-           BON_COMMANDE_REPRIS, NON_REJOUABLE, SEANCE_HORS_DU_MOIS, ECOLE_HORS_LOT)
+           BON_COMMANDE_REPRIS, NON_REJOUABLE, SEANCE_HORS_DU_MOIS, ECOLE_HORS_LOT, INVOICED_BY_HAND, PO_NOT_FROZEN)
 
 # Motif d'une facture non rejouable, écrit au figeage dans le champ facultatif `non_rejouable` des attendus.
 SEANCES_HORS_DU_MOIS = "séances hors du mois"
@@ -833,13 +835,17 @@ class ReplayableInvoice:
     outside: list[Mapping[str, Any]]
 
 
-def classify_invoices(factures: Sequence[Mapping[str, Any]], scope: SchoolScope) -> list[ReplayableInvoice]:
+def classify_invoices(factures: Sequence[Mapping[str, Any]], scope: SchoolScope,
+                      by_hand: Iterable[str] = ()) -> list[ReplayableInvoice]:
     """Classe chaque facture attendue : rejouable (séances du mois seulement), école hors du lot, ou
     séances toutes hors du mois (champ `non_rejouable` figé, ou dates relues : attendus d'avant ce champ)."""
     classes = []
+    by_hand = {_cle(n) for n in by_hand}
     for i, facture in enumerate(factures):
         inside, outside = split_sessions(facture, scope)
-        if scope.out_of_batch(facture.get("ecole"), facture.get("contrat")):
+        if _cle(facture.get("n_facture")) in by_hand:
+            classes.append(ReplayableInvoice(i, facture, INVOICED_BY_HAND, None, outside))
+        elif scope.out_of_batch(facture.get("ecole"), facture.get("contrat")):
             classes.append(ReplayableInvoice(i, facture, ECOLE_HORS_LOT, None, outside))
         elif facture.get("non_rejouable") == SEANCES_HORS_DU_MOIS or (outside and not inside):
             classes.append(ReplayableInvoice(i, facture, SEANCES_HORS_DU_MOIS, None, outside))
@@ -871,8 +877,8 @@ def _recognised(seances: Sequence[Mapping[str, Any]], preparation: "Preparation"
 
 
 def comparer(attendus: Mapping[str, Any], preparation: "Preparation", *, numeros_connus: Iterable[str] = (),
-             scope: SchoolScope | None = None, bons_repris: Mapping[str, str] | None = None
-             ) -> tuple[list[dict[str, Any]], list[Ecart]]:
+             scope: SchoolScope | None = None, bons_repris: Mapping[str, str] | None = None,
+             by_hand: Iterable[str] = ()) -> tuple[list[dict[str, Any]], list[Ecart]]:
     """Compare chaque facture rejouable au brouillon de la copie ; rend (factures, écarts).
 
     `scope` : périmètre du mois (`read_school_scope` sur la copie) ; à défaut, le mois civil et aucune
@@ -881,7 +887,7 @@ def comparer(attendus: Mapping[str, Any], preparation: "Preparation", *, numeros
     debut_mois, fin_mois = chemins.mois_valide(preparation.mois)
     scope = scope or SchoolScope(month=(debut_mois, fin_mois))
     bons_repris = bons_repris or {}
-    classes = classify_invoices(factures, scope)
+    classes = classify_invoices(factures, scope, by_hand)
     paires, libres = pair_replayable(classes, preparation)
     connus = list(numeros_connus)
     ecarts: list[Ecart] = []
@@ -896,7 +902,11 @@ def comparer(attendus: Mapping[str, Any], preparation: "Preparation", *, numeros
                     cause: str = "") -> None:
             propres.append(Ecart(nature, gravite, detail, n, ecole, b.identifiant if b else "", attendu, obtenu, cause))
 
-        if classe.reason == ECOLE_HORS_LOT:
+        if classe.reason == INVOICED_BY_HAND:
+            ajouter(INVOICED_BY_HAND, f"facture {n} déclarée facturée à la main : non comparée", gravite=INFO,
+                    cause="facture classée à la main à chaque fois (décision d'Adrian), listée dans "
+                          "`_recette/a_la_main.txt` ou passée par `--a-la-main`")
+        elif classe.reason == ECOLE_HORS_LOT:
             ajouter(ECOLE_HORS_LOT, f"école {ecole} hors du lot ou reportée : facture faite hors outil", gravite=INFO,
                     cause="Statut lot « Plus tard », « Hors facturation » ou vide dans Règles_facturation au moment "
                           "du rejeu : la préparation du mois ne prépare pas cette école")
@@ -1082,6 +1092,12 @@ def _comparer_facture(facture: Mapping[str, Any], b: "Brouillon", preparation: "
         ajouter(BON_COMMANDE, f"bon de commande attendu « {bon} », obtenu « {b.bon_commande or '—'} »", attendu=bon,
                 obtenu=b.bon_commande, cause="décision « bon_commande » absente ou différente")
     for blocage in b.blocages:
+        if not bon and "bon de commande" in blocage.casefold():
+            ajouter(PO_NOT_FROZEN, f"brouillon {b.identifiant} bloqué faute de bon de commande, et la facture émise "
+                    "n'en porte aucun dans les attendus : non comparable", gravite=INFO, obtenu=blocage,
+                    cause="facture faite hors outil : sa référence de bon de commande n'a pas été figée ; fournir "
+                          "une décision « bon_commande » par --decisions pour la comparer")
+            continue
         ajouter(BLOCAGE, f"brouillon {b.identifiant} bloqué : {blocage}", obtenu=blocage,
                 cause="la facture émise ne serait plus émissible en l'état")
 
@@ -1146,12 +1162,29 @@ class Rapport:
         }))
 
 
+def by_hand_file(profil: "Profil") -> Path:
+    """Liste, tenue à la main, des factures faites à la main à chaque fois : un N° par ligne, texte après
+    `#` = motif ; hors dépôt, à côté des attendus."""
+    return dossier_recette(profil) / "a_la_main.txt"
+
+
+def read_by_hand(profil: "Profil") -> set[str]:
+    """N° listés dans `_recette/a_la_main.txt` (vide si le fichier manque)."""
+    try:
+        texte = by_hand_file(profil).read_text("utf-8")
+    except OSError:
+        return set()
+    return {ligne.split("#", 1)[0].strip() for ligne in texte.splitlines()} - {""}
+
+
 def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, decisions: Path | None = None,
             maintenant: datetime | None = None, garder_copie: bool = False,
-            retouche: Callable[["Profil"], None] | None = None) -> Rapport:
+            retouche: Callable[["Profil"], None] | None = None, a_la_main: Iterable[str] = ()) -> Rapport:
     """Rejoue le mois sur une copie de la racine et compare aux attendus figés ; écrit le rapport.
 
     `retouche` (tests) modifie la copie juste avant la préparation, jamais la vraie racine.
+    `a_la_main` : N° de factures faites à la main à chaque fois (jury, par exemple), ajoutés à ceux de
+    `_recette/a_la_main.txt` ; elles donnent une info, pas d'écart.
 
     Raises:
         AttendusAbsents: aucun attendu figé pour le mois.
@@ -1205,7 +1238,8 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
             except Exception:  # noqa: BLE001 — la cause probable d'un N° s'en passe
                 pass
         factures, ecarts = comparer(attendus, preparation, numeros_connus=connus, scope=scope,
-                                    bons_repris=bons_repris)
+                                    bons_repris=bons_repris,
+                                    by_hand=set(a_la_main) | read_by_hand(profil))
         rapport = Rapport(mois=mois, entite=profil.entite, rejoue_le=maintenant,
                           attendus=fichier_attendus(profil, mois), fige_le=str(attendus.get("fige_le") or ""),
                           factures=factures, ecarts=ecarts, retraits=retraits, decisions=bilan_decisions,
