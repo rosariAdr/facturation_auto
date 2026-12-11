@@ -51,6 +51,7 @@ Décisions en vigueur. Celles qui ne le sont plus (NA_ADR008, 009, 017, 020, 022
 | ADR039 | Tranches horaires : couverture d'une tranche, séance entamée en file à classer | Acté (03/12/2026) |
 | ADR040 | Le LLM fait la jonction, le code calcule (amende ADR012) | Acté (10/12/2026) |
 | ADR041 | Règles de développement du 11/12/2026 : CONTRIBUTING.md, aucune attribution d'outil, release et déploiement (précise ADR023 et ADR025) | Acté (11/12/2026) |
+| ADR042 | Un taux nouveau cité dans un contrat s'écrit seul ; un écart avec le MASTER va à Adrian, le contrat prime (précise ADR040) | Acté (11/12/2026) |
 
 ---
 
@@ -842,3 +843,22 @@ Des commits fusionnés sur `dev` le 10 et le 11/12/2026 portaient un trailer `Co
 - **Tout garder dans `AGENTS.md`** : une personne qui découvre le dépôt cherche d'abord `CONTRIBUTING.md`.
 - **Adrian commite lui-même** (méthode du projet précédent) : trop lent pour le rythme du sprint.
 - **Réécrire l'historique de `dev`** : casserait les branches en cours et les clones des deux postes.
+
+---
+
+## ADR042 — Un taux nouveau cité dans un contrat s'écrit seul (précise ADR040)
+
+**Date** : 2026-12-11
+**Statut** : Acté (11/12/2026), décision d'Adrian ; précise ADR040
+
+### Contexte
+Avec F-60 et F-63, le LLM propose des lignes du MASTER à partir des pièces. La première version gardait toute écriture d'un taux pour Adrian, quelle que soit la confiance, par prudence envers ADR040 (« le LLM n'écrit pas un taux sans l'accord d'Adrian »). Or le taux d'un cours nouveau se lit mot pour mot dans le contrat ou le bon de commande : le soumettre à chaque fois retarde la préparation sans rien vérifier de plus que ce que le moteur contrôle déjà (valeur lue dans l'extrait de la pièce, aperçu sur copie).
+
+### Décision
+- **Taux nouveau cité dans un contrat ou un bon de commande** : une ligne de `Tarifs` ajoutée, dont le taux se lit dans l'extrait de la pièce, suit le seuil de 0,90 comme les autres lignes. Elle est écrite seule si elle ne porte aucun conflit et si l'aperçu ne change aucun montant des brouillons en cours.
+- **Écart entre ce qui est posé et la pièce** : un taux déjà au MASTER qui diffère du contrat va toujours à Adrian. Le contrat prime : la proposition porte la valeur du contrat, et Adrian tranche.
+- **Inchangé** : un taux tiré d'un mail ou d'une facture passée, un `Montant HT` de `Devis`, tout conflit entre pièces (le bon de commande fait foi) et toute proposition qui change un montant d'un brouillon vont à Adrian.
+
+### Conséquences
+- `proposed_rules.new_rate_from_contract` ; T-RGP-01 écrit désormais la fiche complète du contrat d'essai, T-RGP-15 garde la règle par type de pièce.
+- Le skill pilote et `references/FORMAT_DECISIONS.md` § 11 suivent.
