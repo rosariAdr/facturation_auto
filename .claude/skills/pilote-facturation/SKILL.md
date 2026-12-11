@@ -1,6 +1,6 @@
 ---
 name: pilote-facturation
-description: Piloter le moteur `facturation` sur un mois (lire l'état, classer la file par un fichier de décisions, préparer, présenter à Adrian, suivre après émission, rejouer un mois passé) sans jamais écrire un montant, un taux ni un numéro de facture.
+description: Piloter le moteur `facturation` sur un mois (lire l'état, classer la file par un fichier de décisions, préparer, présenter à Adrian, suivre après émission, recopier le registre dans Notion, rejouer un mois passé) sans jamais écrire un montant, un taux ni un numéro de facture.
 ---
 
 # Pilote du moteur de facturation (F-62)
@@ -147,9 +147,8 @@ leur source. L'utilisateur valide ensuite lui-même (`facturation valider`) et �
   absente : pas de brouillon, question. **Jamais d'envoi** ; c'est l'utilisateur qui programme
   l'envoi, puis note la date (`facturation registre envoyee`).
 - **Page de suivi** : `facturation suivi --mois AAAA-MM`, puis donner le chemin de la page.
-- **Notion** : si le connecteur Notion est là et que l'utilisateur a désigné la base du registre,
-  y recopier les lignes de `facturation registre --json` (une page par N°, mise à jour si elle
-  existe). Sans base désignée : demander une fois, ne rien créer seul.
+- **Notion** : recopier le registre dans la base Notion (section « Recopier le registre dans Notion
+  (F-68) » ci-dessous).
 
 ## 7. Compte rendu de fin de passe
 
@@ -181,3 +180,36 @@ MASTER.
    probable. Les présenter à l'utilisateur sans rien corriger dans le vrai MASTER.
 5. Le rejeu s'arrête à l'aperçu : il ne valide ni n'émet jamais, et n'écrit dans la vraie racine que son
    rapport.
+
+## Recopier le registre dans Notion (F-68)
+
+Le moteur ne parle pas à Notion : il sort les lignes, Claude les recopie avec le connecteur Notion. Le
+MASTER fait foi ; la base n'est qu'une copie. À faire après chaque émission et après chaque
+`facturation registre envoyee` ou `payee`, ou à la demande.
+
+- Base : « Registre des factures », source de données `collection://4332cdbb-4757-8183-a10b-000bee02bd0b`.
+- Format de la sortie : FORMAT_DECISIONS.md § 10.
+
+1. `facturation registre --notion --profil <profil> > registre_notion.json` (code 1 : registre illisible,
+   ne rien recopier ; lire `erreur`). Une entité à la fois : la colonne `Entité` sépare ROSARI et KAUR.
+2. Lire les lignes existantes de la base (une requête sur la source de données, pas une recherche par
+   page), et les indexer par `N° facture` **et** `Entité`.
+3. Pour chaque entrée de `lignes` :
+   - aucune ligne Notion de ce `cle` pour cette entité : **créer** la page avec exactement `proprietes`
+     (titre `N° facture` = `cle`) ;
+   - une ligne existe : comparer ses dix propriétés à `proprietes`, `Recopié le` mis à part (dates au
+     jour près, `Montant TTC` au centime, vide = `null`). Si la base porte une colonne texte `Empreinte`,
+     comparer plutôt `empreinte` et l'écrire à chaque création ou mise à jour. **Identiques : ne rien
+     écrire**, pas même `Recopié le`. Différentes : mettre à jour ces propriétés et `Recopié le` ;
+   - plusieurs lignes Notion pour un même `cle` et une même entité : n'en modifier aucune, le signaler.
+4. **Ne jamais supprimer ni archiver** une ligne Notion, même absente de la sortie (facture retirée du
+   registre, autre entité) : la lister dans le compte rendu.
+5. Ne jamais écrire dans la base une valeur qui ne vient pas de la sortie : ni montant recalculé, ni
+   statut déduit, ni date complétée. Un statut hors de `statuts` ne peut pas sortir du moteur ; s'il
+   apparaît, s'arrêter et le signaler.
+6. Compte rendu : nombre de lignes créées, mises à jour, inchangées ; doublons et lignes orphelines
+   trouvés dans Notion.
+
+Rejouer la recopie ne crée pas de doublon : la clé est le N° (stable), et une ligne à jour n'est pas
+réécrite.
+
