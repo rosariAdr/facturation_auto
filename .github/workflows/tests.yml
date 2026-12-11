@@ -5,6 +5,8 @@ on:
   push:
     branches: [main, dev, "feat/**", "fix/**", "test/**", "docs/**", "refactor/**", "perf/**", "style/**", "chore/**"]
   pull_request:
+    # « edited » : une description de PR corrigée relance le contrôle des conventions.
+    types: [opened, edited, synchronize, reopened]
   workflow_dispatch:
 
 jobs:
