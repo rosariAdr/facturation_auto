@@ -59,9 +59,11 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_REF: ${{ github.head_ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python scripts/check_conventions.py --branch "$HEAD_REF" --title-env PR_TITLE --body-env PR_BODY --commits-range "$BASE_SHA..$HEAD_SHA"
+        # Base relue à jour : `pull_request.base.sha` peut dater de l'ouverture de la PR, et une branche
+        # qui a fusionné dev depuis ferait alors relire des commits déjà sur dev.
+        run: python scripts/check_conventions.py --branch "$HEAD_REF" --title-env PR_TITLE --body-env PR_BODY --commits-range "origin/$BASE_REF..$HEAD_SHA"
       - name: Vérifier les commits poussés
         if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         env:
