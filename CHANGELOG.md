@@ -145,7 +145,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Documentation : l'horaire des créneaux s'écrit à l'heure du fuseau du profil (Europe/Paris par défaut), et non « heure de Paris » (CHANGELOG de F-27b, `references/FORMAT.md`).
 
 ### Documentation (ADR040, 10/12/2026)
-- ADR040 : le LLM fait la jonction, le code calcule (amende ADR012) ; appli .exe et tests Playwright abandonnés (ADR020 remplacé, ADR032 en partie) ; `AGENTS.md` §7 (calcul dans le code testé, plus d'E2E Playwright) ; `ROADMAP.md` : lot 2 renommé « Jonction LLM », F-30 et F-33 abandonnés, nouvelles fonctionnalités F-43, F-53, F-54 et F-60 à F-68.
+- ADR040 : le LLM fait la jonction, le code calcule (amende ADR012) ; appli .exe abandonnée (ADR020 remplacé, ADR032 en partie), tests Playwright recentrés sur la page de suivi et le bout en bout ; `AGENTS.md` §7 ; `ROADMAP.md` : lot 2 renommé « Jonction LLM », F-30 abandonné, F-33 recentré, nouvelles fonctionnalités F-43, F-53, F-54 et F-60 à F-68.
+- `references/ADR_NA.md` : les décisions entièrement remplacées (NA_ADR008, 009, 017, 020, 022, 024) sortent de `ADR.md`, avec leur numéro d'origine et un renvoi vers celle qui les remplace ; `ADR.md` ne garde que les décisions en vigueur.
 
 ## [0.2.0.dev0] — lot 0, socle (en cours)
 

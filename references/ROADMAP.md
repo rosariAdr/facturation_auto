@@ -31,7 +31,7 @@ Ce qui est disponible aujourd'hui, et ce qui ne l'est pas : `README.md`, section
 | **3 — Parv** | Parv facture seule ses écoles (entité KAUR) | Premier mois préparé ensemble ; le mois suivant, Parv émet un mois complet sans aide | À fixer |
 | **4 — Plus tard** | Facturation électronique, pont avec un service tiers, ouverture | Réception testée sur Tiime ; émission électronique conforme avant l'échéance de septembre 2027 ; ouverture à d'autres formateurs après un cycle réussi pour les deux entités, avec un testeur de plus | Septembre 2027 pour l'émission électronique |
 
-> **Note du 10/12/2026 (ADR040).** Le lot 2 est renommé **« Jonction LLM »** : un LLM, sur le PC d'Adrian, fait le lien entre l'agenda, la fiche de l'entrepreneur, les règles des écoles, les contrats et les bons de commande, en choisissant parmi des lignes du MASTER ; le code calcule toujours. Il n'y a plus d'appli : **F-30** (application .exe) et **F-33** (tests Playwright) sont abandonnés, et la phase de design ci-dessous n'a plus d'objet. Le tableau de suivi reste prévu, en page HTML régénérée par le moteur, branchée à une base Notion pour la traçabilité. Les lignes du tableau des lots, les actions de l'appli et les critères ci-dessous restent tels qu'écrits, pour l'historique ; leurs critères seront repris par ticket.
+> **Note du 10/12/2026 (ADR040).** Le lot 2 est renommé **« Jonction LLM »** : un LLM, sur le PC d'Adrian, fait le lien entre l'agenda, la fiche de l'entrepreneur, les règles des écoles, les contrats et les bons de commande, en choisissant parmi des lignes du MASTER ; le code calcule toujours. Il n'y a plus d'appli : **F-30** (application .exe) est abandonné et la phase de design ci-dessous n'a plus d'objet. **F-33** (tests Playwright) est gardé et recentré le 11/12/2026 sur la page de suivi et un parcours complet sur données fictives. Le tableau de suivi reste prévu, en page HTML régénérée par le moteur, branchée à une base Notion pour la traçabilité. Les lignes du tableau des lots, les actions de l'appli et les critères ci-dessous restent tels qu'écrits, pour l'historique ; leurs critères seront repris par ticket.
 >
 > Nouvelles fonctionnalités, critères à écrire :
 > - **Lot 2 — Jonction LLM** : **F-60** fiches école proposées par le LLM ; **F-61** sorties JSON et fichier de décisions ; **F-62** skill pilote ; **F-63** lecture continue des contrats ; **F-64** jeu d'essai des mois passés ; **F-65** suivi des bons de commande ; **F-66** relances de paiement en brouillon ; **F-67** source unique des taux ; **F-68** registre recopié dans Notion.
@@ -135,14 +135,14 @@ Deux passes sur une copie locale des vraies données, avec le code de `dev` du 3
 
 ### Lot 2 — Appli
 
-> Lot renommé « Jonction LLM » le 10/12/2026 (ADR040) : F-30 et F-33 abandonnés ; nouvelles fonctionnalités F-60 à F-68, voir la note sous le tableau des lots.
+> Lot renommé « Jonction LLM » le 10/12/2026 (ADR040) : F-30 abandonné, F-33 recentré sur le bout en bout ; nouvelles fonctionnalités F-60 à F-68, voir la note sous le tableau des lots.
 
 | Réf | Fonctionnalité | Priorité | Critère d'acceptation |
 |---|---|---|---|
 | F-30 | Application locale .exe (mis à jour le 23/11) | Important | Adrian prépare, valide et émet un mois entier sans ligne de commande : choix du mois et des écoles, relecture des aperçus et des différences, validation et suivi de l'émission, accès aux classeurs, PDF et résultats du contrôle. |
 | F-31 | Classement assisté dans l'appli (mis à jour le 23/11) | Important | Une séance classée dans l'appli, et gardée comme règle par Adrian, est reconnue au lancement suivant. |
 | F-32 | Brouillons de mail (mis à jour le 23/11) | Important | Après l'accord d'Adrian, un brouillon Gmail par facture, avec le PDF en pièce jointe ; aucun n'est envoyé. La connexion de l'outil à Gmail, pour des brouillons seulement, est acceptée depuis le 02/12/2026 (ADR037). |
-| F-33 | Tests d'utilisation Playwright | Important | `pytest -m e2e` vert avant chaque version de l'appli. |
+| F-33 | Tests de bout en bout Playwright (recentré le 11/12/2026) | Important | `pytest -m e2e` vert avant chaque version : la page de suivi s'ouvre en vrai navigateur (tableaux, états lisibles sans la couleur) ; un parcours complet sur données fictives (préparer, fichier de décisions fixe, valider, émettre, suivi) aboutit. |
 | F-34 | Installeur et guide d'installation (mis à jour le 23/11) | Important | Une installation sur un PC vierge aboutit en suivant le guide seul ; première recette sur deux postes. |
 | F-35 | Tableau de bord de suivi (nouveau, 23/11) | Important | Vue des factures émises, envoyées, payées et échues, par école et par mois, lue dans le registre des factures. |
 
