@@ -54,6 +54,9 @@ def ajouter(sous) -> None:
                          help="Lire un fichier .ics local au lieu de télécharger l'agenda")
     rejouer.add_argument("--garder-copie", dest="garder_copie", action="store_true",
                          help="Garder la copie de travail (dossier temporaire) pour l'examiner")
+    rejouer.add_argument("--a-la-main", dest="a_la_main", action="append", default=[], metavar="N°",
+                         help="Facture faite à la main à chaque fois : info, pas d'écart (répétable ; voir aussi "
+                              "_recette/a_la_main.txt)")
     rejouer.add_argument("--json", action="store_true", help="Sortie JSON (enveloppe des sorties --json)")
     rejouer.add_argument("--profil", type=Path, default=None, help=_AIDE_PROFIL)
     rejouer.set_defaults(func=_rejouer, analyseur=rejouer)
@@ -79,7 +82,8 @@ def _rejouer(args: argparse.Namespace) -> int:
 
     if args.action == "figer":
         inutiles = [nom for nom, donne in (("--decisions", args.decisions), ("--fichier", args.fichier),
-                                           ("--garder-copie", args.garder_copie)) if donne]
+                                           ("--garder-copie", args.garder_copie),
+                                           ("--a-la-main", args.a_la_main)) if donne]
         if inutiles:
             args.analyseur.error(f"{', '.join(inutiles)} ne va pas avec `figer`")
     elif args.remplacer:
@@ -121,7 +125,7 @@ def _rejouer(args: argparse.Namespace) -> int:
             return _echec(args, profil, f"Agenda — impossible de lire {args.fichier} : {raison}")
     try:
         rapport = rejeu.rejouer(profil, args.mois, contenu_ics=contenu, decisions=args.decisions,
-                                garder_copie=args.garder_copie)
+                                garder_copie=args.garder_copie, a_la_main=args.a_la_main)
     except rejeu.AttendusAbsents as exc:
         return _echec(args, profil, f"Rejeu — {exc}", ATTENDUS_ABSENTS)
     except rejeu.RejeuImpossible as exc:

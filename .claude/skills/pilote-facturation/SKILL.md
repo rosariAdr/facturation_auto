@@ -180,7 +180,9 @@ MASTER.
    probable. Les présenter à l'utilisateur sans rien corriger dans le vrai MASTER. Ne sont pas des écarts,
    mais des infos (limites du rejeu) : un bon de commande repris de la facture émise (la copie n'avait pas
    de décision `bon_commande`), une facture non rejouable (séances hors du mois, ou école hors du lot ou
-   reportée : facture faite hors outil), une séance hors du mois sur une facture du mois. Le critère est
+   reportée : facture faite hors outil), une séance hors du mois sur une facture du mois, une journée
+   découpée autrement, une facture faite à la main à chaque fois (N° listé dans `_recette/a_la_main.txt`
+   ou `--a-la-main`), un bon de commande non figé (facture faite hors outil). Le critère est
    « Séances reconnues : x / y » avec x = y (toutes les séances des factures rejouables) et zéro écart.
 5. Le rejeu s'arrête à l'aperçu : il ne valide ni n'émet jamais, et n'écrit dans la vraie racine que son
    rapport.
