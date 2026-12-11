@@ -1,4 +1,4 @@
-"""F-70 — Mois de référence fictifs : chaque mois est émis par l'outil, figé, puis rejoué sans écart (F-64).
+"""F-71 — Mois de référence fictifs : chaque mois est émis par l'outil, figé, puis rejoué sans écart (F-64).
 
 Pour chaque jeu de `tests.recette.mois.jeux` : émission du mois fictif par le parcours de l'outil (sans
 navigateur), `facturation rejouer figer`, puis `facturation rejouer` : zéro écart exigé, code 0, rapport

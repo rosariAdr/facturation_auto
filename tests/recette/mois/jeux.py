@@ -1,4 +1,4 @@
-"""Mois de référence fictifs (F-70) : des mois complets, émis par le parcours de l'outil, puis figés et rejoués.
+"""Mois de référence fictifs (F-71) : des mois complets, émis par le parcours de l'outil, puis figés et rejoués.
 
 Aucune donnée réelle : écoles, codes, taux, références de contrat et de bon de commande inventés ; agenda
 .ics fictif construit à la volée (`tests.aide_preparation.ics`) ; MASTER fictif par les fabriques de
