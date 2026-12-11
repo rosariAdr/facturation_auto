@@ -23,7 +23,7 @@ Enveloppe commune :
 | Champ | Contenu |
 |---|---|
 | `version_format` | `1` |
-| `commande` | `preparer`, `apercu`, `classer`, `registre`, `signalements`, `decisions` |
+| `commande` | `preparer`, `apercu`, `classer`, `registre`, `signalements`, `decisions`, `brouillons` |
 | `entite` | entité du profil |
 | `code` | code de retour de la commande (0, 3, 4, 1…) |
 | `erreur` | seulement en cas d'erreur : le message, écrit aussi sur la sortie d'erreur |
@@ -36,6 +36,7 @@ Conventions : dates et horodatages en ISO 8601, montants en texte décimal (`"11
 | `classer --json` | les **questions du moteur** (§ 3) ; aucune question posée, rien n'est écrit |
 | `registre --json` | `vue: "tableau"`, `aujourd_hui`, `filtres`, `factures` (une par ligne, avec `statut`, `retard_jours`, `anomalies`), `echues`, `anomalies` ; avec `--trous` : `vue: "trous"`, `trous`, `registre_vide` |
 | `signalements --json` | `ouverts`, `tous`, `signalements` (état, suite, commentaire, description, puis les champs du signalement) |
+| `brouillons --json` | brouillons de mail des factures, ou relances (§ 7) |
 
 ## 3. Questions du moteur (`facturation classer --json`)
 
@@ -210,3 +211,61 @@ facturation decisions appliquer rejeu.json --oui      # sur une copie préparée
 ```
 
 L'export suit le format du fichier de décisions (§ 4). Il reprend les décisions actives du mois, sans les décisions annulées. Une décision saisie par Adrian y vaut `modele: "humain"` et `confiance: 1`. Sa ligne est retrouvée parmi les lignes candidates de mêmes valeurs, `Tarifs` d'abord. Une décision dont aucune ligne ne porte plus les valeurs est listée dans `non_rejouables`, et la commande rend 1. Appliqué à une copie préparée sur le même agenda et le même MASTER, l'export redonne les mêmes brouillons, avec les mêmes empreintes (test T-FDL-05).
+
+## 7. Brouillons de mail : `facturation brouillons` (F-32, F-66)
+
+Le moteur ne parle pas à Gmail (ADR040). Il **prépare** les brouillons ; le LLM (Claude, avec le connecteur Gmail) les crée dans la boîte de l'utilisateur, **en brouillon seulement** (ADR037) : rien n'est jamais envoyé. La commande n'écrit rien dans le MASTER ; elle écrit le même document que `--json` dans `_sorties/<AAAA-MM>/brouillons.json` (factures) ou `_sorties/<AAAA-MM>/relances.json` (relances).
+
+```bash
+facturation brouillons --mois 2026-12 --json        # un brouillon par facture émise pas encore envoyée
+facturation brouillons --relances --json            # relances des factures échues depuis 30 ou 45 jours
+```
+
+**Factures** (sans `--relances`) : une entrée par facture émise du mois (pièce d'émission finale) qui n'est pas encore notée envoyée au registre `Factures` (date d'envoi, date de paiement, statut « envoyée », « payée » ou « abandonnée »). `--mois` vaut par défaut le mois que traiterait `emettre`.
+
+**Relances** (`--relances`) : une entrée par facture du registre envoyée (date d'envoi), non payée, non abandonnée, dont l'échéance est dépassée d'au moins **30 jours (niveau 1)** ou **45 jours (niveau 2)** au jour de la commande. Tout le registre est examiné. Décidé : `--mois` (défaut : le mois du jour) ne choisit que le dossier de `relances.json` ; une relance part toujours par mail au contact de l'école, quel que soit le canal de dépôt de la facture.
+
+Champs propres, après l'enveloppe (§ 2) :
+
+| Champ | Contenu |
+|---|---|
+| `vue` | `factures` ou `relances` |
+| `mois` | mois traité (dossier du fichier) |
+| `aujourd_hui` | date du jour, qui fixe le retard des relances |
+| `envoye` | toujours `false` |
+| `message` | « Rien n'a été envoyé : ces brouillons sont à créer dans Gmail (brouillons seulement), puis à relire et envoyer vous-même. » |
+| `fichier` | chemin du fichier écrit |
+| `brouillons` | une entrée par brouillon (ci-dessous) |
+
+Chaque entrée de `brouillons` :
+
+| Champ | Contenu |
+|---|---|
+| `type` | `facture` ou `relance` |
+| `n_facture`, `ecole`, `ecole_label` | N°, code et libellé de l'école (onglet `Écoles`) |
+| `statut` | `pret` : à créer dans Gmail ; `bloque` : ne pas créer, voir `raison` ; `pas_de_mail` : la facture se dépose ailleurs, voir `raison` |
+| `raison` | blocage (adresse absente ou illisible, PDF disparu ou changé depuis l'émission, règles illisibles), ou consigne « pas de mail : déposer sur <canal> » |
+| `destinataires` | adresses de la colonne « Email contact » de l'onglet `Écoles` (ADR037 D6), séparées au MASTER par « ; » ou « , » ; vide sauf si `statut` vaut `pret`. **Aucune adresse n'est inventée ni complétée** |
+| `objet`, `corps` | texte du mail, tiré du gabarit (ci-dessous) |
+| `pieces_jointes` | chemin du PDF émis, à joindre ; vide si le PDF n'est pas retrouvé (relance : avertissement) |
+| `canal` | « Canal d'envoi » de la règle de l'école (`Règles_facturation`), tel qu'écrit ; vide ou « mail », « email », « e-mail », « courriel » = par mail (Décidé : vide vaut mail, avec un avertissement) |
+| `pieces_demandees` | « Pièces jointes » de la règle (ex. `PDF + récapitulatif`) : ce que l'école demande, à joindre à la main au-delà du PDF |
+| `montant`, `echeance`, `periode` | total HT (texte décimal), échéance (ISO), période (« décembre 2026 », ou la période du registre pour une relance) |
+| `niveau`, `jours_retard` | relance seulement : 1 ou 2, jours écoulés depuis l'échéance ; `null` pour une facture |
+| `avertissements` | points à vérifier qui ne bloquent pas |
+
+Le LLM ne crée un brouillon que pour une entrée `pret`, avec exactement ces destinataires, cet objet, ce corps et ces pièces jointes ; il n'en change ni le montant ni l'échéance (ADR040).
+
+**Gabarits.** Le profil (hors dépôt) peut porter une section facultative :
+
+```toml
+[mails]
+objet_facture = "Facture {numero} — {mois}"
+corps_facture = "Bonjour,\n\nVeuillez trouver ci-joint la facture {numero}…"
+objet_relance = "Relance {niveau} — facture {numero}"
+corps_relance = "Bonjour,\n\nLa facture {numero}, échue le {echeance} ({jours_retard} jours)…"
+```
+
+Variables : `{numero}`, `{ecole}` (libellé), `{mois}`, `{montant}` (« 1 234,56 € »), `{echeance}` (JJ/MM/AAAA) ; pour les relances, en plus `{niveau}` et `{jours_retard}`. Une autre variable, ou une accolade mal fermée, rend le profil invalide au chargement (écrire `{{` et `}}` pour une accolade). Sans gabarit au profil, des textes neutres par défaut servent (`facturation.brouillons.GABARITS_DEFAUT`, un par niveau de relance).
+
+Codes : 0 si chaque brouillon est `pret` ou `pas_de_mail` ; 3 si l'un est `bloque` ; 1 en cas d'erreur (profil, MASTER ou registre illisible : on ne saurait pas quelles factures sont déjà envoyées).

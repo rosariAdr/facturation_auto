@@ -20,6 +20,7 @@ import os
 import re
 import sys
 import tomllib
+from string import Formatter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -49,7 +50,12 @@ SCHEMA = {
     "donnees": {"racine"},
     "lancement": {"jour", "heure", "date_emission"},
     "pdf": {"moteur"},
+    "mails": {"objet_facture", "corps_facture", "objet_relance", "corps_relance"},
 }
+
+# Variables admises dans les gabarits de mail (`[mails]`, F-32, F-66) ; toute autre est refusée.
+VARIABLES_MAIL_FACTURE = frozenset({"numero", "ecole", "mois", "montant", "echeance"})
+VARIABLES_MAIL_RELANCE = VARIABLES_MAIL_FACTURE | {"niveau", "jours_retard"}
 
 _HEURE_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _PREFIXE_RE = re.compile(r"^[A-Z]{1,3}_$")
@@ -87,6 +93,12 @@ class Profil:
     lancement_heure: str
     date_emission: str
     pdf_moteur: str
+    # Gabarits de mail facultatifs (`[mails]`), en paires (clé, texte) : vides, le gabarit par défaut sert.
+    mails: tuple[tuple[str, str], ...] = ()
+
+    def gabarit_mail(self, cle: str) -> str | None:
+        """Texte du gabarit `[mails] <cle>` du profil, ou None s'il n'y est pas."""
+        return dict(self.mails).get(cle)
 
     @property
     def dossier_entite(self) -> Path:
@@ -234,6 +246,28 @@ def valider(brut: dict[str, Any], chemin: Path) -> Profil:
     if moteur not in MOTEURS_PDF:
         erreurs.append(f"[pdf] moteur : {moteur!r} invalide, attendu {' ou '.join(MOTEURS_PDF)}")
 
+    mails: list[tuple[str, str]] = []
+    bloc_mails = brut.get("mails") if isinstance(brut.get("mails"), dict) else {}
+    for cle in sorted(SCHEMA["mails"] & bloc_mails.keys()):
+        texte = bloc_mails[cle]
+        variables = VARIABLES_MAIL_RELANCE if cle.endswith("_relance") else VARIABLES_MAIL_FACTURE
+        if not isinstance(texte, str) or not texte.strip():
+            erreurs.append(f"[mails] {cle} : doit être un texte non vide")
+            continue
+        try:
+            noms = {nom for _, nom, _, _ in Formatter().parse(texte) if nom is not None}
+        except ValueError as exc:
+            erreurs.append(f"[mails] {cle} : accolade mal fermée ({exc}) ; écrivez {{{{ et }}}} pour une accolade")
+            continue
+        inconnues = sorted(n for n in noms if n not in variables)
+        if inconnues:
+            erreurs.append(
+                f"[mails] {cle} : variable(s) inconnue(s) {', '.join('{' + n + '}' for n in inconnues)} ; "
+                f"admises : {', '.join('{' + n + '}' for n in sorted(variables))}"
+            )
+            continue
+        mails.append((cle, texte))
+
     if erreurs:
         raise ProfilInvalide(chemin, erreurs)
 
@@ -250,6 +284,7 @@ def valider(brut: dict[str, Any], chemin: Path) -> Profil:
         lancement_heure=heure,
         date_emission=date_emission,
         pdf_moteur=moteur,
+        mails=tuple(mails),
     )
 
 
