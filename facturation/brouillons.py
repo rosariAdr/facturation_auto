@@ -68,11 +68,11 @@ GABARITS_DEFAUT = {
         "Si le paiement a été fait entre-temps, merci de ne pas tenir compte de ce message.\n\n"
         "Bien cordialement,"
     ),
-    "objet_relance_2": "Seconde relance — facture {numero} ({mois})",
+    "objet_relance_2": "Relance — facture {numero} ({mois}), {jours_retard} jours de retard",
     "corps_relance_2": (
         "Bonjour,\n\n"
         "Je me permets de revenir vers vous au sujet de la facture {numero} ({mois}), d'un montant de "
-        "{montant} HT, échue depuis le {echeance}, qui reste impayée à ce jour malgré une première relance. "
+        "{montant} HT, échue depuis le {echeance}, qui reste impayée à ce jour. "
         "Merci de bien vouloir procéder à son règlement dans les meilleurs délais, ou de me dire ce qui le "
         "retient.\n\n"
         "Bien cordialement,"

@@ -52,7 +52,7 @@ def _brouillons(args: argparse.Namespace) -> int:
     if profil is None:
         return 1
 
-    from facturation import brouillons, master, sorties_json
+    from facturation import brouillons, chemins, master, sorties_json
     from facturation import pcf_format as fmt
 
     aujourd_hui = date.today()
@@ -66,12 +66,15 @@ def _brouillons(args: argparse.Namespace) -> int:
 
     fmt.set_data_root(profil.racine)
     try:
+        chemins.refuser_racine_dans_un_depot(profil.racine)
         liste = (brouillons.relances(profil, aujourd_hui=aujourd_hui) if args.relances
                  else brouillons.brouillons_factures(profil, mois))
         chemin = brouillons.chemin_fichier(profil, mois, vue)
         code = brouillons.code_de_sortie(liste)
         document = sorties_json.document("brouillons", profil.entite, code, **brouillons.champs_json(
             liste, vue=vue, mois=mois, aujourd_hui=aujourd_hui, fichier=chemin))
+        for brouillon, b in zip(document["brouillons"], liste):   # texte du mail à créer : jamais masqué
+            brouillon.update(objet=b.objet, corps=b.corps)
         brouillons.ecrire_fichier(chemin, document)
     except (ValueError, OSError, master.MasterVerrouille) as exc:
         message = f"Brouillons — {masquer_secrets(str(exc))}"

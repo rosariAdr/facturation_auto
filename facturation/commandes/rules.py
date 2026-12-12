@@ -20,7 +20,8 @@ chaque brouillon dit si un montant change. Détail : `facturation/proposed_rules
 Codes : 0 tout est appliqué (ou applicable, avec `--dry-run`) ; 7 (`TO_ASK`) des propositions sont à
 demander à Adrian (les autres sont appliquées, sauf `--dry-run`) ; 1 fichier ou proposition refusés,
 aperçu sur copie impossible, réponse autre que « oui », ou erreur : rien n'est écrit ; 2 erreur
-d'usage (`--json` sans `--dry-run` ni `--oui`, seuil sous 0,90).
+d'usage (`--json` sans `--dry-run` ni `--oui`, seuil sous 0,90), ou MASTER écrit mais contrôle ou
+journal en échec (le message cite la sauvegarde ; ne pas relancer avant d'avoir vérifié).
 
 Décidé (F-60, F-63) : le code 7 est nouveau, distinct de 3 (« À FAIRE »), 4 (décisions à demander),
 5 et 6 (rejeu) ; une seule proposition refusée bloque tout le fichier, comme pour les décisions.
@@ -36,7 +37,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from facturation.commandes import ERREUR, ETIQUETTES, argument_mois, charger_profil, demander, entete, mois_par_defaut
-from facturation.fichiers import masquer_secrets
+from facturation.fichiers import ClasseurVerrouille, masquer_secrets
 
 TO_ASK = 7
 _AIDE_PROFIL = "Profil à utiliser (défaut : emplacement standard)"
@@ -105,11 +106,11 @@ def _proposer(args: argparse.Namespace) -> int:
     rapport: dict[str, Any] = {"action": "proposer", "fichier": args.fichier, "mois": mois, "dry_run": args.dry_run,
                                "seuil_confiance": seuil}
 
-    def echec(message: str, **plus: Any) -> int:
+    def echec(message: str, code: int = 1, **plus: Any) -> int:
         _erreur(message)
         if args.json:
-            return sorties_json.sortir("regles", profil.entite, 1, **rapport, erreur=message, **plus)
-        return 1
+            return sorties_json.sortir("regles", profil.entite, code, **rapport, erreur=message, **plus)
+        return code
 
     if not args.json:
         print(entete(profil, mois))
@@ -192,7 +193,11 @@ def _proposer(args: argparse.Namespace) -> int:
     try:
         sauvegarde = PR.write_to_master(profil, reviews, expected_fingerprint=simulation.master_fingerprint,
                                         today=maintenant.date())
-    except (PR.WriteRefused, PR.WriteNotConform, master.MasterVerrouille, ValueError, OSError) as exc:
+    except PR.WriteNotConform as exc:   # le MASTER est écrit : pas le code 1, qui dit « rien n'est écrit »
+        rapport["sauvegarde"] = exc.backup
+        remplir()
+        return echec(f"Règles proposées — {exc}", code=2)
+    except (PR.WriteRefused, master.MasterVerrouille, ClasseurVerrouille, ValueError, OSError) as exc:
         remplir()
         return echec(f"Règles proposées — {exc}")
     rapport["sauvegarde"] = sauvegarde

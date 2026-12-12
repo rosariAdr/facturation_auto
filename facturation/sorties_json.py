@@ -4,7 +4,8 @@ Chaque sortie est un objet JSON écrit sur la sortie standard, en UTF-8, avec l'
 `version_format` (`VERSION_FORMAT`), `commande`, `entite`, `code` (le code de retour de la
 commande), puis les champs propres à la commande. Une erreur donne la même enveloppe avec
 `erreur` (le message, aussi écrit sur la sortie d'erreur comme sans `--json`). Toutes les chaînes
-passent par `journal.masquer` : aucune adresse n'y apparaît. Les montants sont des textes décimaux
+passent par `journal.masquer` : aucune adresse n'y apparaît, sauf dans l'objet et le corps des mails de
+`brouillons`, qui sont le texte à envoyer. Les montants sont des textes décimaux
 (« 111.06 »), les dates en ISO. Format complet : `references/FORMAT_DECISIONS.md`.
 
 Sans `--json`, l'affichage des commandes ne change pas.
@@ -30,6 +31,8 @@ def document(commande: str, entite: str | None, code: int, **donnees: Any) -> di
 
 def ecrire(doc: Mapping[str, Any]) -> None:
     """Écrit le document sur la sortie standard (UTF-8, indenté, clés dans l'ordre d'insertion)."""
+    if hasattr(sys.stdout, "reconfigure"):   # redirigée sous Windows, elle serait en cp1252
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stdout.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
 
 
