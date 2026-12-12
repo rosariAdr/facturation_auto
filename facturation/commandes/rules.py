@@ -11,7 +11,8 @@ chaque brouillon dit si un montant change. Détail : `facturation/proposed_rules
 
 - `--dry-run` : l'aperçu seulement ; rien n'est écrit, ni au MASTER ni dans la racine.
 - `--oui` : écrit au vrai MASTER, sans question, les propositions de confiance ≥ seuil, qui ne
-  reviennent pas toujours à Adrian (taux, montant, conflit de pièces) et dont l'aperçu ne change
+  reviennent pas toujours à Adrian (taux ou montant existant modifié, taux tiré d'une autre pièce qu'un
+  contrat ou un bon de commande, montant de devis, conflit de pièces ; ADR042) et dont l'aperçu ne change
   aucun montant ; sauvegarde datée, verrou, relecture ; un événement `regle_proposee` par ligne
   écrite au journal des écritures, avec sa pièce.
 - sans l'un ni l'autre : l'aperçu, puis la question « oui » / « non ».

@@ -376,13 +376,13 @@ Le moteur ne parle pas à Notion (ADR040). Il sort, pour chaque ligne de l'ongle
 facturation registre --notion        # sortie JSON ; ne se combine ni avec --trous ni avec un filtre (code 2)
 ```
 
-Champs propres : `vue: "notion"`, `aujourd_hui`, `base` (« Registre des factures »), `cle` (« N° facture »), `colonnes` (les onze propriétés, dans l'ordre de la base), `statuts` (vocabulaire de la base), `lignes`. Chaque ligne :
+Champs propres : `vue: "notion"`, `aujourd_hui`, `base` (« Registre des factures »), `cle` (« N° facture »), `colonnes` (les douze propriétés, dans l'ordre de la base), `statuts` (vocabulaire de la base), `lignes`. Chaque ligne :
 
 | Champ | Contenu |
 |---|---|
 | `cle` | N° de la facture sous sa forme de comparaison (`registre.cle_numero` : majuscules, sans espaces ni tiret bas avant le rang) ; clé stable de la ligne Notion |
-| `empreinte` | sha256 des propriétés, `Recopié le` exclu : elle ne change que si une valeur recopiée change |
-| `proprietes` | `N° facture` (= `cle`), `Entité`, `École` (code), `Mois facturé` (`AAAA-MM` si la période désigne un mois, sinon la période telle qu'écrite), `Date d'émission`, `Échéance`, `Montant TTC` (nombre au centime), `Statut`, `Date d'envoi`, `Date de paiement` (dates ISO ou `null`), `Recopié le` (jour de la sortie) |
+| `empreinte` | sha256 des propriétés, `Recopié le` et `Empreinte` exclus : elle ne change que si une valeur recopiée change |
+| `proprietes` | `N° facture` (= `cle`), `Entité`, `École` (code), `Mois facturé` (`AAAA-MM` si la période désigne un mois, sinon la période telle qu'écrite), `Date d'émission`, `Échéance`, `Montant TTC` (nombre au centime), `Statut`, `Date d'envoi`, `Date de paiement` (dates ISO ou `null`), `Recopié le` (jour de la sortie), `Empreinte` (= `empreinte`, colonne validée par Adrian le 11/12/2026) |
 
 `Statut` : `émise`, `envoyée`, `payée`, `échue`, `abandonnée` ou `en émission`, calculé comme le statut affiché par `facturation registre` ; « à compléter » (ni date d'émission ni statut), absent de la base, sort « émise ». `Montant TTC` vaut le `Total HT` : les factures sont émises en franchise de TVA (art. 293 B du CGI), à revoir si la franchise cesse.
 
@@ -478,10 +478,13 @@ Une colonne d'école porte le code ou le libellé de `Écoles`. `Gardée le` d'u
 
 Une proposition valide est **à demander** (jamais écrite, même avec `--oui`) quand :
 - sa confiance est sous le seuil (`--seuil`, 0,90 par défaut, jamais moins) ;
-- elle écrit un taux ou un montant (`Taux HT/h` de `Tarifs`, `Montant HT` de `Devis`), donc toujours une **modification d'un taux existant** (ADR040 : le LLM n'écrit pas un taux sans l'accord d'Adrian) ;
+- elle **modifie un taux ou un montant existant** (`Taux HT/h` de `Tarifs`, `Montant HT` de `Devis`) : un écart entre ce qui est posé au MASTER et la pièce ; le contrat prime, mais Adrian tranche (ADR042) ;
+- elle **ajoute un taux tiré d'une autre pièce qu'un contrat ou un bon de commande** (mail, facture passée), ou un `Montant HT` de `Devis` ;
 - elle porte un **conflit** : le bon de commande fait foi, la valeur proposée doit être la sienne ; l'écart (valeurs lues dans chaque pièce, valeur proposée) est toujours porté à Adrian, et un conflit non résolu en faveur du bon de commande est signalé comme tel ;
 - son aperçu sur copie **change un montant d'un brouillon en cours** (seule, ou ensemble avec les autres propositions à appliquer) ;
 - elle dépend d'une proposition à demander (une correspondance qui cite le tarif proposé, une règle de l'école ajoutée par le fichier).
+
+Un **taux nouveau** (ligne de `Tarifs` ajoutée) **cité dans un contrat ou un bon de commande** n'est pas à demander pour cette seule raison : il suit le seuil, les conflits et l'aperçu comme les autres lignes (ADR042, décision d'Adrian du 11/12/2026). Le taux se lit dans l'extrait de la pièce (contrôle du fichier) ; une ligne dont la clé existe déjà est refusée, et la modification d'un taux posé revient à Adrian.
 
 ### Aperçu sur copie
 

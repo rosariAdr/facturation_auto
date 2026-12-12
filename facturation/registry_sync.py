@@ -6,7 +6,7 @@ les propriétés de la base Notion, et c'est Claude qui les recopie avec son con
 
 - `notion_rows(lignes, entite=…, aujourd_hui=…)` : une ligne par facture, avec sa clé stable (le N°,
   forme de comparaison du registre), son empreinte et ses propriétés Notion ;
-- `row_fingerprint(proprietes)` : sha256 des propriétés, `Recopié le` exclu ;
+- `row_fingerprint(proprietes)` : sha256 des propriétés, `Recopié le` et `Empreinte` exclus ;
 - `notion_status(ligne, aujourd_hui=…)` : le statut dans le vocabulaire de la base.
 
 Lectures retenues (Décidé, F-68) :
@@ -21,7 +21,9 @@ Lectures retenues (Décidé, F-68) :
 - `Mois facturé` : `AAAA-MM` quand la période du registre désigne un mois (« Déc 2026 », « 12/2026 »,
   date Excel), sinon la période telle qu'écrite ;
 - `Recopié le` : le jour de la sortie ; exclu de l'empreinte, qui ne change que si une valeur recopiée
-  change (une facture qui devient échue change donc l'empreinte, et la ligne Notion est mise à jour).
+  change (une facture qui devient échue change donc l'empreinte, et la ligne Notion est mise à jour) ;
+- `Empreinte` : propriété texte de la base (validée par Adrian le 11/12/2026), égale à l'empreinte de la
+  ligne ; elle permet de repérer dans Notion une ligne qui ne correspond plus au MASTER.
 """
 
 from __future__ import annotations
@@ -46,8 +48,10 @@ COL_STATUS = "Statut"
 COL_SENT = "Date d'envoi"
 COL_PAID = "Date de paiement"
 COL_COPIED = "Recopié le"
+COL_FINGERPRINT = "Empreinte"
 NOTION_COLUMNS = (COL_NUMBER, COL_ENTITY, COL_SCHOOL, COL_MONTH, COL_ISSUED, COL_DUE, COL_AMOUNT, COL_STATUS,
-                  COL_SENT, COL_PAID, COL_COPIED)
+                  COL_SENT, COL_PAID, COL_COPIED, COL_FINGERPRINT)
+_NOT_FINGERPRINTED = (COL_COPIED, COL_FINGERPRINT)
 NOTION_STATUSES = (registre.EMISE, registre.ENVOYEE, registre.PAYEE, registre.ECHUE, registre.ABANDONNEE,
                    registre.EN_EMISSION)
 _DATE_TEXT_RE = re.compile(r"(\d{4})-(\d{2})-\d{2}(?:[ T]00:00(?::00)?)?")
@@ -72,9 +76,9 @@ def billed_month(periode: str) -> str:
 
 
 def row_fingerprint(proprietes: Mapping[str, Any]) -> str:
-    """sha256 des propriétés Notion d'une ligne, `Recopié le` exclu (montant écrit en texte)."""
+    """sha256 des propriétés Notion d'une ligne, `Recopié le` et `Empreinte` exclus (montant écrit en texte)."""
     valeurs = {cle: (str(valeur) if isinstance(valeur, float) else valeur)
-               for cle, valeur in proprietes.items() if cle != COL_COPIED}
+               for cle, valeur in proprietes.items() if cle not in _NOT_FINGERPRINTED}
     return fichiers.empreinte(valeurs)
 
 
@@ -83,9 +87,9 @@ def _iso(jour: date | None) -> str | None:
 
 
 def notion_properties(ligne: LigneRegistre, *, entite: str, aujourd_hui: date) -> dict[str, Any]:
-    """Les onze propriétés de la base Notion pour une ligne du registre, dans l'ordre de la base."""
+    """Les douze propriétés de la base Notion pour une ligne du registre, dans l'ordre de la base."""
     montant = None if ligne.total_ht is None else float(heures.arrondi_centime(ligne.total_ht))
-    return {
+    proprietes = {
         COL_NUMBER: registre.cle_numero(ligne.n_facture),
         COL_ENTITY: entite,
         COL_SCHOOL: ligne.ecole,
@@ -98,6 +102,8 @@ def notion_properties(ligne: LigneRegistre, *, entite: str, aujourd_hui: date) -
         COL_PAID: _iso(ligne.date_paiement),
         COL_COPIED: aujourd_hui.isoformat(),
     }
+    proprietes[COL_FINGERPRINT] = row_fingerprint(proprietes)
+    return proprietes
 
 
 def notion_rows(lignes: Sequence[LigneRegistre], *, entite: str, aujourd_hui: date) -> list[dict[str, Any]]:
@@ -105,6 +111,6 @@ def notion_rows(lignes: Sequence[LigneRegistre], *, entite: str, aujourd_hui: da
     rows = []
     for ligne in lignes:
         proprietes = notion_properties(ligne, entite=entite, aujourd_hui=aujourd_hui)
-        rows.append({"cle": proprietes[COL_NUMBER], "empreinte": row_fingerprint(proprietes),
+        rows.append({"cle": proprietes[COL_NUMBER], "empreinte": proprietes[COL_FINGERPRINT],
                      "proprietes": proprietes})
     return rows

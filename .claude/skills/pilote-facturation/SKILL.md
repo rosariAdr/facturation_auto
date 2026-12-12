@@ -30,8 +30,9 @@ Tous les exemples de ce fichier sont fictifs (écoles `ABC`, `ECO`, bon `BC-FICT
 5. **Seuil de confiance 0,90** : au-dessus, la décision s'applique seule ; en dessous, elle va dans
    **une seule liste de questions** pour l'utilisateur, posée en une fois.
 6. **Toujours soumis à l'utilisateur**, quelle que soit la confiance : `inclure` qui vise une facture
-   (levée du blocage « période déjà facturée hors outil »), toute écriture d'un taux ou d'un montant,
-   tout conflit entre pièces, toute action irréversible ou qui sort du PC (envoi, suppression, partage).
+   (levée du blocage « période déjà facturée hors outil »), toute modification d'un taux ou d'un
+   montant existant (écart entre le MASTER et la pièce : le contrat prime, l'utilisateur tranche), un
+   taux tiré d'un mail ou d'une facture passée, tout conflit entre pièces, toute action irréversible ou qui sort du PC (envoi, suppression, partage).
 7. **Décisions réversibles prises seul** quand une information manque (attendre, exclure
    provisoirement, garder une séance en file) : prendre l'option prudente, la noter dans le
    `commentaire` de la décision et dans le compte rendu (« Décidé : … »), continuer.
@@ -102,6 +103,10 @@ Une décision appliquée à tort s'annule : `facturation corriger --mois AAAA-MM
 - **Taux d'un contrat ≠ taux d'un bon de commande** : le bon fait foi, et l'écart est signalé à
   l'utilisateur (pièce, page, les deux valeurs lues). Claude n'écrit pas le taux au MASTER : il le
   propose ; l'utilisateur l'écrit ou dit « oui » à la ligne proposée.
+- **Taux nouveau cité dans un contrat ou un bon de commande** (ADR042) : une ligne de `Tarifs`
+  ajoutée, dont le taux se lit mot pour mot dans la pièce, suit le seuil de 0,90 comme les autres
+  lignes, si l'aperçu ne change aucun montant des brouillons. **Taux déjà posé au MASTER qui diffère
+  de la pièce** : le contrat prime, mais Claude demande à l'utilisateur avant de le modifier.
 - **Ne jamais inventer** un taux, une coordonnée, un volume horaire ni une référence. Une pièce
   illisible ou absente = question.
 
@@ -135,7 +140,8 @@ pour toute école sans fiche complète au MASTER. Format : FORMAT_DECISIONS.md �
    ```
 
    - Code 1 : fichier ou proposition refusés, rien n'est écrit ; lire `motifs` ou `refusees`, corriger.
-   - Code 7 : les propositions de `a_demander` ne sont pas écrites : sous 0,90, taux ou montant,
+   - Code 7 : les propositions de `a_demander` ne sont pas écrites : sous 0,90, taux ou montant
+     existant modifié, taux tiré d'une autre pièce qu'un contrat ou un bon, `Montant HT` de `Devis`,
      conflit, montant d'un brouillon changé (`brouillons_changes`), ou dépendance. Les autres sont
      écrites (sauvegarde dans `sauvegardes/`, journal des écritures). La première fois, faire valider
      la liste complète par l'utilisateur avant `--oui` (ADR040).
@@ -224,10 +230,10 @@ MASTER fait foi ; la base n'est qu'une copie. À faire après chaque émission e
 3. Pour chaque entrée de `lignes` :
    - aucune ligne Notion de ce `cle` pour cette entité : **créer** la page avec exactement `proprietes`
      (titre `N° facture` = `cle`) ;
-   - une ligne existe : comparer ses dix propriétés à `proprietes`, `Recopié le` mis à part (dates au
-     jour près, `Montant TTC` au centime, vide = `null`). Si la base porte une colonne texte `Empreinte`,
-     comparer plutôt `empreinte` et l'écrire à chaque création ou mise à jour. **Identiques : ne rien
-     écrire**, pas même `Recopié le`. Différentes : mettre à jour ces propriétés et `Recopié le` ;
+   - une ligne existe : comparer sa propriété `Empreinte` à `empreinte` (la base la porte depuis le
+     11/12/2026 ; vide, comparer les dix autres propriétés, `Recopié le` mis à part, dates au jour
+     près, `Montant TTC` au centime, vide = `null`). **Identiques : ne rien écrire**, pas même
+     `Recopié le`. Différentes : mettre à jour les propriétés, `Empreinte` et `Recopié le` compris ;
    - plusieurs lignes Notion pour un même `cle` et une même entité : n'en modifier aucune, le signaler.
 4. **Ne jamais supprimer ni archiver** une ligne Notion, même absente de la sortie (facture retirée du
    registre, autre entité) : la lister dans le compte rendu.
