@@ -413,3 +413,113 @@ def test_t_rgp_15_taux_nouveau_seul_si_cite_dans_un_contrat_ou_un_bon(poste, tmp
         assert any("seul un contrat ou un bon de commande" in m for m in _par_id(rapport)["P3"]["motifs"])
         assert not any(t.get("École") == "NOU" for t in lu.tarifs)
     assert len(_sauvegardes(p)) == 1 and _sauvegardes(p)[0].read_bytes() == octets
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Défauts relevés à la revue d'avant v0.2.0
+# ──────────────────────────────────────────────────────────────────────
+
+
+def _lignes_devis(p, *lignes: dict) -> None:
+    from openpyxl import load_workbook
+
+    wb = load_workbook(p.master)
+    ws = wb["Devis"]
+    entetes = [c.value for c in ws[1]]
+    for ligne in lignes:
+        ws.append([ligne.get(e) for e in entetes])
+    wb.save(p.master)
+    wb.close()
+
+
+def _po_recu(numero_devis: str, bon: str = BON) -> dict:
+    return {"id": "D1", "onglet": "Devis", "action": "modifier", "cle": {"École": "ECO", "N° Devis": numero_devis},
+            "valeurs": {"PO reçu": bon}, "source": _source(f"Bon de commande {bon}.", "bon_de_commande", bon),
+            "confiance": 0.97, "modele": MODELE}
+
+
+def test_t_rgp_16_bon_recu_sur_une_ligne_de_devis_existante(poste, tmp_path, capsys):
+    """T-RGP-16 — Le bon de commande reçu se note sur la ligne désignée par École + N° Devis ; il est
+    refusé si une autre ligne de la même école le porte déjà (la clé École + PO reçu serait ambiguë)."""
+    p, _ = poste
+    _lignes_devis(p, {"École": "ECO", "Module": "Économie", "N° Devis": "DV-FICTIF-1"},
+                  {"École": "ECO", "Module": "Gestion", "N° Devis": "DV-FICTIF-2", "PO reçu": "BC-FICTIF-0009"})
+    octets = p.master.read_bytes()
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [_po_recu("DV-FICTIF-1", "BC-FICTIF-0009")]), "--oui")
+    assert code == 1 and "BC-FICTIF-0009" in rapport["refusees"][0]["motif"], rapport
+    assert p.master.read_bytes() == octets
+
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [_po_recu("DV-FICTIF-1")], "bon.json"), "--oui")
+    assert code == 0 and rapport["appliquees"] == ["D1"], rapport
+    devis = next(d for d in master.lire_master(p.master).devis if d.get("N° Devis") == "DV-FICTIF-1")
+    assert devis["PO reçu"] == BON
+
+
+def test_t_rgp_17_colonne_de_la_cle_jamais_modifiee(poste, tmp_path, capsys):
+    """T-RGP-17 — La colonne qui désigne la ligne ne se modifie pas : fichier refusé."""
+    proposition = _po_recu("DV-FICTIF-1")
+    proposition["valeurs"] = {"N° Devis": "DV-FICTIF-3"}
+    proposition["source"]["extrait"] = "Devis DV-FICTIF-3"
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [proposition]), "--oui")
+    assert code == 1 and any("ne change jamais une colonne de clé" in m for m in rapport["motifs"])
+
+
+@pytest.mark.parametrize("extrait, ecrit", [
+    ("Le séminaire Alpha compte pour 7,5 heures.", True), ("Le séminaire Alpha est au forfait.", False),
+])
+def test_t_rgp_18_forfait_cite_ou_demande(poste, tmp_path, capsys, extrait, ecrit):
+    """T-RGP-18 — La `Valeur` d'une correspondance (heures d'un forfait, coefficient) fait les heures
+    facturées : absente de l'extrait, elle attend Adrian, même si aucun brouillon du mois ne change."""
+    fichier = _fichier(tmp_path, [_proposition("C1", "Correspondances", {
+        "Clé": "Séminaire Alpha", "Type de clé": "exact", "École": "ABC", "Module": "Statistiques", "Promotion": "M1",
+        "Clé tarif": "ABC|Statistiques|M1", "Mode heures": "forfait", "Valeur": 7.5}, extrait)])
+    code, rapport = _proposer(capsys, poste, fichier, "--oui")
+    if ecrit:
+        assert code == 0 and rapport["appliquees"] == ["C1"], rapport
+    else:
+        assert code == 7 and rapport["appliquees"] == []
+        assert any("« Valeur »" in m for m in _par_id(rapport)["C1"]["motifs"])
+
+
+def test_t_rgp_19_ligne_ecrite_seulement_apres_ecriture(poste, tmp_path, capsys):
+    """T-RGP-19 — `ligne_ecrite` n'apparaît qu'une fois la ligne écrite au vrai MASTER, jamais à l'aperçu."""
+    fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)])
+    _, apercu = _proposer(capsys, poste, fichier, "--dry-run")
+    assert "ligne_ecrite" not in _par_id(apercu)["E1"]
+    _, ecrit = _proposer(capsys, poste, fichier, "--oui")
+    assert _par_id(ecrit)["E1"]["ligne_ecrite"] > 1
+
+
+def test_t_rgp_20_master_ecrit_mais_journal_en_echec(poste, tmp_path, capsys, monkeypatch):
+    """T-RGP-20 — MASTER écrit, journal en échec : code 2 (pas 1, qui veut dire « rien n'est écrit »),
+    propositions marquées appliquées et sauvegarde citée, pour ne pas relancer l'écriture."""
+    p, _ = poste
+    octets = p.master.read_bytes()
+
+    ajouter = PR.journal.ajouter_evenement
+
+    def plein(chemin, type_, **donnees):
+        if type_ == PR.JOURNAL_EVENT:
+            raise OSError("disque plein")
+        return ajouter(chemin, type_, **donnees)
+
+    monkeypatch.setattr(PR.journal, "ajouter_evenement", plein)
+    fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)])
+    code, rapport = _proposer(capsys, poste, fichier, "--oui")
+    assert code == 2 and rapport["code"] == 2 and "a été écrit" in rapport["erreur"]
+    assert rapport["appliquees"] == ["E1"] and rapport["a_appliquer"] == []
+    assert p.master.read_bytes() != octets
+    assert Path(rapport["sauvegarde"]).name == _sauvegardes(p)[0].name
+
+
+def test_t_rgp_21_master_ouvert_dans_excel(poste, tmp_path, capsys, monkeypatch):
+    """T-RGP-21 — Classeur ouvert dans Excel au moment d'enregistrer : message et code 1, pas de plantage."""
+    from facturation import fichiers
+
+    def ouvert(*args, **kwargs):
+        raise fichiers.ClasseurVerrouille("classeur ouvert dans Excel : fermez-le")
+
+    monkeypatch.setattr(fichiers, "enregistrer_classeur_atomique", ouvert)
+    fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)])
+    code, rapport = _proposer(capsys, poste, fichier, "--oui")
+    assert code == 1 and "ouvert dans Excel" in rapport["erreur"] and rapport["appliquees"] == []

@@ -258,7 +258,11 @@ def test_relances_30_et_45_jours(tmp_path):
     assert set(par_n) == {"R_ABC002", "R_ECO001"}, [b.n_facture for b in liste]
     assert par_n["R_ABC002"].niveau == 1 and par_n["R_ABC002"].jours_retard == 30
     assert par_n["R_ECO001"].niveau == 2 and par_n["R_ECO001"].jours_retard == 45
-    assert par_n["R_ECO001"].objet.startswith("Seconde relance")
+    # L'attente d'origine (« Seconde relance ») avait tort : l'outil ne note pas les relances envoyées, il ne peut
+    # donc pas écrire à l'école qu'une première est partie.
+    assert "45 jours" in par_n["R_ECO001"].objet and par_n["R_ECO001"].objet != par_n["R_ABC002"].objet
+    assert "seconde" not in par_n["R_ECO001"].objet.lower()
+    assert "première relance" not in par_n["R_ECO001"].corps
     assert par_n["R_ABC002"].destinataires == (EMAIL_ABC,)
     assert "111,06 €" in par_n["R_ABC002"].corps and "Septembre 2026" in par_n["R_ABC002"].corps
     assert [b.n_facture for b in liste] == ["R_ECO001", "R_ABC002"], "les plus en retard d'abord"
@@ -280,6 +284,30 @@ def test_relances_commande_json(tmp_path, commande):
     mois = f"{aujourd_hui.year}-{aujourd_hui.month:02d}"
     assert (chemins.dossier_mois(p, mois) / "relances.json").is_file()
     assert _sha(p.master) == avant
+
+
+def test_mail_du_profil_garde_ses_liens(tmp_path, monkeypatch, commande):
+    """Un lien écrit par l'utilisateur dans son gabarit reste entier dans `--json` et `brouillons.json` :
+    c'est le texte du mail à créer, pas un message de l'outil à masquer."""
+    p = _emis(tmp_path, monkeypatch)
+    lien = "https://exemple.example/mon-dossier?ref=facture"
+    with p.chemin.open("a", encoding="utf-8") as f:
+        f.write(f'\n[mails]\ncorps_facture = "Facture {{numero}} : {lien}"\n')
+
+    code, sortie, _ = commande(p, "brouillons", "--mois", MOIS, "--json")
+
+    assert code == 0, sortie
+    ecrit = json.loads((chemins.dossier_mois(p, MOIS) / "brouillons.json").read_text("utf-8"))
+    for doc in (json.loads(sortie), ecrit):
+        assert doc["brouillons"] and all(lien in b["corps"] for b in doc["brouillons"])
+
+
+def test_racine_dans_un_depot_refusee(tmp_path, monkeypatch, commande):
+    p = _emis(tmp_path, monkeypatch)
+    (p.racine / ".git").mkdir()
+    code, _, erreur = commande(p, "brouillons", "--mois", MOIS)
+    assert code == 1 and "dépôt" in erreur
+    assert not (chemins.dossier_mois(p, MOIS) / "brouillons.json").exists()
 
 
 # ──────────────────────────────────────────────────────────────────────

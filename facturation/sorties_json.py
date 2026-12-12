@@ -30,6 +30,8 @@ def document(commande: str, entite: str | None, code: int, **donnees: Any) -> di
 
 def ecrire(doc: Mapping[str, Any]) -> None:
     """Écrit le document sur la sortie standard (UTF-8, indenté, clés dans l'ordre d'insertion)."""
+    if hasattr(sys.stdout, "reconfigure"):   # redirigée sous Windows, elle serait en cp1252
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
 
 

@@ -167,6 +167,10 @@ class WriteRefused(RuntimeError):
 class WriteNotConform(RuntimeError):
     """Le MASTER a été écrit, mais la relecture ou le journal ont échoué ; le message cite la sauvegarde."""
 
+    def __init__(self, message: str, backup: Path):
+        self.backup = backup
+        super().__init__(message)
+
 
 # ──────────────────────────────────────────────────────────────────────
 # Fichier : forme
@@ -449,7 +453,7 @@ def _read_proposal(rang: int, p: Any, motifs: list[str]) -> Proposal | None:
                               f"{' ou '.join(' + '.join(k) for k in spec.keys)})")
             if any(v is None or isinstance(v, (dict, list, bool)) for v in cle.values()):
                 motifs.append(f"{ou} : chaque valeur de la clé doit être un texte ou un nombre")
-            dans_cle = sorted(c for c in valeurs if any(c in k for k in spec.keys))
+            dans_cle = sorted(c for c in valeurs if c in cle)
             if dans_cle:
                 motifs.append(f"{ou} : une modification ne change jamais une colonne de clé ({', '.join(dans_cle)}) : "
                               "proposez une ligne à ajouter")
@@ -587,7 +591,7 @@ class Review:
         if self.conflicts:
             donnees["conflits"] = list(self.conflicts)
         donnees["brouillons_changes"] = [c.en_json() for c in self.draft_changes]
-        if self.written_row is not None:
+        if self.written_row is not None and self.status == APPLIED:   # l'aperçu sur copie la pose aussi
             donnees["ligne_ecrite"] = self.written_row
         return donnees
 
@@ -614,6 +618,10 @@ def _key_value(colonne: str, valeur: Any, spec: SheetSpec, ecoles: Sequence[Mapp
     if isinstance(valeur, float) and valeur.is_integer():
         valeur = int(valeur)
     return _fold(valeur)
+
+
+def _identity(onglet: str, cle: Mapping[str, Any], spec: SheetSpec, ecoles: Sequence[Mapping[str, Any]]) -> tuple:
+    return onglet, tuple(sorted((c, _key_value(c, v, spec, ecoles)) for c, v in cle.items()))
 
 
 def _rows_matching(lignes: Sequence[Mapping[str, Any]], rangs: Sequence[int], cle: Mapping[str, Any], spec: SheetSpec,
@@ -714,7 +722,7 @@ def examine(profil: "Profil", document: ProposalFile, *, threshold: float = DEFA
             p = r.proposal
             if p.confidence < threshold:
                 r.reasons.append(f"confiance {p.confidence:.2f} sous le seuil {threshold:.2f}".replace(".", ","))
-            motif = _money_reason(p)
+            motif = _money_reason(p) or _unquoted_hours_reason(p)
             if motif:
                 r.reasons.append(motif)
             r.conflicts, motifs = _conflict_report(p)
@@ -753,6 +761,15 @@ def _money_reason(p: Proposal) -> str:
         return (f"écrit un taux ({colonnes}) tiré d'une pièce « {p.source.get('type')} » : seul un contrat ou "
                 "un bon de commande permet de l'écrire sans Adrian (ADR042)")
     return f"écrit un montant ({colonnes}) : toujours soumis à Adrian (ADR040)"
+
+
+def _unquoted_hours_reason(p: Proposal) -> str:
+    """Motif « à demander » d'une `Valeur` de correspondance (heures, coefficient) absente de l'extrait, ou « »."""
+    valeur = p.values.get("Valeur") if p.sheet == MAPPINGS else None
+    if valeur is None or quoted_in_excerpt(valeur, str(p.source.get("extrait", ""))):
+        return ""
+    return (f"« Valeur » = {valeur} ne se lit pas dans l'extrait de la pièce : elle fait les heures facturées, "
+            "elle ne s'invente pas")
 
 
 def _examine_one(r: Review, lu: master.Master, wb: Any, entetes: Mapping[str, list[str]],
@@ -805,24 +822,33 @@ def _examine_one(r: Review, lu: master.Master, wb: Any, entetes: Mapping[str, li
             if cellule.data_type == "f" or (isinstance(cellule.value, str) and cellule.value.startswith("=")):
                 raise ValueError(f"la cellule {cellule.coordinate} (« {colonne} ») de « {p.sheet} » contient une "
                                  "formule : l'outil ne l'écrase jamais")
-        identite = (p.sheet, tuple(sorted((c, _key_value(c, v, spec, ecoles)) for c, v in p.key.items())))
+        identites = [_identity(p.sheet, p.key, spec, ecoles)]
+        for colonnes_cle in spec.keys:   # la ligne change d'une autre clé (bon reçu sur un devis) : elle reste unique
+            nouvelle = {c: p.values.get(c, ligne.get(c)) for c in colonnes_cle}
+            if not any(c in p.values for c in colonnes_cle) or any(v in (None, "") for v in nouvelle.values()):
+                continue
+            autres = [rang for rang, _ in _rows_matching(lignes, rangs, nouvelle, spec, ecoles) if rang != r.row]
+            if autres:
+                raise ValueError(f"une autre ligne de « {p.sheet} » (ligne {autres[0]}) porte déjà "
+                                 f"{', '.join(f'{c} = {v}' for c, v in nouvelle.items())}")
+            identites.append(_identity(p.sheet, nouvelle, spec, ecoles))
     else:
         if p.sheet == SCHOOLS:
             try:
                 valider_code_ecole(_nfc(p.values["Code facturation"]), nouveau=True)
             except ValueError as exc:
                 raise ValueError(str(exc)) from None
-        identite = None
+        identites = []
         for cle in key_candidates(p):
             deja = _rows_matching(lignes, rangs, cle, spec, ecoles)
             if deja:
                 raise ValueError(f"la ligne existe déjà dans « {p.sheet} » (ligne {deja[0][0]}, "
                                  f"{', '.join(f'{c} = {v}' for c, v in cle.items())}) : proposez une modification")
-            identite = identite or (p.sheet, tuple(sorted((c, _key_value(c, v, spec, ecoles)) for c, v in cle.items())))
-    if identite is not None:
+            identites.append(_identity(p.sheet, cle, spec, ecoles))
+    for identite in identites:
         if identite in vues:
             raise ValueError(f"même ligne que la proposition {vues[identite]} : une ligne n'est visée qu'une fois")
-        vues[identite] = p.id
+    vues.update(dict.fromkeys(identites, p.id))
     if p.sheet == MAPPINGS and "Clé tarif" in p.values:
         _check_rate_key(r, lu, ecoles, pending_rates)
 
@@ -1214,6 +1240,8 @@ def write_to_master(profil: "Profil", reviews: Sequence[Review], *, expected_fin
             erreur_journal = exc
         resultat = registre._Resultat(cellules=cellules)  # noqa: SLF001
         ecarts = registre._ecarts_a_la_relecture(profil.master, avant, onglets_avant, resultat)  # noqa: SLF001
+    for r in a_ecrire:   # avant tout échec de contrôle : le MASTER est écrit
+        r.status = APPLIED
     if erreur_journal is not None or ecarts:
         problemes = []
         if erreur_journal is not None:
@@ -1222,9 +1250,7 @@ def write_to_master(profil: "Profil", reviews: Sequence[Review], *, expected_fin
         if ecarts:
             problemes.append(f"contrôle après écriture non conforme : {' ; '.join(ecarts)}")
         raise WriteNotConform(f"Le MASTER {profil.master.name} a été écrit, mais {' ; '.join(problemes)}. La sauvegarde "
-                              f"{sauvegarde} contient le MASTER d'avant l'écriture.")
-    for r in a_ecrire:
-        r.status = APPLIED
+                              f"{sauvegarde} contient le MASTER d'avant l'écriture.", sauvegarde)
     return sauvegarde
 
 
