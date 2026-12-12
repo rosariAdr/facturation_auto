@@ -592,8 +592,9 @@ def _copier_entite(profil: "Profil") -> tuple[Path, "Profil"]:
     return temporaire, dataclasses.replace(profil, racine=racine)
 
 
-def _retirer_lignes_master(chemin: Path, numeros: set[str]) -> dict[str, int]:
-    """Retire, dans la copie du MASTER, les lignes `Sessions` et `Factures` des N° ; réenregistre le
+def _retirer_lignes_master(chemin: Path, numeros: set[str], by_hand: set[str]) -> dict[str, int]:
+    """Retire, dans la copie du MASTER, les lignes `Sessions` (sauf celles des factures `by_hand`, dont les
+    séances restent déjà facturées) et `Factures` des N° ; réenregistre le
     classeur en valeurs (formules remplacées par leur dernière valeur calculée)."""
     from openpyxl import load_workbook
 
@@ -608,7 +609,8 @@ def _retirer_lignes_master(chemin: Path, numeros: set[str]) -> dict[str, int]:
             if colonne not in entetes:
                 continue
             indice = entetes.index(colonne) + 1
-            rangs = [r for r in range(2, ws.max_row + 1) if _cle(ws.cell(r, indice).value) in numeros]
+            vises = numeros - by_hand if onglet == "Sessions" else numeros
+            rangs = [r for r in range(2, ws.max_row + 1) if _cle(ws.cell(r, indice).value) in vises]
             for rang in reversed(rangs):
                 ws.delete_rows(rang)
             retirees[onglet] = len(rangs)
@@ -693,12 +695,14 @@ def preparer_copie(profil_copie: "Profil", attendus: Mapping[str, Any], *, sans_
                    by_hand: Iterable[str] = ()) -> dict[str, Any]:
     """Retire de la copie ce qui ferait dire « déjà émise » aux factures du mois ; rend le relevé des retraits.
 
-    Les factures faites à la main (`by_hand`) restent : leurs séances sont déjà facturées, le moteur ne les
-    prépare pas."""
-    numeros = {_cle(f["n_facture"]) for f in attendus["factures"]} - {_cle(n) for n in by_hand}
+    Les lignes `Sessions` des factures faites à la main (`by_hand`) restent : leurs séances sont déjà
+    facturées, le moteur ne les prépare pas. Leur ligne `Factures` part comme les autres : sans pièce
+    d'émission, elle bloquerait les autres brouillons de l'école (« période déjà facturée hors outil »)."""
+    numeros = {_cle(f["n_facture"]) for f in attendus["factures"]}
     mois = attendus["mois"]
     retraits: dict[str, Any] = {"numeros": sorted(numeros)}
-    retraits |= {f"lignes_{k.lower()}": v for k, v in _retirer_lignes_master(profil_copie.master, numeros).items()}
+    retraits |= {f"lignes_{k.lower()}": v for k, v in _retirer_lignes_master(
+        profil_copie.master, numeros, {_cle(n) for n in by_hand}).items()}
     retraits["evenements_journal"] = _retirer_du_journal(chemins.journal_ecritures(profil_copie), numeros)
     retraits["pieces_emission"] = _retirer_pieces(profil_copie, numeros)
     retraits["onglets"], retraits["avertissements"] = _retirer_onglets(profil_copie, numeros)

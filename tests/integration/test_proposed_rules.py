@@ -455,6 +455,22 @@ def test_t_rgp_16_bon_recu_sur_une_ligne_de_devis_existante(poste, tmp_path, cap
     assert devis["PO reçu"] == BON
 
 
+def test_t_rgp_22_reference_deja_notee_remplacee_a_demander(poste, tmp_path, capsys):
+    """T-RGP-22 — Remplacer un bon déjà noté par un autre attend Adrian ; deux propositions qui désignent la
+    même ligne par ses deux clés sont refusées."""
+    p, _ = poste
+    _lignes_devis(p, {"École": "ECO", "Module": "Économie", "N° Devis": "DV-FICTIF-1", "PO reçu": "BC-FICTIF-0009"})
+    octets = p.master.read_bytes()
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [_po_recu("DV-FICTIF-1")]), "--oui")
+    assert code == 7 and any("déjà notée" in m for m in _par_id(rapport)["D1"]["motifs"]), rapport
+
+    un = {**_po_recu("DV-FICTIF-1"), "valeurs": {"Statut": "accepté"}}
+    deux = {**un, "id": "D2", "cle": {"École": "ECO", "PO reçu": "BC-FICTIF-0009"}, "valeurs": {"Statut": "refusé"}}
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [un, deux], "deux.json"), "--oui")
+    assert code == 1 and "même ligne que la proposition D1" in rapport["refusees"][0]["motif"], rapport
+    assert p.master.read_bytes() == octets
+
+
 def test_t_rgp_17_colonne_de_la_cle_jamais_modifiee(poste, tmp_path, capsys):
     """T-RGP-17 — La colonne qui désigne la ligne ne se modifie pas : fichier refusé."""
     proposition = _po_recu("DV-FICTIF-1")
@@ -466,6 +482,7 @@ def test_t_rgp_17_colonne_de_la_cle_jamais_modifiee(poste, tmp_path, capsys):
 
 @pytest.mark.parametrize("extrait, ecrit", [
     ("Le séminaire Alpha compte pour 7,5 heures.", True), ("Le séminaire Alpha est au forfait.", False),
+    ("Le séminaire Alpha S7,5 est au forfait.", False),
 ])
 def test_t_rgp_18_forfait_cite_ou_demande(poste, tmp_path, capsys, extrait, ecrit):
     """T-RGP-18 — La `Valeur` d'une correspondance (heures d'un forfait, coefficient) fait les heures

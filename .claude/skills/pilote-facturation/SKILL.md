@@ -140,8 +140,9 @@ pour toute école sans fiche complète au MASTER. Format : FORMAT_DECISIONS.md �
    ```
 
    - Code 1 : fichier ou proposition refusés, rien n'est écrit ; lire `motifs` ou `refusees`, corriger.
+   - Code 2 avec `sauvegarde` : MASTER **écrit**, contrôle en échec ; ne pas relancer, montrer `erreur`.
    - Code 7 : les propositions de `a_demander` ne sont pas écrites : sous 0,90, taux ou montant
-     existant modifié, taux tiré d'une autre pièce qu'un contrat ou un bon, `Montant HT` de `Devis`,
+     existant modifié, référence de bon remplacée, `Valeur` hors de l'extrait, taux tiré d'une autre pièce qu'un contrat ou un bon, `Montant HT` de `Devis`,
      conflit, montant d'un brouillon changé (`brouillons_changes`), ou dépendance. Les autres sont
      écrites (sauvegarde dans `sauvegardes/`, journal des écritures). La première fois, faire valider
      la liste complète par l'utilisateur avant `--oui` (ADR040).

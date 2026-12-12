@@ -260,7 +260,7 @@ def test_relances_30_et_45_jours(tmp_path):
     assert par_n["R_ECO001"].niveau == 2 and par_n["R_ECO001"].jours_retard == 45
     # L'attente d'origine (« Seconde relance ») avait tort : l'outil ne note pas les relances envoyées, il ne peut
     # donc pas écrire à l'école qu'une première est partie.
-    assert "45 jours" in par_n["R_ECO001"].objet and par_n["R_ECO001"].objet != par_n["R_ABC002"].objet
+    assert "45 jours de retard" in par_n["R_ECO001"].objet and par_n["R_ECO001"].objet != par_n["R_ABC002"].objet
     assert "seconde" not in par_n["R_ECO001"].objet.lower()
     assert "première relance" not in par_n["R_ECO001"].corps
     assert par_n["R_ABC002"].destinataires == (EMAIL_ABC,)
@@ -286,7 +286,7 @@ def test_relances_commande_json(tmp_path, commande):
     assert _sha(p.master) == avant
 
 
-def test_mail_du_profil_garde_ses_liens(tmp_path, monkeypatch, commande):
+def test_profile_template_links_are_kept(tmp_path, monkeypatch, commande):
     """Un lien écrit par l'utilisateur dans son gabarit reste entier dans `--json` et `brouillons.json` :
     c'est le texte du mail à créer, pas un message de l'outil à masquer."""
     p = _emis(tmp_path, monkeypatch)
@@ -302,7 +302,7 @@ def test_mail_du_profil_garde_ses_liens(tmp_path, monkeypatch, commande):
         assert doc["brouillons"] and all(lien in b["corps"] for b in doc["brouillons"])
 
 
-def test_racine_dans_un_depot_refusee(tmp_path, monkeypatch, commande):
+def test_data_root_in_repository_refused(tmp_path, monkeypatch, commande):
     p = _emis(tmp_path, monkeypatch)
     (p.racine / ".git").mkdir()
     code, _, erreur = commande(p, "brouillons", "--mois", MOIS)

@@ -68,7 +68,7 @@ GABARITS_DEFAUT = {
         "Si le paiement a été fait entre-temps, merci de ne pas tenir compte de ce message.\n\n"
         "Bien cordialement,"
     ),
-    "objet_relance_2": "Relance — facture {numero} ({mois}), plus de 45 jours de retard",
+    "objet_relance_2": "Relance — facture {numero} ({mois}), {jours_retard} jours de retard",
     "corps_relance_2": (
         "Bonjour,\n\n"
         "Je me permets de revenir vers vous au sujet de la facture {numero} ({mois}), d'un montant de "

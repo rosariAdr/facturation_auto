@@ -36,7 +36,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 ### Corrigé (revue avant v0.2.0)
 - `--json` : la sortie redirigée est toujours en UTF-8, même sous Windows (F-61).
 - F-32, F-66 : l'objet et le corps des mails gardent les liens écrits dans les gabarits du profil ; la relance à 45 jours ne dit plus qu'une première relance est partie (l'outil ne le note pas) ; `brouillons` refuse une racine de données placée dans un dépôt.
-- F-60, F-63 : le `PO reçu` se note sur une ligne de `Devis` désignée par son numéro, sauf s'il est déjà sur une autre ligne de l'école ; la `Valeur` d'une correspondance absente de l'extrait est à demander ; MASTER ouvert dans Excel : message au lieu d'un plantage ; MASTER écrit mais journal ou contrôle en échec : code 2 et `sauvegarde`, au lieu du code 1 ; `ligne_ecrite` seulement après l'écriture.
+- F-60, F-63 : le `PO reçu` se note sur une ligne de `Devis` désignée par son numéro, sauf s'il est déjà sur une autre ligne de l'école, et remplacer une référence déjà notée reste à demander ; une même ligne visée par deux clés est refusée ; un chiffre collé à une lettre (« M2 ») ne vaut plus citation ; la `Valeur` d'une correspondance absente de l'extrait est à demander ; MASTER ouvert dans Excel : message au lieu d'un plantage ; MASTER écrit mais journal ou contrôle en échec : code 2 et `sauvegarde`, au lieu du code 1 ; `ligne_ecrite` seulement après l'écriture.
 - F-64 : une facture faite à la main garde ses séances « déjà facturées » dans la copie du rejeu (plus de brouillon en trop), et son bon de commande n'est pas repris sur une autre ; `a_la_main.txt` accepte l'UTF-8 du Bloc-notes, un autre encodage est refusé avec un message.
 
 ### Ajouté (vague 5 du lot 1)

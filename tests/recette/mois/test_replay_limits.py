@@ -327,3 +327,19 @@ def test_by_hand_file_from_notepad(september, tmp_path):
     path.write_bytes("R_JUR001  # à la main\n".encode("cp1252"))
     with pytest.raises(rejeu.RejeuImpossible, match="UTF-8"):
         rejeu.read_by_hand(m.profil)
+
+
+def test_invoice_by_hand_does_not_block_its_school(september, tmp_path):
+    """Une école avec une facture de l'outil et une facture faite à la main, même période et même contrat (vide) :
+    la seconde n'a pas de pièce d'émission et ne bloque pas le brouillon de la première."""
+    m = jeux.copier(september, tmp_path)
+    wb = load_workbook(m.profil.master)
+    ws = wb["Factures"]
+    headers = [c.value for c in ws[1]]
+    school = next(row for row in ws.iter_rows(min_row=2, values_only=True)
+                  if row[headers.index("N° facture")] == "R_ABC001")
+    ws.append([{"N° facture": "R_ABC009"}.get(h, v) for h, v in zip(headers, school)])
+    wb.save(m.profil.master)
+    rejeu.figer(m.profil, "2026-09")
+    report = _replay(m, a_la_main=["R_ABC009"])
+    assert report.identique, [(e.nature, e.n_facture, e.detail) for e in report.ecarts if e.gravite == rejeu.ECART]

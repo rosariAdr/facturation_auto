@@ -29,7 +29,7 @@ Enveloppe commune :
 | `code` | code de retour de la commande (0, 3, 4, 1…) |
 | `erreur` | seulement en cas d'erreur : le message, écrit aussi sur la sortie d'erreur |
 
-Conventions : dates et horodatages en ISO 8601, montants en texte décimal (`"111.06"`), heures et taux en nombres. Toute adresse est masquée (`<adresse masquée>`).
+Conventions : dates et horodatages en ISO 8601, montants en texte décimal (`"111.06"`), heures et taux en nombres. Toute adresse est masquée (`<adresse masquée>`), sauf dans `objet` et `corps` de `brouillons`, texte du mail à créer.
 
 | Commande | Champs propres |
 |---|---|
@@ -309,7 +309,7 @@ Chaque écart : `nature`, `gravite` (`écart`, qui fait rendre 5, ou `info`), `d
 | `séance hors du mois` | une partie seulement des séances est hors du mois | seules les séances du mois sont comparées ; le total attendu devient la somme de leurs montants (une `info` `total` si un montant manque) |
 | `école hors du lot ou reportée` | `Statut lot` autre que `Lot 1` dans `Règles_facturation` au moment du rejeu (ligne du contrat de la facture, sinon toutes les lignes de l'école) | facture faite hors outil, non comparée, `statut` « non rejouable » |
 | `journée découpée autrement` | un jour donné, la facture émise et l'agenda n'ont pas le même nombre de créneaux (une ligne « journée » face à deux créneaux, ou l'inverse), mais le même total d'heures au même taux | ce jour est comparé en bloc ; ses séances ne donnent ni « séance en trop » ni « heures » |
-| `facturée à la main` | N° listé dans `<racine>/<ENTITE>/_recette/a_la_main.txt` (un N° par ligne, texte après `#` = motif ; hors dépôt) ou passé par `facturation rejouer --a-la-main N°` (répétable) : facture classée à la main à chaque fois, par décision d'Adrian (ex. : un jury facturé à part) | facture non comparée, `statut` « non rejouable » |
+| `facturée à la main` | N° listé dans `<racine>/<ENTITE>/_recette/a_la_main.txt` (un N° par ligne, texte après `#` = motif ; hors dépôt) ou passé par `facturation rejouer --a-la-main N°` (répétable) : facture classée à la main à chaque fois, par décision d'Adrian (ex. : un jury facturé à part) | facture non comparée, `statut` « non rejouable » ; ses lignes `Sessions` restent dans la copie, ses séances sont « déjà facturées » |
 | `bon de commande non figé` | le brouillon est bloqué faute de bon de commande, et la facture émise n'en porte aucun dans les attendus (facture faite hors outil, rien à reprendre) | blocage non compté ; pour le comparer, fournir une décision `bon_commande` par `--decisions` |
 
 Critère de recette sur les vraies données : **toutes les séances des factures rejouables sont reconnues** (`seances_reconnues` = `seances_rejouables`), et aucun écart. Une séance est reconnue quand la préparation de la copie la range dans un brouillon (même date et même début). Une facture pluri-mensuelle n'est rattachée à aucun mois : ses séances hors du mois ne comptent pas.
@@ -482,6 +482,7 @@ Une proposition valide est **à demander** (jamais écrite, même avec `--oui`) 
 - elle **ajoute un taux tiré d'une autre pièce qu'un contrat ou un bon de commande** (mail, facture passée), ou un `Montant HT` de `Devis` ;
 - elle porte un **conflit** : le bon de commande fait foi, la valeur proposée doit être la sienne ; l'écart (valeurs lues dans chaque pièce, valeur proposée) est toujours porté à Adrian, et un conflit non résolu en faveur du bon de commande est signalé comme tel ;
 - son aperçu sur copie **change un montant d'un brouillon en cours** (seule, ou ensemble avec les autres propositions à appliquer) ;
+- elle remplace une référence déjà notée (`PO reçu` ou `N° Devis` d'une ligne qui en porte un autre) ;
 - elle pose une `Valeur` de correspondance (heures d'un forfait, coefficient) qui ne se lit pas dans l'extrait : elle fait les heures facturées ;
 - elle dépend d'une proposition à demander (une correspondance qui cite le tarif proposé, une règle de l'école ajoutée par le fichier).
 

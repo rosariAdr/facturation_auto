@@ -45,8 +45,9 @@ Décidé (F-60, F-63) :
   référence de contrat, adresse de contact) doit se lire dans l'extrait de la pièce ;
 - `Coordonnées` (identités, adresses, coordonnées bancaires), `Sessions`, `Factures` et `Cours`
   restent hors du fichier, comme la colonne `N° Facture générée` de `Devis` (un numéro de facture) ;
-- une modification ne touche jamais les colonnes de la clé (ce serait supprimer une ligne et en
-  créer une autre) ;
+- une modification ne touche jamais les colonnes de la clé donnée (ce serait supprimer une ligne et en
+  créer une autre) ; le bon reçu se note sur un devis désigné par son numéro, mais remplacer une
+  référence déjà notée reste à demander ;
 - `Gardée le` d'une ligne de `Correspondances` ajoutée prend la date du jour si elle manque ;
 - le seuil ne descend jamais sous 0,90.
 """
@@ -94,8 +95,9 @@ _READING_FIELDS = frozenset({"source", "valeur"})
 _BANK_WORDS = frozenset({"iban", "bic", "swift", "siret", "siren", "rib"})
 _IBAN_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]{4}){3,7}(?:[ ]?[A-Za-z0-9]{1,4})?(?![A-Za-z0-9])")
 _SIRET_RE = re.compile(r"(?<!\d)\d{3}[  ]?\d{3}[  ]?\d{3}[  ]?\d{5}(?!\d)")
-_GROUPED_NUMBER_RE = re.compile(r"(?<!\d)\d{1,3}(?:[   .]\d{3})+(?:,\d+)?(?!\d)")
-_PLAIN_NUMBER_RE = re.compile(r"(?<!\d)\d+(?:[.,]\d+)?(?!\d)")
+# Un chiffre collé à une lettre (« M2 ») n'est pas une valeur citée.
+_GROUPED_NUMBER_RE = re.compile(r"(?<![^\W_])\d{1,3}(?:[   .]\d{3})+(?:,\d+)?(?!\d)")
+_PLAIN_NUMBER_RE = re.compile(r"(?<![^\W_])\d+(?:[.,]\d+)?(?!\d)")
 _ILLEGAL_RE = re.compile(r"[\000-\010]|[\013-\014]|[\016-\037]")
 
 
@@ -722,9 +724,7 @@ def examine(profil: "Profil", document: ProposalFile, *, threshold: float = DEFA
             p = r.proposal
             if p.confidence < threshold:
                 r.reasons.append(f"confiance {p.confidence:.2f} sous le seuil {threshold:.2f}".replace(".", ","))
-            motif = _money_reason(p) or _unquoted_hours_reason(p)
-            if motif:
-                r.reasons.append(motif)
+            r.reasons += [m for m in (_money_reason(p), _unquoted_hours_reason(p), _replaced_key_reason(r)) if m]
             r.conflicts, motifs = _conflict_report(p)
             r.reasons += motifs
     finally:
@@ -770,6 +770,14 @@ def _unquoted_hours_reason(p: Proposal) -> str:
         return ""
     return (f"« Valeur » = {valeur} ne se lit pas dans l'extrait de la pièce : elle fait les heures facturées, "
             "elle ne s'invente pas")
+
+
+def _replaced_key_reason(r: Review) -> str:
+    """Motif « à demander » d'un n° de devis ou de bon déjà noté que la proposition remplace, ou « »."""
+    key_columns = {c for k in r.proposal.spec.keys for c in k}
+    replaced = [f"« {c} » {r.before[c]} → {v}" for c, v in r.proposal.values.items()
+                if c in key_columns and r.before.get(c) not in (None, "") and not _same_value(r.before[c], v)]
+    return f"remplace une référence déjà notée ({', '.join(replaced)})" if replaced else ""
 
 
 def _examine_one(r: Review, lu: master.Master, wb: Any, entetes: Mapping[str, list[str]],
@@ -822,33 +830,33 @@ def _examine_one(r: Review, lu: master.Master, wb: Any, entetes: Mapping[str, li
             if cellule.data_type == "f" or (isinstance(cellule.value, str) and cellule.value.startswith("=")):
                 raise ValueError(f"la cellule {cellule.coordinate} (« {colonne} ») de « {p.sheet} » contient une "
                                  "formule : l'outil ne l'écrase jamais")
-        identites = [_identity(p.sheet, p.key, spec, ecoles)]
-        for colonnes_cle in spec.keys:   # la ligne change d'une autre clé (bon reçu sur un devis) : elle reste unique
-            nouvelle = {c: p.values.get(c, ligne.get(c)) for c in colonnes_cle}
-            if not any(c in p.values for c in colonnes_cle) or any(v in (None, "") for v in nouvelle.values()):
+        identities = [_identity(p.sheet, p.key, spec, ecoles), (p.sheet, r.row)]   # deux clés, une même ligne
+        for key_columns in spec.keys:   # la ligne change d'une autre clé (bon reçu sur un devis) : elle reste unique
+            new_key = {c: p.values.get(c, ligne.get(c)) for c in key_columns}
+            if not any(c in p.values for c in key_columns) or any(v in (None, "") for v in new_key.values()):
                 continue
-            autres = [rang for rang, _ in _rows_matching(lignes, rangs, nouvelle, spec, ecoles) if rang != r.row]
-            if autres:
-                raise ValueError(f"une autre ligne de « {p.sheet} » (ligne {autres[0]}) porte déjà "
-                                 f"{', '.join(f'{c} = {v}' for c, v in nouvelle.items())}")
-            identites.append(_identity(p.sheet, nouvelle, spec, ecoles))
+            others = [rang for rang, _ in _rows_matching(lignes, rangs, new_key, spec, ecoles) if rang != r.row]
+            if others:
+                raise ValueError(f"une autre ligne de « {p.sheet} » (ligne {others[0]}) porte déjà "
+                                 f"{', '.join(f'{c} = {v}' for c, v in new_key.items())}")
+            identities.append(_identity(p.sheet, new_key, spec, ecoles))
     else:
         if p.sheet == SCHOOLS:
             try:
                 valider_code_ecole(_nfc(p.values["Code facturation"]), nouveau=True)
             except ValueError as exc:
                 raise ValueError(str(exc)) from None
-        identites = []
+        identities = []
         for cle in key_candidates(p):
             deja = _rows_matching(lignes, rangs, cle, spec, ecoles)
             if deja:
                 raise ValueError(f"la ligne existe déjà dans « {p.sheet} » (ligne {deja[0][0]}, "
                                  f"{', '.join(f'{c} = {v}' for c, v in cle.items())}) : proposez une modification")
-            identites.append(_identity(p.sheet, cle, spec, ecoles))
-    for identite in identites:
-        if identite in vues:
-            raise ValueError(f"même ligne que la proposition {vues[identite]} : une ligne n'est visée qu'une fois")
-    vues.update(dict.fromkeys(identites, p.id))
+            identities.append(_identity(p.sheet, cle, spec, ecoles))
+    for identity in identities:
+        if identity in vues:
+            raise ValueError(f"même ligne que la proposition {vues[identity]} : une ligne n'est visée qu'une fois")
+    vues.update(dict.fromkeys(identities, p.id))
     if p.sheet == MAPPINGS and "Clé tarif" in p.values:
         _check_rate_key(r, lu, ecoles, pending_rates)
 
