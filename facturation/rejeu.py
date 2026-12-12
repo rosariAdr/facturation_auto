@@ -592,8 +592,9 @@ def _copier_entite(profil: "Profil") -> tuple[Path, "Profil"]:
     return temporaire, dataclasses.replace(profil, racine=racine)
 
 
-def _retirer_lignes_master(chemin: Path, numeros: set[str]) -> dict[str, int]:
-    """Retire, dans la copie du MASTER, les lignes `Sessions` et `Factures` des N° ; réenregistre le
+def _retirer_lignes_master(chemin: Path, numeros: set[str], by_hand: set[str]) -> dict[str, int]:
+    """Retire, dans la copie du MASTER, les lignes `Sessions` (sauf celles des factures `by_hand`, dont les
+    séances restent déjà facturées) et `Factures` des N° ; réenregistre le
     classeur en valeurs (formules remplacées par leur dernière valeur calculée)."""
     from openpyxl import load_workbook
 
@@ -608,7 +609,8 @@ def _retirer_lignes_master(chemin: Path, numeros: set[str]) -> dict[str, int]:
             if colonne not in entetes:
                 continue
             indice = entetes.index(colonne) + 1
-            rangs = [r for r in range(2, ws.max_row + 1) if _cle(ws.cell(r, indice).value) in numeros]
+            vises = numeros - by_hand if onglet == "Sessions" else numeros
+            rangs = [r for r in range(2, ws.max_row + 1) if _cle(ws.cell(r, indice).value) in vises]
             for rang in reversed(rangs):
                 ws.delete_rows(rang)
             retirees[onglet] = len(rangs)
@@ -689,12 +691,18 @@ def _retirer_onglets(profil_copie: "Profil", numeros: set[str]) -> tuple[int, li
     return retires, avertissements
 
 
-def preparer_copie(profil_copie: "Profil", attendus: Mapping[str, Any], *, sans_decisions_du_mois: bool) -> dict[str, Any]:
-    """Retire de la copie ce qui ferait dire « déjà émise » aux factures du mois ; rend le relevé des retraits."""
+def preparer_copie(profil_copie: "Profil", attendus: Mapping[str, Any], *, sans_decisions_du_mois: bool,
+                   by_hand: Iterable[str] = ()) -> dict[str, Any]:
+    """Retire de la copie ce qui ferait dire « déjà émise » aux factures du mois ; rend le relevé des retraits.
+
+    Les lignes `Sessions` des factures faites à la main (`by_hand`) restent : leurs séances sont déjà
+    facturées, le moteur ne les prépare pas. Leur ligne `Factures` part comme les autres : sans pièce
+    d'émission, elle bloquerait les autres brouillons de l'école (« période déjà facturée hors outil »)."""
     numeros = {_cle(f["n_facture"]) for f in attendus["factures"]}
     mois = attendus["mois"]
     retraits: dict[str, Any] = {"numeros": sorted(numeros)}
-    retraits |= {f"lignes_{k.lower()}": v for k, v in _retirer_lignes_master(profil_copie.master, numeros).items()}
+    retraits |= {f"lignes_{k.lower()}": v for k, v in _retirer_lignes_master(
+        profil_copie.master, numeros, {_cle(n) for n in by_hand}).items()}
     retraits["evenements_journal"] = _retirer_du_journal(chemins.journal_ecritures(profil_copie), numeros)
     retraits["pieces_emission"] = _retirer_pieces(profil_copie, numeros)
     retraits["onglets"], retraits["avertissements"] = _retirer_onglets(profil_copie, numeros)
@@ -1169,11 +1177,17 @@ def by_hand_file(profil: "Profil") -> Path:
 
 
 def read_by_hand(profil: "Profil") -> set[str]:
-    """N° listés dans `_recette/a_la_main.txt` (vide si le fichier manque)."""
+    """N° listés dans `_recette/a_la_main.txt` (vide si le fichier manque).
+
+    Raises:
+        RejeuImpossible: fichier qui n'est pas en UTF-8."""
     try:
-        texte = by_hand_file(profil).read_text("utf-8")
+        texte = by_hand_file(profil).read_text("utf-8-sig")   # le Bloc-notes peut écrire un BOM
     except OSError:
         return set()
+    except UnicodeDecodeError as exc:
+        raise RejeuImpossible(f"{by_hand_file(profil)} n'est pas en UTF-8 : enregistrez-le en UTF-8, puis "
+                              "relancez") from exc
     return {ligne.split("#", 1)[0].strip() for ligne in texte.splitlines()} - {""}
 
 
@@ -1199,6 +1213,7 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
         chemins.refuser_racine_dans_un_depot(profil.racine)
     except ValueError as exc:
         raise RejeuImpossible(str(exc)) from exc
+    by_hand = set(a_la_main) | read_by_hand(profil)
     document = None
     if decisions is not None:
         try:
@@ -1212,7 +1227,7 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
     ancienne_racine = fmt._DATA_ROOT
     temporaire, copie = _copier_entite(profil)
     try:
-        retraits = preparer_copie(copie, attendus, sans_decisions_du_mois=document is not None)
+        retraits = preparer_copie(copie, attendus, sans_decisions_du_mois=document is not None, by_hand=by_hand)
         if retouche is not None:
             retouche(copie)
         try:
@@ -1228,7 +1243,7 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
         except (OSError, ValueError, master.MasterVerrouille):
             scope = None
         bons_repris, preparation, avertissements_bons = _take_po_from_issued(
-            copie, attendus, preparation, scope, contenu_ics, maintenant)
+            copie, attendus, preparation, scope, contenu_ics, maintenant, by_hand)
         connus: set[str] = set()
         for ecole in {_texte(f.get("ecole")).upper() for f in attendus["factures"]}:
             try:
@@ -1238,8 +1253,7 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
             except Exception:  # noqa: BLE001 — la cause probable d'un N° s'en passe
                 pass
         factures, ecarts = comparer(attendus, preparation, numeros_connus=connus, scope=scope,
-                                    bons_repris=bons_repris,
-                                    by_hand=set(a_la_main) | read_by_hand(profil))
+                                    bons_repris=bons_repris, by_hand=by_hand)
         rapport = Rapport(mois=mois, entite=profil.entite, rejoue_le=maintenant,
                           attendus=fichier_attendus(profil, mois), fige_le=str(attendus.get("fige_le") or ""),
                           factures=factures, ecarts=ecarts, retraits=retraits, decisions=bilan_decisions,
@@ -1263,14 +1277,15 @@ def rejouer(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None, de
 
 
 def _missing_po_decisions(copie: "Profil", attendus: Mapping[str, Any], preparation: "Preparation",
-                          scope: SchoolScope | None) -> list[tuple[str, str, str]]:
+                          scope: SchoolScope | None, by_hand: Iterable[str] = ()) -> list[tuple[str, str, str]]:
     """(N°, identifiant de brouillon, référence) des bons de commande à reprendre des factures émises :
     l'attendu porte une référence, et la copie n'a aucune décision `bon_commande` active pour le brouillon
     apparié (une décision du journal gardé, ou du fichier `--decisions`, prime toujours)."""
     from facturation import decisions as D
 
     debut, fin = chemins.mois_valide(preparation.mois)
-    classes = classify_invoices(list(attendus.get("factures") or []), scope or SchoolScope(month=(debut, fin)))
+    classes = classify_invoices(list(attendus.get("factures") or []), scope or SchoolScope(month=(debut, fin)),
+                                by_hand)
     paires, _ = pair_replayable(classes, preparation)
     decidees = {d.cible for d in D.decisions_actives(copie, preparation.mois) if d.nature == D.BON_COMMANDE}
     manquantes = []
@@ -1283,8 +1298,8 @@ def _missing_po_decisions(copie: "Profil", attendus: Mapping[str, Any], preparat
 
 
 def _take_po_from_issued(copie: "Profil", attendus: Mapping[str, Any], preparation: "Preparation",
-                         scope: SchoolScope | None, contenu_ics: bytes | None, maintenant: datetime
-                         ) -> tuple[dict[str, str], "Preparation", list[str]]:
+                         scope: SchoolScope | None, contenu_ics: bytes | None, maintenant: datetime,
+                         by_hand: Iterable[str] = ()) -> tuple[dict[str, str], "Preparation", list[str]]:
     """Ajoute à la copie seulement une décision `bon_commande` par bon manquant, au format d'un fichier de
     décisions (source « facture émise <N°> », modèle `rejeu`, confiance 1), par le chemin de
     `decisions appliquer --oui` (examen, contrôles, journal du mois), puis relance la préparation.
@@ -1294,7 +1309,7 @@ def _take_po_from_issued(copie: "Profil", attendus: Mapping[str, Any], preparati
     from facturation import fichier_decisions as FD
     from facturation import preparation as prp
 
-    manquantes = _missing_po_decisions(copie, attendus, preparation, scope)
+    manquantes = _missing_po_decisions(copie, attendus, preparation, scope, by_hand)
     if not manquantes:
         return {}, preparation, []
     document = FD.Document(mois=preparation.mois, entite=copie.entite, preparation=None, decisions=tuple(

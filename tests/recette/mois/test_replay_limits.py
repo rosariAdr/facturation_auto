@@ -294,3 +294,52 @@ def test_po_not_frozen_is_info(october, tmp_path):
     infos = sorted(e.n_facture for e in report.ecarts if e.nature == rejeu.PO_NOT_FROZEN)
     assert infos == ["R_BCO001", "R_BCO002"]
     assert all(e.gravite == rejeu.INFO for e in report.ecarts if e.nature == rejeu.PO_NOT_FROZEN)
+
+
+# ── Défauts relevés à la revue d'avant v0.2.0 ─────────────────────────────────────────────────────────
+
+
+def test_invoice_by_hand_keeps_its_sessions_invoiced(september, tmp_path):
+    """Séances d'une facture faite à la main que le moteur reconnaît : la facture reste dans la copie, ses
+    séances restent « déjà facturées » et ne donnent pas un brouillon en trop."""
+    m = jeux.copier(september, tmp_path)
+    rejeu.figer(m.profil, "2026-09")
+    report = _replay(m, a_la_main=["R_JUR001"])
+    assert report.identique, [(e.nature, e.n_facture, e.detail) for e in report.ecarts if e.gravite == rejeu.ECART]
+
+
+def test_invoice_by_hand_po_not_taken(october, tmp_path):
+    """Le bon d'une facture faite à la main n'est pas repris sur le brouillon d'une autre."""
+    m = jeux.copier(october, tmp_path)
+    rejeu.figer(m.profil, "2026-10")
+    report = _replay(m, _drop_po_decisions, a_la_main=["R_BCO001"])
+    assert report.bons_repris == {"R_BCO002": jeux.BC_LIGNE_2}
+    assert report.identique, [(e.nature, e.n_facture, e.detail) for e in report.ecarts if e.gravite == rejeu.ECART]
+
+
+def test_by_hand_file_from_notepad(september, tmp_path):
+    """Fichier écrit par le Bloc-notes : UTF-8 avec BOM lu ; autre encodage refusé avec un message clair."""
+    m = jeux.copier(september, tmp_path)
+    path = rejeu.by_hand_file(m.profil)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("R_JUR001  # jury\n", encoding="utf-8-sig")
+    assert rejeu.read_by_hand(m.profil) == {"R_JUR001"}
+    path.write_bytes("R_JUR001  # à la main\n".encode("cp1252"))
+    with pytest.raises(rejeu.RejeuImpossible, match="UTF-8"):
+        rejeu.read_by_hand(m.profil)
+
+
+def test_invoice_by_hand_does_not_block_its_school(september, tmp_path):
+    """Une école avec une facture de l'outil et une facture faite à la main, même période et même contrat (vide) :
+    la seconde n'a pas de pièce d'émission et ne bloque pas le brouillon de la première."""
+    m = jeux.copier(september, tmp_path)
+    wb = load_workbook(m.profil.master)
+    ws = wb["Factures"]
+    headers = [c.value for c in ws[1]]
+    school = next(row for row in ws.iter_rows(min_row=2, values_only=True)
+                  if row[headers.index("N° facture")] == "R_ABC001")
+    ws.append([{"N° facture": "R_ABC009"}.get(h, v) for h, v in zip(headers, school)])
+    wb.save(m.profil.master)
+    rejeu.figer(m.profil, "2026-09")
+    report = _replay(m, a_la_main=["R_ABC009"])
+    assert report.identique, [(e.nature, e.n_facture, e.detail) for e in report.ecarts if e.gravite == rejeu.ECART]
