@@ -118,3 +118,23 @@ def test_t_dem_05_emission_datee_du_jour_choisi(tmp_path):
     lignes = registre.lire_registre(master.lire_master(p.master))
     ligne = next(l for l in lignes if l.ecole == pret.ecole)
     assert ligne.date_emission == LUNDI
+
+
+def test_t_dem_06_valider_et_recontrole_gardent_la_date_choisie(tmp_path):
+    """T-DEM-06 — `valider` et le recontrôle d'`emettre` refont la préparation : ils reprennent la date
+    choisie, sinon le brouillon recalculé (daté du 1er du mois suivant) ne correspond plus à l'aperçu
+    validé et la facture est refusée « a changé depuis la préparation » (constat de l'essai à blanc)."""
+    from facturation import master, registre
+
+    p = installer(tmp_path)
+    options = _options(p, tmp_path)
+    assert _cli("preparer", *options, "--date-emission", "14/12/2026") == 3
+    pret = next(b for b in prp().lire_preparation(p, MOIS).brouillons if not b.blocages)
+    assert _cli("valider", "--mois", MOIS, "--facture", pret.identifiant, "--oui", "--empreinte", pret.empreinte[:8], "--accepter-a-classer",
+                "--fichier", options[1], "--profil", str(p.chemin)) in (0, 3)
+    assert pret.identifiant in prp().etats_de_validation(p, prp().lire_preparation(p, MOIS)) and \
+        prp().etats_de_validation(p, prp().lire_preparation(p, MOIS))[pret.identifiant] not in prp().ETATS_A_TRAITER
+    assert _cli("emettre", "--mois", MOIS, "--facture", pret.identifiant, "--oui", "--fichier", options[1],
+                "--profil", str(p.chemin)) in (0, 3)
+    ligne = next(l for l in registre.lire_registre(master.lire_master(p.master)) if l.ecole == pret.ecole)
+    assert ligne.date_emission == LUNDI

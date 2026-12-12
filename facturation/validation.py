@@ -182,7 +182,7 @@ def _recalculer(profil: "Profil", mois: str, identifiant: str, *, contenu_ics: b
     try:
         entrees = prp.charger_entrees(profil, mois, contenu_ics=contenu_ics)
         recalculee = prp.preparer(entite=profil.entite, mois=mois, entrees=entrees, prefixe=profil.prefixe_facture,
-                                  maintenant=maintenant)
+                                  maintenant=maintenant, date_emission=prp.date_emission_du_mois(profil, mois))
     except _ECHECS_DU_RECALCUL as exc:
         message = fichiers.masquer_secrets(str(exc)) or type(exc).__name__
         raise ValidationRefusee(
