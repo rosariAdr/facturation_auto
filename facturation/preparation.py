@@ -551,6 +551,18 @@ def date_emission_retenue(ancienne: "Preparation | None", mois: str) -> date | N
 DATE_PAR_DEFAUT = "defaut"
 
 
+def date_emission_du_mois(profil: "Profil", mois: str) -> date | None:
+    """La date d'émission choisie pour le mois, lue sur sa préparation écrite, ou `None` (F-75).
+
+    Pour les recalculs de `valider` et du recontrôle d'`emettre` : ils refont la préparation à partir des
+    entrées et doivent reprendre la même date, sinon l'aperçu validé ne correspond plus.
+    """
+    try:
+        return date_emission_retenue(lire_preparation(profil, mois), mois)
+    except (PreparationIllisible, OSError, ValueError):
+        return None
+
+
 def _annee_mois(mois: str) -> tuple[int, int]:
     debut, _ = chemins.mois_valide(mois)
     return debut.year, debut.month

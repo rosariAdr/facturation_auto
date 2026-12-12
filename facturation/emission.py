@@ -1349,7 +1349,8 @@ class _Emission:
             if self.recontrole:
                 entrees = prp.charger_entrees(self.profil, self.mois, contenu_ics=self.contenu_ics)
                 recalculee = prp.preparer(entite=self.profil.entite, mois=self.mois, entrees=entrees,
-                                          prefixe=self.profil.prefixe_facture, maintenant=self.maintenant)
+                                          prefixe=self.profil.prefixe_facture, maintenant=self.maintenant,
+                                          date_emission=prp.date_emission_du_mois(self.profil, self.mois))
                 self._recalcules = {b.identifiant: b for b in recalculee.brouillons}
             else:
                 entrees = prp.charger_entrees(self.profil, self.mois, contenu_ics=_ICS_VIDE)
