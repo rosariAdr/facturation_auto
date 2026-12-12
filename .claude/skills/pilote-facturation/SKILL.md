@@ -49,6 +49,9 @@ facturation registre --json > registre.json
 ```
 
 - `preparer` rend 3 tant qu'il reste une action « À FAIRE » : ce n'est pas une erreur.
+- Date d'émission (F-75) : par défaut le 1er du mois suivant. Si l'utilisateur demande une autre date,
+  `facturation preparer --mois AAAA-MM --date-emission JJ/MM/AAAA --json` ; elle se garde aux
+  préparations suivantes du mois, et `--date-emission defaut` y revient. Ne jamais la choisir seul.
 - Dans `prep.json`, relever `a_faire`, `a_classer`, les `blocages` et `avertissements` de chaque
   brouillon, `ecoles_sans_regle`, `ecoles_non_preparees`, `deja_emises`.
 - `questions.json` porte la file à classer (`creneaux`, avec `cle_seance` et `candidats`) et toutes

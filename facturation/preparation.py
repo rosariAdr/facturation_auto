@@ -516,6 +516,41 @@ def date_emission_par_defaut(mois: str) -> date:
     return fin + timedelta(days=1)
 
 
+def date_emission_valide(mois: str, choisie: date) -> date:
+    """Contrôle une date d'émission choisie (F-75) : pas avant le premier jour du mois préparé.
+
+    Une facture du mois peut être datée avant la fin du mois (dernières séances à venir, recontrôlées
+    avant envoi, F-23), jamais d'un mois antérieur.
+
+    Raises:
+        ValueError: date avant le premier jour du mois (le message cite les deux dates).
+    """
+    debut, _ = chemins.mois_valide(mois)
+    if choisie < debut:
+        raise ValueError(f"date d'émission {choisie.strftime('%d/%m/%Y')} antérieure au mois préparé "
+                         f"(à partir du {debut.strftime('%d/%m/%Y')})")
+    return choisie
+
+
+def date_emission_retenue(ancienne: "Preparation | None", mois: str) -> date | None:
+    """La date d'émission choisie lors de la préparation précédente du mois, ou `None` (F-75).
+
+    Une date choisie (`preparer --date-emission`) se garde d'une préparation à l'autre, celle de la
+    tâche du 20 comprise, tant qu'on n'en choisit pas une autre ou `--date-emission defaut`. Elle se lit
+    sur les brouillons de l'ancienne préparation : une seule date, différente du 1er du mois suivant.
+    """
+    if ancienne is None or ancienne.mois != mois:
+        return None
+    dates = {b.date_emission for b in ancienne.brouillons}
+    if len(dates) != 1:
+        return None
+    (seule,) = dates
+    return None if seule == date_emission_par_defaut(mois) else seule
+
+
+DATE_PAR_DEFAUT = "defaut"
+
+
 def _annee_mois(mois: str) -> tuple[int, int]:
     debut, _ = chemins.mois_valide(mois)
     return debut.year, debut.month
@@ -1176,7 +1211,7 @@ class _Resultat:
 def _construire(groupe: _Groupe, *, entite: str, mois: str, entrees: EntreesPreparation, decisions: _Decisions,
                 maintenant: datetime, a_classer: Sequence[SeanceAClasser], exclues: Sequence[SeanceExclue],
                 ignorer_numero: str | None = None, cles_pieces: Mapping[str, set[str]] | None = None,
-                orphelines: Sequence[PieceEmission] = ()) -> _Resultat:
+                orphelines: Sequence[PieceEmission] = (), date_emission: date | None = None) -> _Resultat:
     """Brouillon d'un groupe (sans numéro probable ni empreinte), après l'anti-doublon.
 
     `cles_pieces` : `cle_seance` de chaque pièce engagée de l'école. Une séance d'une autre pièce que
@@ -1255,7 +1290,7 @@ def _construire(groupe: _Groupe, *, entite: str, mois: str, entrees: EntreesPrep
             "une facture complémentaire automatique (Q-D3)"
         )
 
-    date_emission = date_emission_par_defaut(mois)
+    date_emission = date_emission or date_emission_par_defaut(mois)
     echeance: date | None
     try:
         echeance = fmt.calculer_echeance(date_emission, echeance_selon_regle(date_emission, regle.delai_paiement))
@@ -1375,8 +1410,12 @@ def _gardes_de_l_ecole(resultats: list[_Resultat]) -> None:
 
 
 def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: str, maintenant: datetime,
-             ecoles: Sequence[str] | None = None, lot: str = LOT_PAR_DEFAUT) -> Preparation:
+             ecoles: Sequence[str] | None = None, lot: str = LOT_PAR_DEFAUT,
+             date_emission: date | None = None) -> Preparation:
     """Brouillons du mois à partir des entrées ; fonction pure et déterministe.
+
+    `date_emission` : date d'émission choisie pour tous les brouillons du mois (F-75) ; `None` = le 1er
+    du mois suivant (ADR027). Elle doit tomber dans le mois préparé ou après (`date_emission_valide`).
 
     Raises:
         ValueError: mois invalide ; école de `ecoles` inconnue ou hors du lot ; ligne de
@@ -1384,6 +1423,8 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
             `classer` inapplicable (école inconnue) renvoie seulement sa séance dans la file à classer.
     """
     debut_mois, fin_mois = chemins.mois_valide(mois)
+    if date_emission is not None:
+        date_emission_valide(mois, date_emission)
     annee, numero = debut_mois.year, debut_mois.month
     lu = entrees.master
     decisions = _Decisions.depuis(entrees.decisions)
@@ -1486,7 +1527,7 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
         for groupe in groupes:
             piece = engagees.get(groupe.identifiant)
             commun = dict(entite=entite, mois=mois, entrees=entrees, decisions=decisions, maintenant=maintenant,
-                          a_classer=a_classer, exclues=exclues, cles_pieces=cles_pieces)
+                          a_classer=a_classer, exclues=exclues, cles_pieces=cles_pieces, date_emission=date_emission)
             if piece is None:
                 resultat = _construire(groupe, orphelines=orphelines, **commun)
                 deja_facturees += resultat.deja
@@ -2450,16 +2491,23 @@ def _fusionner(partielle: Preparation, ancienne: Preparation | None, selection: 
 
 
 def _lancer_sous_verrou(profil: "Profil", mois: str, *, contenu_ics: bytes | None, maintenant: datetime,
-                        ecoles: Sequence[str] | None, poste: str) -> Preparation:
+                        ecoles: Sequence[str] | None, poste: str,
+                        date_emission: "date | str | None" = None) -> Preparation:
     chemin_journal = chemins.journal_mois(profil, mois)
     try:
-        entrees = charger_entrees(profil, mois, contenu_ics=contenu_ics, ecoles=ecoles, numeros_du_plan=True)
-        nouvelle = preparer(entite=profil.entite, mois=mois, entrees=entrees, prefixe=profil.prefixe_facture,
-                            maintenant=maintenant, ecoles=ecoles)
         try:
             ancienne = lire_preparation(profil, mois)
         except PreparationIllisible:
             ancienne = None  # regénérée ; l'ancienne est rangée dans historique/
+        if date_emission == DATE_PAR_DEFAUT:
+            choisie = None
+        elif date_emission is None:
+            choisie = date_emission_retenue(ancienne, mois)
+        else:
+            choisie = date_emission
+        entrees = charger_entrees(profil, mois, contenu_ics=contenu_ics, ecoles=ecoles, numeros_du_plan=True)
+        nouvelle = preparer(entite=profil.entite, mois=mois, entrees=entrees, prefixe=profil.prefixe_facture,
+                            maintenant=maintenant, ecoles=ecoles, date_emission=choisie)
         selection = _codes_selectionnes(ecoles)
         if selection is not None:
             nouvelle = _fusionner(nouvelle, ancienne, selection)
@@ -2490,8 +2538,12 @@ def _lancer_sous_verrou(profil: "Profil", mois: str, *, contenu_ics: bytes | Non
 
 
 def lancer_preparation(profil: "Profil", mois: str, *, contenu_ics: bytes | None = None,
-                       maintenant: datetime | None = None, ecoles: Sequence[str] | None = None) -> Preparation:
+                       maintenant: datetime | None = None, ecoles: Sequence[str] | None = None,
+                       date_emission: "date | str | None" = None) -> Preparation:
     """Prépare le mois sous le verrou d'entité et écrit les sorties du mois (aucune écriture dans le MASTER).
+
+    `date_emission` (F-75) : une date choisie pour tous les brouillons ; `DATE_PAR_DEFAUT` (« defaut »)
+    revient au 1er du mois suivant ; `None` garde la date choisie à la préparation précédente du mois.
 
     En cas d'échec (agenda, MASTER, règles, verrou, disque, journal…), l'événement `preparation` /
     `échec` est ajouté au journal du mois (message masqué) et la préparation précédente reste
@@ -2511,6 +2563,13 @@ def lancer_preparation(profil: "Profil", mois: str, *, contenu_ics: bytes | None
         raise PreparationImpossible(str(exc)) from exc
     if ecoles is not None and not _codes_selectionnes(ecoles):
         raise PreparationImpossible("aucune école donnée : indiquez au moins un code (ex. --ecoles ABC,ECO)")
+    if isinstance(date_emission, date):
+        try:
+            date_emission_valide(mois, date_emission)
+        except ValueError as exc:
+            raise PreparationImpossible(str(exc)) from exc
+    elif date_emission not in (None, DATE_PAR_DEFAUT):
+        raise PreparationImpossible(f"date d'émission {date_emission!r} : une date ou « {DATE_PAR_DEFAUT} » attendue")
     if not Path(profil.racine).is_dir():
         raise PreparationImpossible(
             f"dossier de données introuvable : {profil.racine} ; si c'est un lecteur Google Drive, vérifiez qu'il "
@@ -2528,6 +2587,6 @@ def lancer_preparation(profil: "Profil", mois: str, *, contenu_ics: bytes | None
     try:
         with master.verrou_ecriture(profil.master, poste=poste):
             return _lancer_sous_verrou(profil, mois, contenu_ics=contenu_ics, maintenant=maintenant,
-                                       ecoles=ecoles, poste=poste)
+                                       ecoles=ecoles, poste=poste, date_emission=date_emission)
     except (MasterVerrouille, OSError) as exc:  # le verrou n'a pas pu être posé
         raise PreparationImpossible(f"préparation impossible : {exc}") from exc
