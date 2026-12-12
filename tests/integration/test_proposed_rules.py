@@ -4,8 +4,9 @@ Données fictives du jeu standard (`tests.aide_preparation`, mois 2026-12, écol
 `SRG`) ; le « LLM » est remplacé par un fichier de propositions fixe, tiré d'un contrat d'essai fictif
 (`tests/fixtures/contrat_fictif.txt`). Critères : chaque école a une fiche proposée, chaque ligne cite
 sa pièce ; en cas de conflit le bon de commande fait foi et l'écart est signalé ; rien n'est écrit sous
-0,90, ni ce qui change un montant d'un brouillon, ni un taux, sans l'accord d'Adrian ; sauvegarde
-datée et journal à chaque écriture.
+0,90, ni ce qui change un montant d'un brouillon, ni un taux existant modifié, ni un taux tiré d'une
+autre pièce qu'un contrat ou un bon de commande, sans l'accord d'Adrian (ADR042) ; sauvegarde datée et
+journal à chaque écriture.
 """
 
 from __future__ import annotations
@@ -118,9 +119,9 @@ def _par_id(rapport: dict) -> dict[str, dict]:
 
 def test_t_rgp_01_contrat_essai_bonne_proposition_et_application(poste, capsys):
     """T-RGP-01 — Le contrat d'essai fictif donne la fiche école attendue (école, règles, tarif,
-    correspondance), chaque ligne citant sa pièce ; l'aperçu ne change aucun montant ; à --oui, l'école
-    et ses règles (≥ 0,90) sont écrites avec sauvegarde datée et journal, le taux et la correspondance
-    qui en dépend attendent Adrian (code 7)."""
+    correspondance), chaque ligne citant sa pièce ; l'aperçu ne change aucun montant ; à --oui, tout est
+    écrit (≥ 0,90) avec une sauvegarde datée et le journal : le taux nouveau, cité dans le contrat, suit
+    le seuil comme les autres lignes (ADR042, 11/12/2026), et la correspondance qui le cite avec lui."""
     p, _ = poste
     contrat = CONTRAT.read_text(encoding="utf-8")
     fichier = json.loads(PROPOSITIONS_CONTRAT.read_text(encoding="utf-8"))
@@ -131,18 +132,15 @@ def test_t_rgp_01_contrat_essai_bonne_proposition_et_application(poste, capsys):
     octets = p.master.read_bytes()
 
     code, apercu = _proposer(capsys, poste, PROPOSITIONS_CONTRAT, "--dry-run")
-    assert code == 7
-    assert (apercu["a_appliquer"], apercu["a_demander"], apercu["refusees"]) == (["P1", "P2"], ["P3", "P4"], [])
+    assert code == 0
+    assert (apercu["a_appliquer"], apercu["a_demander"], apercu["refusees"]) == (["P1", "P2", "P3", "P4"], [], [])
     assert apercu["apercu"]["montant_change"] is False
     assert p.master.read_bytes() == octets and not _sauvegardes(p)
 
     code, rapport = _proposer(capsys, poste, PROPOSITIONS_CONTRAT, "--oui")
-    assert code == 7
-    assert rapport["appliquees"] == ["P1", "P2"] and rapport["a_demander"] == ["P3", "P4"]
-    propositions = _par_id(rapport)
-    assert any("taux" in m for m in propositions["P3"]["motifs"])
-    assert any("P3" in m for m in propositions["P4"]["motifs"])
-    assert len(rapport["questions"]) == 2 and rapport["questions"][0].startswith("P3")
+    assert code == 0
+    assert rapport["appliquees"] == ["P1", "P2", "P3", "P4"] and rapport["a_demander"] == []
+    assert rapport["questions"] == []
 
     sauvegardes = _sauvegardes(p)
     assert len(sauvegardes) == 1 and sauvegardes[0].read_bytes() == octets
@@ -151,10 +149,10 @@ def test_t_rgp_01_contrat_essai_bonne_proposition_et_application(poste, capsys):
         e for e in lu.ecoles if e.get("Code facturation") == "NOU").items()
     regle = next(r for r in lu.regles_facturation if r.get("École") == "NOU")
     assert (regle["N° de contrat"], regle["Délai de paiement"]) == ("CTR-FICTIF-0042", "30 jours fin de mois")
-    assert not any(t.get("École") == "NOU" for t in lu.tarifs)
-    assert not any(c.get("Clé") == "#NOU-M2-DATA" for c in lu.correspondances)
+    assert any(t.get("École") == "NOU" for t in lu.tarifs)
+    assert any(c.get("Clé") == "#NOU-M2-DATA" for c in lu.correspondances)
     evenements = _evenements(p)
-    assert [e["proposition"] for e in evenements] == ["P1", "P2"]
+    assert [e["proposition"] for e in evenements] == ["P1", "P2", "P3", "P4"]
     assert all(e["source"]["reference"] == "contrat_fictif_CTR-FICTIF-0042.pdf" for e in evenements)
     assert evenements[0]["confiance"] == 0.97 and evenements[0]["modele"] == MODELE
     assert evenements[0]["sauvegarde"].startswith(master.DOSSIER_SAUVEGARDES)
@@ -391,3 +389,27 @@ def test_t_rgp_14_ecole_inconnue_refusee(poste, tmp_path, capsys):
     code, rapport = _proposer(capsys, poste, fichier, "--oui")
     assert code == 1 and "inconnue" in rapport["refusees"][0]["motif"]
     assert p.master.read_bytes() == octets
+
+
+@pytest.mark.parametrize("type_piece, ecrit", [
+    ("contrat", True), ("bon_de_commande", True), ("mail", False), ("facture_passee", False),
+])
+def test_t_rgp_15_taux_nouveau_seul_si_cite_dans_un_contrat_ou_un_bon(poste, tmp_path, capsys, type_piece, ecrit):
+    """T-RGP-15 — Un taux nouveau (ligne de `Tarifs` ajoutée), à 0,95, sans conflit et sans montant de
+    brouillon changé, s'écrit seul s'il est cité dans un contrat ou un bon de commande ; tiré d'un mail ou
+    d'une facture passée, il attend Adrian (ADR042, décision du 11/12/2026)."""
+    p, _ = poste
+    fichier = json.loads(PROPOSITIONS_CONTRAT.read_text(encoding="utf-8"))
+    ecole, tarif = (copy.deepcopy(x) for x in fichier["propositions"] if x["id"] in ("P1", "P3"))
+    tarif["source"]["type"] = type_piece
+    octets = p.master.read_bytes()
+    code, rapport = _proposer(capsys, poste, _fichier(tmp_path, [ecole, tarif]), "--oui")
+    lu = master.lire_master(p.master)
+    if ecrit:
+        assert code == 0 and rapport["appliquees"] == ["P1", "P3"]
+        assert any(t.get("École") == "NOU" and t.get("Taux HT/h") == 55 for t in lu.tarifs)
+    else:
+        assert code == 7 and rapport["appliquees"] == ["P1"] and rapport["a_demander"] == ["P3"]
+        assert any("seul un contrat ou un bon de commande" in m for m in _par_id(rapport)["P3"]["motifs"])
+        assert not any(t.get("École") == "NOU" for t in lu.tarifs)
+    assert len(_sauvegardes(p)) == 1 and _sauvegardes(p)[0].read_bytes() == octets

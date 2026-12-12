@@ -35,7 +35,9 @@ def test_f68_proprietes_exactement_les_colonnes_de_la_base():
     proprietes = registry_sync.notion_properties(_ligne(), entite="ROSARI", aujourd_hui=AUJOURD_HUI)
     assert tuple(proprietes) == registry_sync.NOTION_COLUMNS == (
         "N° facture", "Entité", "École", "Mois facturé", "Date d'émission", "Échéance", "Montant TTC", "Statut",
-        "Date d'envoi", "Date de paiement", "Recopié le")
+        "Date d'envoi", "Date de paiement", "Recopié le", "Empreinte")
+    empreinte = proprietes.pop("Empreinte")
+    assert len(empreinte) == 64 and empreinte == registry_sync.row_fingerprint(proprietes)
     assert proprietes == {
         "N° facture": "R_ABC001", "Entité": "ROSARI", "École": "ABC", "Mois facturé": "2026-11",
         "Date d'émission": "2026-12-01", "Échéance": "2027-01-15", "Montant TTC": 123.4, "Statut": "émise",
@@ -127,3 +129,14 @@ def test_f68_une_ligne_par_facture_dans_l_ordre():
     rangees = registry_sync.notion_rows(lignes, entite="KAUR", aujourd_hui=AUJOURD_HUI)
     assert [r["cle"] for r in rangees] == ["R_ABC001", "R_ECO001"]
     assert {r["proprietes"]["Entité"] for r in rangees} == {"KAUR"}
+
+
+def test_f68_colonne_empreinte_egale_a_l_empreinte_de_la_ligne():
+    """La propriété `Empreinte` (validée le 11/12/2026) vaut `empreinte` et n'entre pas dans son propre calcul."""
+    ligne = registry_sync.notion_rows([_ligne()], entite="ROSARI", aujourd_hui=AUJOURD_HUI)[0]
+    assert ligne["proprietes"]["Empreinte"] == ligne["empreinte"]
+    sans = {k: v for k, v in ligne["proprietes"].items() if k != "Empreinte"}
+    assert registry_sync.row_fingerprint(sans) == registry_sync.row_fingerprint(ligne["proprietes"])
+    autre = registry_sync.notion_rows([_ligne(total_ht=Decimal("123.41"))], entite="ROSARI",
+                                      aujourd_hui=AUJOURD_HUI)[0]
+    assert autre["proprietes"]["Empreinte"] != ligne["proprietes"]["Empreinte"]

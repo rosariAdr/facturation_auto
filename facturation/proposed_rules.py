@@ -22,8 +22,11 @@ Trois temps, rien n'est écrit avant le troisième :
    absente ou ambiguë (`modifier`), déjà présente (`ajouter`), si elle vise une formule, si elle est
    sans effet, ou si l'école ou la clé tarif qu'elle cite n'existent ni au MASTER ni dans le fichier.
    Une seule proposition refusée suffit : rien n'est écrit. Elle note aussi ce qui revient toujours à
-   Adrian, quelle que soit la confiance : un taux ou un montant écrit (une ligne de `Tarifs`, un
-   `Montant HT` de `Devis`), donc toute modification d'un taux existant, et tout conflit entre pièces.
+   Adrian, quelle que soit la confiance : la modification d'un taux ou d'un montant existant (écart
+   entre ce qui est posé au MASTER et la pièce : le contrat prime, Adrian tranche), un taux nouveau
+   tiré d'une autre pièce qu'un contrat ou un bon de commande, un `Montant HT` de `Devis`, et tout
+   conflit entre pièces. Un taux nouveau (ligne de `Tarifs` ajoutée) cité dans un contrat ou un bon
+   de commande suit le seuil comme les autres lignes (ADR042, décision d'Adrian du 11/12/2026).
 3. `simulate` : sur une copie du dossier de l'entité (mécanique du rejeu, `rejeu._copier_entite`),
    le mois est préparé avant, puis après chaque proposition (avec celles dont elle dépend), puis
    après toutes ; chaque brouillon dit si un montant change. `classify` en tire les propositions à
@@ -74,7 +77,9 @@ DEFAULT_THRESHOLD = SEUIL_CONFIANCE
 ADD, MODIFY = "ajouter", "modifier"
 ACTIONS = (ADD, MODIFY)
 PURCHASE_ORDER = "bon_de_commande"
-SOURCE_TYPES = ("contrat", PURCHASE_ORDER, "mail", "facture_passee")
+CONTRACT = "contrat"
+SOURCE_TYPES = (CONTRACT, PURCHASE_ORDER, "mail", "facture_passee")
+RATE_SOURCES = (CONTRACT, PURCHASE_ORDER)   # pièces dont un taux nouveau suit le seuil (ADR042)
 MAX_EXCERPT = 800
 JOURNAL_EVENT = "regle_proposee"
 
@@ -104,7 +109,7 @@ class SheetSpec:
     required: tuple[str, ...] = ()           # colonnes exigées pour `ajouter`
     numbers: tuple[str, ...] = ()            # nombres JSON strictement positifs
     dates: tuple[str, ...] = ()              # « AAAA-MM-JJ »
-    money: tuple[str, ...] = ()              # taux ou montant : toujours à Adrian
+    money: tuple[str, ...] = ()              # taux ou montant : à Adrian, sauf taux nouveau d'un contrat (ADR042)
     quoted: tuple[str, ...] = ()             # valeur à lire dans l'extrait de la pièce
     schools: tuple[str, ...] = ("École",)    # colonnes qui désignent une école (code ou libellé)
     optional_key: tuple[str, ...] = ()       # colonnes de clé qui peuvent rester vides (« »)
@@ -709,10 +714,9 @@ def examine(profil: "Profil", document: ProposalFile, *, threshold: float = DEFA
             p = r.proposal
             if p.confidence < threshold:
                 r.reasons.append(f"confiance {p.confidence:.2f} sous le seuil {threshold:.2f}".replace(".", ","))
-            argent = [c for c in p.spec.money if c in p.values]
-            if argent:
-                quoi = "modifie un taux ou un montant existant" if p.action == MODIFY else "écrit un taux ou un montant"
-                r.reasons.append(f"{quoi} ({', '.join(argent)}) : toujours soumis à Adrian (ADR040)")
+            motif = _money_reason(p)
+            if motif:
+                r.reasons.append(motif)
             r.conflicts, motifs = _conflict_report(p)
             r.reasons += motifs
     finally:
@@ -724,6 +728,31 @@ def examine(profil: "Profil", document: ProposalFile, *, threshold: float = DEFA
             if d.status == REFUSED and r.status != REFUSED:
                 r.status, r.refusal = REFUSED, f"dépend de la proposition {dep}, refusée"
     return reviews
+
+
+def new_rate_from_contract(p: Proposal) -> bool:
+    """Un taux nouveau cité dans un contrat ou un bon de commande : il suit le seuil (ADR042).
+
+    Ligne de `Tarifs` ajoutée (aucun taux posé à remplacer), pièce de type contrat ou bon de commande ;
+    le taux se lit dans l'extrait (contrôlé à la lecture du fichier). Le reste des garde-fous ne change
+    pas : confiance, conflits entre pièces, aucun montant des brouillons changé.
+    """
+    return p.sheet == RATES and p.action == ADD and str(p.source.get("type", "")) in RATE_SOURCES
+
+
+def _money_reason(p: Proposal) -> str:
+    """Le motif « à demander » d'une proposition qui écrit un taux ou un montant, ou « » si aucun."""
+    argent = [c for c in p.spec.money if c in p.values]
+    if not argent or new_rate_from_contract(p):
+        return ""
+    colonnes = ", ".join(argent)
+    if p.action == MODIFY:
+        return (f"modifie un taux ou un montant existant ({colonnes}) : écart entre le MASTER et la pièce, "
+                "le contrat prime mais Adrian tranche (ADR042)")
+    if p.sheet == RATES:
+        return (f"écrit un taux ({colonnes}) tiré d'une pièce « {p.source.get('type')} » : seul un contrat ou "
+                "un bon de commande permet de l'écrire sans Adrian (ADR042)")
+    return f"écrit un montant ({colonnes}) : toujours soumis à Adrian (ADR040)"
 
 
 def _examine_one(r: Review, lu: master.Master, wb: Any, entetes: Mapping[str, list[str]],
