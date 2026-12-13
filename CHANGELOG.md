@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-13
+
+Première version livrée : socle (lot 0), facturation du mois de bout en bout (lot 1) et début du lot 2 (page de suivi, brouillons de mail, règles proposées, rejeu).
+
 ### Process (11/12/2026, ADR041)
 - Le contrôle des conventions refuse aussi un commit dont l'auteur ou le committer est l'outil (« Claude », `noreply@anthropic.com`) : GitHub en tire un trailer `Co-authored-by` au squash, comme pour la fusion de #55. Identité des commits et ouverture des PR depuis le poste : CONTRIBUTING §3.
 - `CONTRIBUTING.md` : méthode de travail (branches `type/F-xx-quelques-mots`, Conventional Commits, tickets avec taille et maturité, DoD par type, règle MASTER et profil, porte, PR, release `0.X` par lot avec grille de recette, déploiement). `AGENTS.md` réduit aux règles des agents et aux non négociables ; `.claude/CLAUDE.md` versionné importe les deux.
@@ -189,9 +193,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - ADR040 : le LLM fait la jonction, le code calcule (amende ADR012) ; appli .exe abandonnée (ADR020 remplacé, ADR032 en partie), tests Playwright recentrés sur la page de suivi et le bout en bout ; `AGENTS.md` §7 ; `ROADMAP.md` : lot 2 renommé « Jonction LLM », F-30 abandonné, F-33 recentré, nouvelles fonctionnalités F-43, F-53, F-54 et F-60 à F-68.
 - `references/ADR_NA.md` : les décisions entièrement remplacées (NA_ADR008, 009, 017, 020, 022, 024) sortent de `ADR.md`, avec leur numéro d'origine et un renvoi vers celle qui les remplace ; `ADR.md` ne garde que les décisions en vigueur.
 
-## [0.2.0.dev0] — lot 0, socle (en cours)
-
-### Ajouté
+### Ajouté (lot 0)
 - Paquet Python installable `facturation-auto` (`pyproject.toml`) et commande `facturation`.
 - Profil par utilisateur en TOML hors dépôt (`facturation/config.py`) : entité, agenda, racine de données, lancement (25 du mois par défaut), moteur PDF ; validation champ par champ.
 - `facturation profil init`, `facturation profil chemin`, `facturation profil verifier` (contrôles de l'installation, sans écriture).
@@ -201,16 +203,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 - Intégration continue GitHub Actions (Windows et Ubuntu).
 - `examples/profil_exemple.toml`, `CHANGELOG.md`.
 
-### Modifié
+### Modifié (lot 0)
 - Clonage du gabarit plus rapide : chacun des ~60 styles distincts n'est posé qu'une fois au lieu de l'être pour chacune des ~26 800 cellules stylées. Écriture d'une facture : 5,4 s → 1,3 s sur la machine de référence.
 - `pcf_format.py` déplacé dans le paquet `facturation/` ; entités non limitées à ROSARI/KAUR ; gabarit standard commun `PCF_facture_standard.xlsx` (ADR015), gabarit propre à une entité prioritaire s'il existe.
 - Scripts `nouvelle_facture.py` et `check_coherence.py` : option `--profil`, racine résolue depuis le profil.
 
-### Retiré
+### Retiré (lot 0)
 - `scripts/test_pcf_format.py`, remplacé par `tests/regression/test_format.py`.
 - `requirements.txt`, remplacé par `pyproject.toml`.
 
-### Connu
+### Connu (lot 0)
 - T-FMT-07 (xfail strict) : formats perdus après la 7e séance, mentions légales en page 2 — correction prévue en F-18 (lot 1).
 
 ## [0.1.0] — 24/09/2026
