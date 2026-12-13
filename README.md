@@ -2,7 +2,7 @@
 
 Factures mensuelles d'un formateur indépendant, à partir de son agenda de cours, des tarifs de chaque école et d'un gabarit de facture XLSX. Un module Python force les invariants du gabarit, et un protocole garde les validations humaines (PCF).
 
-> **État au 02/12/2026** : v0.2 en développement (refonte v2). Le lot 0 (socle) est livré. Le code du lot 1 est fusionné sur `dev` : lecture de l'agenda, préparation et aperçus du mois, validation et émission avec reprise, audit, registre, signalements, tâche planifiée. Avant un premier mois réel restent les règles du MASTER (F-21) et les correctifs issus des recettes sur copie (F-13b, F-26 à F-29). Lots et critères : [references/ROADMAP.md](references/ROADMAP.md). Ordre de travail : [references/PLAN_ATTAQUE.md](references/PLAN_ATTAQUE.md). Décisions : [references/ADR.md](references/ADR.md).
+> **État au 13/12/2026** : v0.2.0. Les lots 0 (socle) et 1 (facturation du mois de bout en bout) sont livrés, avec le début du lot 2 (page de suivi, brouillons de mail, règles proposées, rejeu). Recette : [references/RECETTE.md](references/RECETTE.md). Lots et critères : [references/ROADMAP.md](references/ROADMAP.md). Ordre de travail : [references/PLAN_ATTAQUE.md](references/PLAN_ATTAQUE.md). Décisions : [references/ADR.md](references/ADR.md).
 
 ## Ce que l'outil fait aujourd'hui
 
