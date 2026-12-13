@@ -175,7 +175,7 @@ Décidé (F-65) : `Devis` reste hors du contrôle des formules de `profil verifi
 |---|---|
 | École | Code de l'école |
 | Statut lot | `Lot 1`, `Plus tard` ou `Hors facturation`, porté par chaque ligne (chaque contrat) : le périmètre d'un lot est lu ici ; vide, la ligne n'est dans aucun lot |
-| Rythme | `mensuel` (défaut), `fin de module`, ou `cycle`. Une école en `fin de module` n'est pas préparée par l'outil : elle est listée « à préparer à la main » |
+| Rythme | `mensuel` (défaut), `fin de module`, ou `cycle`. En `fin de module` (F-76), un module est l'ensemble des séances du contrat de la ligne : la colonne « N° de contrat » est alors obligatoire (sinon l'école est « à préparer à la main »), et la « Réf. contrat » des lignes de Tarifs rattache les séances au module (une école d'une seule ligne y range aussi ses séances sans « Réf. contrat »). La facture part le mois de la dernière séance du module et couvre le module entier ; avant, le module est montré « en cours » et rien n'est facturé |
 | Début de cycle | Jour du mois où commence le cycle de l'école, de 2 à 28, exigé si `cycle` |
 | Date limite d'envoi | Jour du mois et heure limites fixés par l'école, s'il y en a (texte libre, ex. « 15 à 12 h ») |
 | Délai de paiement | Délai du contrat ou de l'école : vide = date d'émission + 30 jours (ADR030) ; `N jours` ; `fin de mois` ; `N jours fin de mois` = date d'émission + N jours, puis fin de ce mois-là ; `le J du mois suivant` = jour J du mois qui suit l'émission (ramené au dernier jour d'un mois plus court) ; N au plus 365, J de 1 à 31 |

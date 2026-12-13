@@ -89,5 +89,8 @@ def preparation(preparation, *, etats: Mapping[str, str], taches: Sequence[str],
                     for e in preparation.exclues],
         "ecoles_sans_regle": list(preparation.ecoles_sans_regle),
         "ecoles_non_preparees": [{"ecole": e.ecole, "raison": e.raison} for e in preparation.ecoles_non_preparees],
+        "modules_in_progress": [{"school": m.school, "contract": m.contract, "first_session": m.first_session,
+                                 "last_session": m.last_session, "sessions": m.sessions}
+                                for m in preparation.modules_in_progress],
         "deja_emises": [{"identifiant": i, "n_facture": n, "change": c} for i, n, c in preparation.deja_emises],
     }
