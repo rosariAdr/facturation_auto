@@ -45,6 +45,21 @@ ATTRIBUTION_PATTERNS = (
 )
 
 
+# Commits fusionnés sur dev le 11/12/2026, avant ce contrôle : l'historique de dev ne se réécrit pas.
+# Exemptés avec l'accord d'Adrian (13/12/2026). Liste fermée, rien ne s'y ajoute.
+COMMITS_BEFORE_CHECK = {
+    "906d7be6d0af372a81ca35293c66e69c81f2cee2",
+    "ec38bc84946969e20104d5e1b5c42870b0d4ca21",
+    "369661c8a8365647039e814abd4d28e6f8e4a0d2",
+    "9f2e849deca1cbe299b12340bf5d9c5e455d8c3e",
+    "b27c470b35181b6ee9e6290ed178981bbe3eb6d2",
+    "2e14459f97ec50cf1bfb8aeaefda3160507ae1ba",
+    "394e91565f6657412549822b784e0597970d9885",
+    "979b146d1ccf8d21be9f806e52625112e7293c35",
+    "e797784b9c891d7e9d75e258fb498bb95f2695a4",
+}
+
+
 def check_branch(name: str) -> list[str]:
     if name in ALLOWED_BRANCHES or BRANCH_RE.match(name):
         return []
@@ -107,7 +122,7 @@ def commit_identities(commit_range: str) -> list[tuple[str, list[str]]]:
 
 def commit_messages(commit_range: str) -> list[tuple[str, str]]:
     sortie = subprocess.run(
-        ["git", "log", "--format=%h%x00%B%x1e", commit_range],
+        ["git", "log", "--format=%H%x00%B%x1e", commit_range],
         check=True,
         capture_output=True,
         text=True,
@@ -118,7 +133,8 @@ def commit_messages(commit_range: str) -> list[tuple[str, str]]:
         bloc = bloc.strip("\n")
         if bloc:
             sha, _, message = bloc.partition("\x00")
-            commits.append((sha, message))
+            if sha not in COMMITS_BEFORE_CHECK:
+                commits.append((sha[:7], message))
     return commits
 
 

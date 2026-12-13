@@ -9,6 +9,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 Première version livrée : socle (lot 0), facturation du mois de bout en bout (lot 1) et début du lot 2 (page de suivi, brouillons de mail, règles proposées, rejeu).
 
 ### Process (11/12/2026, ADR041)
+- Contrôle des conventions : les 9 commits fusionnés sur `dev` avant ce contrôle sont exemptés par leur hash (liste fermée, accord d'Adrian du 13/12/2026), pour que la PR de release passe sans réécrire l'historique.
 - Le contrôle des conventions refuse aussi un commit dont l'auteur ou le committer est l'outil (« Claude », `noreply@anthropic.com`) : GitHub en tire un trailer `Co-authored-by` au squash, comme pour la fusion de #55. Identité des commits et ouverture des PR depuis le poste : CONTRIBUTING §3.
 - `CONTRIBUTING.md` : méthode de travail (branches `type/F-xx-quelques-mots`, Conventional Commits, tickets avec taille et maturité, DoD par type, règle MASTER et profil, porte, PR, release `0.X` par lot avec grille de recette, déploiement). `AGENTS.md` réduit aux règles des agents et aux non négociables ; `.claude/CLAUDE.md` versionné importe les deux.
 - Aucune attribution d'outil dans les commits et les PR : `scripts/check_conventions.py` et job `conventions` de la CI (attribution, titre de PR, nom de branche) ; modèle de PR `.github/pull_request_template.md`.
