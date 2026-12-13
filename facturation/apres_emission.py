@@ -240,7 +240,8 @@ def _classees(seances: Sequence[Seance], lu: Master, par_decision: Mapping[str, 
         cle = chemins.cle_seance(s)
         if cle in par_decision:
             try:
-                index.setdefault(cle, prp._classee_par_decision(s, par_decision[cle], lu.ecoles))
+                index.setdefault(cle, prp._classee_par_decision(
+                    s, par_decision[cle], lu.ecoles, regles_facturation=lu.regles_facturation))
             except ValueError:
                 pass  # décision inapplicable : la préparation renvoie la séance à classer
         elif id(s) in reconnues:

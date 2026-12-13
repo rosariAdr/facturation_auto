@@ -1,4 +1,4 @@
-"""Mode d'heures « tranches » de bout en bout (F-13b, ADR037 D3, ADR039 ; banque : T-TRA-17, 18 et 20).
+"""Mode d'heures « tranches » de bout en bout (F-13b, ADR037 D3, ADR039 ; banque : T-TRA-17, 18, 20, et T-TRA-22 à 25 pour F-77).
 
 Préparation du mois, recontrôle après émission et deux MASTER (ROSARI et KAUR) sur une racine de
 données fictive créée dans `tmp_path` ; agenda .ics fictif injecté, aucun accès réseau. Les tests
@@ -108,3 +108,124 @@ def test_t_tra_17_recontrole_compte_en_tranches(tmp_path):
         if ligne["Clé"] == "#ABC-M1-STATS":
             ligne["Mode heures"] = "tranches"
     assert sig.detecter(p, [sig.HIST_1, sig.HIST_2], entrees=entrees) == []
+
+
+# ──────────────────────────────────────────────────────────────────────
+# F-77 — séance classée à la main ou par un fichier de décisions dans une école en tranches
+# ──────────────────────────────────────────────────────────────────────
+
+
+def _cli_json(capsys, *arguments: str) -> tuple[int, dict]:
+    import json
+
+    from facturation import cli
+
+    try:
+        code = cli.main(list(arguments))
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+    return code, json.loads(capsys.readouterr().out)
+
+
+def _classer_par_fichier(tmp_path, capsys, p, seance: aide.SeanceFictive, contenu: bytes):
+    """Prépare le mois, lit les questions de `classer --json`, classe le créneau sur la ligne de Tarifs
+    d'ABC par un fichier de décisions (confiance 0,95), puis prépare à nouveau. Rend (candidat proposé,
+    code d'application, nouvelle préparation)."""
+    import json
+
+    aide.prp().lancer_preparation(p, aide.MOIS, contenu_ics=contenu, maintenant=aide.MAINTENANT)
+    code, questions = _cli_json(capsys, "classer", "--json", "--mois", aide.MOIS, "--profil", str(p.chemin))
+    assert code == 0
+    ligne = f"tarif:{aide.CLE_TARIF_ABC}"
+    assert ligne in {c["cle_seance"]: c for c in questions["creneaux"]}[aide.cle(seance)]["candidats"]
+    fichier = tmp_path / "decisions.json"
+    fichier.write_text(json.dumps({
+        "version_format": 1, "mois": aide.MOIS, "preparation": questions["preparation"],
+        "decisions": [{"nature": "classer", "cible": aide.cle(seance), "confiance": 0.95, "modele": "modele-fictif-1",
+                       "source": {"piece": "agenda", "page": 1, "raisonnement": "réunion du module"},
+                       "ligne": ligne}],
+    }, ensure_ascii=False), encoding="utf-8")
+    code_application, _ = _cli_json(capsys, "decisions", "appliquer", str(fichier), "--json", "--oui",
+                                    "--profil", str(p.chemin))
+    apres = aide.prp().lancer_preparation(p, aide.MOIS, contenu_ics=contenu, maintenant=aide.MAINTENANT)
+    return questions["lignes"][ligne], code_application, apres
+
+
+def test_t_tra_22_seance_classee_dans_une_ecole_en_tranches(tmp_path, capsys):
+    """T-TRA-22 (F-77) — ABC est facturée par tranches (« 09:00-11:00=2 ; 11:15-13:15=2 ») : une « Réunion
+    pédagogique » non reconnue de 9 h à 13 h 30 se voit proposer la ligne de Tarifs d'ABC au mode
+    `tranches`, jamais `agenda` ; classée par un fichier de décisions, elle compte 4 h (ses deux tranches),
+    et non les 4,5 h de l'agenda qui surfactureraient l'école."""
+    reunion = aide.SeanceFictive("abc-reunion", "2026-12-21", "09:00", "13:30", "Réunion pédagogique")
+    p = _installer_en_tranches(tmp_path, GRILLE)
+
+    candidat, code, apres = _classer_par_fichier(tmp_path, capsys, p, reunion, aide.ics([reunion, *SANS_ABC]))
+
+    assert candidat["mode_heures"] == "tranches"
+    assert code in (0, 3)
+    ligne = next(l for l in aide.brouillon(apres, "ABC-2026-12").lignes if l.uid == reunion.uid)
+    assert (ligne.classee_par, ligne.heures) == ("décision", 4.0)
+
+
+def test_t_tra_23_decision_hors_tranche_jamais_facturee(tmp_path, capsys):
+    """T-TRA-23 (F-77) — même école en tranches : une séance de 14 h à 16 h classée par décision sur la
+    ligne d'ABC ne couvre aucune tranche ; elle revient dans la file à classer avec la raison « hors
+    tranche », et n'entre dans aucun brouillon (jamais facturée à zéro heure ni à la durée de l'agenda)."""
+    apres_midi = aide.SeanceFictive("abc-apres-midi", "2026-12-21", "14:00", "16:00", "Réunion pédagogique")
+    p = _installer_en_tranches(tmp_path, GRILLE)
+
+    candidat, _, apres = _classer_par_fichier(tmp_path, capsys, p, apres_midi,
+                                              aide.ics([apres_midi, *SANS_ABC]))
+
+    assert candidat["mode_heures"] == "tranches"
+    assert apres_midi.uid not in aide.uids_factures(apres)
+    from facturation import chemins
+
+    raisons = {chemins.cle_seance(a.seance): a.raison for a in apres.a_classer}
+    assert "hors tranche" in raisons[aide.cle(apres_midi)]
+
+
+def test_t_tra_24_ecole_sans_grille_garde_le_mode_agenda(tmp_path, capsys):
+    """T-TRA-24 (F-77) — une école sans grille de tranches garde la proposition au mode `agenda` : la même
+    réunion de 9 h à 13 h 30 classée sur la ligne d'ABC compte ses 4,5 h d'agenda."""
+    reunion = aide.SeanceFictive("abc-reunion", "2026-12-21", "09:00", "13:30", "Réunion pédagogique")
+    p = aide.installer(tmp_path)
+
+    candidat, _, apres = _classer_par_fichier(tmp_path, capsys, p, reunion, aide.ics([reunion, *aide.SEANCES_STANDARD]))
+
+    assert candidat["mode_heures"] == "agenda"
+    ligne = next(l for l in aide.brouillon(apres, "ABC-2026-12").lignes if l.uid == reunion.uid)
+    assert ligne.heures == 4.5
+
+
+def test_t_tra_25_cle_tarif_au_coefficient_jamais_proposee_a_l_agenda(tmp_path, capsys):
+    """T-TRA-25 (F-77) — ABC n'a pas de grille, mais sa règle `#ABC-M1-STATS` compte ses heures au
+    coefficient 1,5 : la ligne de Tarifs d'ABC n'est pas proposée au mode `agenda` (elle compterait la
+    durée de l'agenda), ni avec un coefficient deviné ; elle n'est pas candidate, et une décision qui
+    la désigne est refusée : la question va à l'utilisateur."""
+    import json
+
+    correspondances = aide.correspondances_standard()
+    correspondances[0]["Mode heures"], correspondances[0]["Valeur"] = "coefficient", 1.5
+    p = aide.installer(tmp_path, correspondances=correspondances)
+    reunion = aide.SeanceFictive("abc-reunion", "2026-12-21", "09:00", "13:30", "Réunion pédagogique")
+    aide.prp().lancer_preparation(p, aide.MOIS, contenu_ics=aide.ics([reunion, *aide.SEANCES_STANDARD]),
+                                  maintenant=aide.MAINTENANT)
+
+    code, questions = _cli_json(capsys, "classer", "--json", "--mois", aide.MOIS, "--profil", str(p.chemin))
+
+    assert code == 0
+    ligne = f"tarif:{aide.CLE_TARIF_ABC}"
+    assert ligne not in questions["lignes"]
+    assert ligne not in {c["cle_seance"]: c for c in questions["creneaux"]}[aide.cle(reunion)]["candidats"]
+    assert "tarif:ECO|Économie|L3" in questions["lignes"]   # l'école à l'agenda garde sa proposition
+    fichier = tmp_path / "decisions.json"
+    fichier.write_text(json.dumps({
+        "version_format": 1, "mois": aide.MOIS, "preparation": questions["preparation"],
+        "decisions": [{"nature": "classer", "cible": aide.cle(reunion), "confiance": 0.95, "modele": "modele-fictif-1",
+                       "source": {"piece": "agenda", "page": 1, "raisonnement": "réunion du module"},
+                       "ligne": ligne}],
+    }, ensure_ascii=False), encoding="utf-8")
+    code, _ = _cli_json(capsys, "decisions", "appliquer", str(fichier), "--json", "--oui", "--profil", str(p.chemin))
+    assert code == 1
+    assert aide.decisions_ecrites(p) == []

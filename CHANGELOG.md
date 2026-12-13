@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 
 ## [Unreleased]
 
+### Corrigé (V2, rejeu durci du pilote)
+- F-77 : une séance non reconnue d'une école facturée par tranches était proposée au mode `agenda` (lignes de `Tarifs`) et les règles de `Correspondances` au mode `tranches` n'étaient jamais proposées : classée ainsi, elle comptait la durée de l'agenda (4,5 h au lieu de 4 h) et surfacturait l'école. Les propositions de `classer` et les candidats du fichier de décisions prennent le mode `tranches` quand l'école a une grille dans `Règles_facturation` ; une règle gardée ou une décision `classer` accepte ce mode, sans valeur ; la préparation et le recontrôle comptent alors les tranches couvertes, et une séance hors tranche revient dans la file à classer (`classement.selon_tranches`). Une clé tarif dont une règle de l'école compte au `coefficient` ou au `forfait` n'est plus proposée au mode `agenda` : elle n'est pas candidate, la question va à l'utilisateur (aucune valeur devinée).
+- F-60 : sans `--mois`, `regles proposer` préparait pour son aperçu le mois de `mois_par_defaut`, le mois précédent avant le jour de lancement, souvent déjà émis : le contrôle « aucun montant changé » ne portait alors sur aucun brouillon en cours. Il retient maintenant le mois suivant dès qu'il est préparé (`mois_controle`).
+
 ## [v0.2.0] - 2026-12-13
 
 Première version livrée : socle (lot 0), facturation du mois de bout en bout (lot 1) et début du lot 2 (page de suivi, brouillons de mail, règles proposées, rejeu).

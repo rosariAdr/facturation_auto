@@ -6,8 +6,9 @@
 `proposer` lit un fichier de règles proposées (`references/FORMAT_DECISIONS.md` § 11), le contrôle
 (onglets et colonnes du schéma, clés existantes pour une modification, aucune valeur bancaire,
 pièce source exigée et valeurs citées dans son extrait), puis l'essaie sur une copie de travail hors
-dépôt : le mois (par défaut le mois courant) y est préparé avant et après chaque proposition, et
-chaque brouillon dit si un montant change. Détail : `facturation/proposed_rules.py`.
+dépôt : le mois y est préparé avant et après chaque proposition, et chaque brouillon dit si un
+montant change. Par défaut, c'est le mois des brouillons en cours (`mois_controle`) : le mois suivant
+celui de `mois_par_defaut` s'il est déjà préparé, sinon celui-là. Détail : `facturation/proposed_rules.py`.
 
 - `--dry-run` : l'aperçu seulement ; rien n'est écrit, ni au MASTER ni dans la racine.
 - `--oui` : écrit au vrai MASTER, sans question, les propositions de confiance ≥ seuil, qui ne
@@ -67,12 +68,29 @@ def ajouter(sous) -> None:
     proposer.add_argument("--dry-run", dest="dry_run", action="store_true", help="Aperçu seulement, rien n'est écrit")
     proposer.add_argument("--oui", action="store_true", help="Écrire sans poser la question (accord donné d'avance)")
     proposer.add_argument("--seuil", type=_threshold, default=None, help="Seuil de confiance (0,90 à 1, défaut 0,90)")
-    proposer.add_argument("--mois", type=argument_mois, default=None, help="Mois préparé pour l'aperçu (défaut : courant)")
+    proposer.add_argument("--mois", type=argument_mois, default=None,
+                          help="Mois préparé pour l'aperçu (défaut : celui des brouillons en cours)")
     proposer.add_argument("--agenda", type=Path, default=None, metavar="AGENDA.ics",
                           help="Lire un fichier .ics local au lieu de télécharger l'agenda")
     proposer.add_argument("--json", action="store_true", help="Sortie JSON (avec --dry-run ou --oui)")
     proposer.add_argument("--profil", type=Path, default=None, help=_AIDE_PROFIL)
     proposer.set_defaults(func=_proposer, analyseur=proposer)
+
+
+def mois_controle(profil, aujourd_hui) -> str:
+    """Mois préparé pour l'aperçu quand `--mois` manque : celui des brouillons en cours.
+
+    Avant le jour de lancement du profil, `mois_par_defaut` rend le mois précédent, souvent déjà émis :
+    son aperçu ne contrôlerait aucun brouillon en cours (constat du 13/12/2026, une adresse écrite au
+    MASTER avec le contrôle des montants porté sur novembre). Le mois suivant est donc retenu dès qu'il
+    a sa préparation (`_sorties/<AAAA-MM>/preparation.json`).
+    """
+    from facturation import chemins
+    from facturation.preparation import NOM_PREPARATION
+
+    mois = mois_par_defaut(profil, aujourd_hui)
+    suivant = chemins.mois_suivant(mois)
+    return suivant if (chemins.dossier_mois(profil, suivant) / NOM_PREPARATION).is_file() else mois
 
 
 def _erreur(message: str) -> None:
@@ -102,7 +120,7 @@ def _proposer(args: argparse.Namespace) -> int:
     if profil is None:
         return 1
     maintenant = datetime.now(ZoneInfo(profil.fuseau))
-    mois = args.mois or mois_par_defaut(profil, maintenant.date())
+    mois = args.mois or mois_controle(profil, maintenant.date())
     rapport: dict[str, Any] = {"action": "proposer", "fichier": args.fichier, "mois": mois, "dry_run": args.dry_run,
                                "seuil_confiance": seuil}
 

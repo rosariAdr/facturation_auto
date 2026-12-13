@@ -107,7 +107,9 @@ AU_DELA_DE_MINUIT = "au-delà de minuit"  # idem : séance qui ne finit pas le j
 MODE_AGENDA = "agenda"
 MODE_COEFFICIENT = "coefficient"
 MODE_FORFAIT = "forfait"
-MODES_HEURES = (MODE_AGENDA, MODE_COEFFICIENT, MODE_FORFAIT)
+# `tranches` (MODE_TRANCHES) en fait partie : ses heures viennent de la grille de l'école, jamais
+# d'une valeur (F-77).
+MODES_HEURES = (MODE_AGENDA, MODE_COEFFICIENT, MODE_FORFAIT, MODE_TRANCHES)
 
 # Type de clé saisi (forme de comparaison) → forme du contrat. « prefixe » sans accent est
 # accepté : la faute de frappe ne laisse aucun doute sur l'intention.
@@ -118,7 +120,7 @@ _TYPES_DE_CLE = {
     "prefixe": PAR_PREFIXE,
 }
 _TYPES_ATTENDUS = "code, exact ou préfixe"
-_MODES_ATTENDUS = "agenda, coefficient ou forfait"
+_MODES_ATTENDUS = "agenda, coefficient, forfait ou tranches"
 _FORME_DU_CODE = "#ÉCOLE-PROMO-MODULE"
 
 # Dièse qui ne colle pas à une lettre, un chiffre ou un souligné, suivi de tout ce qui peut
@@ -382,7 +384,7 @@ def _trancher(seance: Seance, candidates: list[_Regle], par: str) -> SeanceClass
     )
 
 
-def _selon_tranches(
+def selon_tranches(
     classee: SeanceClassee,
     regles_facturation: Iterable[Mapping[str, Any]] | None,
     ecoles: Sequence[Mapping[str, Any]],
@@ -473,7 +475,7 @@ def classer(
     for seance in seances:
         resultat = _classer_seance(seance, codes, exacts, prefixes)
         if isinstance(resultat, SeanceClassee) and _comparable(resultat.correspondance.get(COL_MODE)) == MODE_TRANCHES:
-            resultat = _selon_tranches(resultat, regles_facturation, ecoles)
+            resultat = selon_tranches(resultat, regles_facturation, ecoles)
         if isinstance(resultat, SeanceClassee):
             classees.append(resultat)
         else:
@@ -521,10 +523,10 @@ def _est_absente(valeur: Any) -> bool:
 def _controler_valeur(valeur: Any, mode: str) -> None:
     """Valeur d'un mode d'heures : obligatoire, nombre positif ou nul, en coefficient et en
     forfait ; absente en mode agenda, qui l'ignorerait (F-13)."""
-    if mode == MODE_AGENDA:
+    if mode in (MODE_AGENDA, MODE_TRANCHES):
         if not _est_absente(valeur):
             raise ValueError(
-                f"Valeur {valeur!r} donnée en mode d'heures « {MODE_AGENDA} », qui l'ignore : "
+                f"Valeur {valeur!r} donnée en mode d'heures « {mode} », qui l'ignore : "
                 f"choisissez le mode « {MODE_COEFFICIENT} » ou « {MODE_FORFAIT} », ou retirez "
                 "la valeur."
             )
@@ -580,7 +582,8 @@ def ligne_correspondance(
         seance: la séance classée par Adrian.
         ecole, module, promotion, cle_tarif: classement choisi ; école et clé tarif
             obligatoires.
-        mode_heures: `agenda` (défaut, vide compris), `coefficient` ou `forfait`.
+        mode_heures: `agenda` (défaut, vide compris), `coefficient`, `forfait` ou `tranches`
+            (heures lues dans la grille de l'école, F-77).
         valeur: coefficient ou nombre d'heures du forfait, obligatoire dans ces deux modes et
             seulement dans eux.
         type_cle: `exact` (défaut), `code` ou `préfixe`, sans tenir compte de la casse.
