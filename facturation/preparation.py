@@ -1546,6 +1546,10 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
                 if resultat.brouillon is not None:
                     resultats.append(resultat)
                 continue
+            # Une facture émise se compare à sa propre date d'émission, pas à celle du reste du mois (F-75).
+            emise = piece.brouillon.get("date_emission") if isinstance(piece.brouillon, dict) else None
+            if emise:
+                commun["date_emission"] = _date(emise)
             resultat = _construire(groupe, ignorer_numero=piece.n_facture, **commun)
             recalcule = resultat.brouillon
             # Une pièce d'avant F-27b (sans « horaires ») se compare au recalcul sans horaire : leur absence

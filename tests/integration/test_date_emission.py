@@ -138,3 +138,21 @@ def test_t_dem_06_valider_et_recontrole_gardent_la_date_choisie(tmp_path):
                 "--profil", str(p.chemin)) in (0, 3)
     ligne = next(l for l in registre.lire_registre(master.lire_master(p.master)) if l.ecole == pret.ecole)
     assert ligne.date_emission == LUNDI
+
+
+@pytest.mark.parametrize("autre", ["15/12/2026", "defaut", None])
+def test_t_dem_07_facture_emise_garde_sa_date(tmp_path, autre):
+    """T-DEM-07 — Une facture déjà émise au 14/12 se compare au recalcul à sa propre date : préparer le reste
+    du mois à une autre date (ou sans date) ne la dit pas « changée depuis l'émission »."""
+    p = installer(tmp_path)
+    options = _options(p, tmp_path)
+    assert _cli("preparer", *options, "--date-emission", "14/12/2026") == 3
+    from tests.aide_preparation import ecrire_validation
+
+    pret = next(b for b in prp().lire_preparation(p, MOIS).brouillons if not b.blocages)
+    ecrire_validation(p, pret.identifiant, pret.empreinte)
+    assert _cli("emettre", "--mois", MOIS, "--facture", pret.identifiant, "--oui", "--sans-recontrole",
+                "--profil", str(p.chemin)) in (0, 3)
+    _cli("preparer", *options, *(("--date-emission", autre) if autre else ()))
+    emises = {i: change for i, _, change in prp().lire_preparation(p, MOIS).deja_emises}
+    assert emises == {pret.identifiant: False}
