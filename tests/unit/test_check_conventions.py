@@ -96,6 +96,21 @@ def test_commit_range_with_trailer_fails(tmp_path, capsys):
     assert "attribution d'outil interdite" in capsys.readouterr().err
 
 
+def test_commit_before_check_is_skipped_others_refused(tmp_path, monkeypatch):
+    for args in (("init", "-q"), ("config", "user.email", "test@example.invalid"), ("config", "user.name", "Test"),
+                 ("commit", "-q", "--allow-empty", "-m", "chore: base")):
+        _git(tmp_path, *args)
+    trailer = "feat(x): ancien\n\nCo-authored-by: Claude <noreply@anthropic.com>"
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", trailer)
+    sha = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], check=True, capture_output=True,
+                         text=True).stdout.strip()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(conventions, "COMMITS_BEFORE_CHECK", {sha})
+    assert conventions.main(["--commits-range", "HEAD~1..HEAD"]) == 0
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", trailer)
+    assert conventions.main(["--commits-range", "HEAD~2..HEAD"]) == 1
+
+
 def test_pr_title_and_body_from_environment(monkeypatch):
     monkeypatch.setenv("PR_TITLE", "docs(git): règles de développement")
     monkeypatch.setenv("PR_BODY", "## Quoi\n\nCONTRIBUTING.md.")
