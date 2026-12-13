@@ -1,4 +1,4 @@
-"""Mode d'heures « tranches » de bout en bout (F-13b, ADR037 D3, ADR039 ; banque : T-TRA-17, 18, 20, et T-TRA-22 à 24 pour F-77).
+"""Mode d'heures « tranches » de bout en bout (F-13b, ADR037 D3, ADR039 ; banque : T-TRA-17, 18, 20, et T-TRA-22 à 25 pour F-77).
 
 Préparation du mois, recontrôle après émission et deux MASTER (ROSARI et KAUR) sur une racine de
 données fictive créée dans `tmp_path` ; agenda .ics fictif injecté, aucun accès réseau. Les tests
@@ -196,3 +196,36 @@ def test_t_tra_24_ecole_sans_grille_garde_le_mode_agenda(tmp_path, capsys):
     assert candidat["mode_heures"] == "agenda"
     ligne = next(l for l in aide.brouillon(apres, "ABC-2026-12").lignes if l.uid == reunion.uid)
     assert ligne.heures == 4.5
+
+
+def test_t_tra_25_cle_tarif_au_coefficient_jamais_proposee_a_l_agenda(tmp_path, capsys):
+    """T-TRA-25 (F-77) — ABC n'a pas de grille, mais sa règle `#ABC-M1-STATS` compte ses heures au
+    coefficient 1,5 : la ligne de Tarifs d'ABC n'est pas proposée au mode `agenda` (elle compterait la
+    durée de l'agenda), ni avec un coefficient deviné ; elle n'est pas candidate, et une décision qui
+    la désigne est refusée : la question va à l'utilisateur."""
+    import json
+
+    correspondances = aide.correspondances_standard()
+    correspondances[0]["Mode heures"], correspondances[0]["Valeur"] = "coefficient", 1.5
+    p = aide.installer(tmp_path, correspondances=correspondances)
+    reunion = aide.SeanceFictive("abc-reunion", "2026-12-21", "09:00", "13:30", "Réunion pédagogique")
+    aide.prp().lancer_preparation(p, aide.MOIS, contenu_ics=aide.ics([reunion, *aide.SEANCES_STANDARD]),
+                                  maintenant=aide.MAINTENANT)
+
+    code, questions = _cli_json(capsys, "classer", "--json", "--mois", aide.MOIS, "--profil", str(p.chemin))
+
+    assert code == 0
+    ligne = f"tarif:{aide.CLE_TARIF_ABC}"
+    assert ligne not in questions["lignes"]
+    assert ligne not in {c["cle_seance"]: c for c in questions["creneaux"]}[aide.cle(reunion)]["candidats"]
+    assert "tarif:ECO|Économie|L3" in questions["lignes"]   # l'école à l'agenda garde sa proposition
+    fichier = tmp_path / "decisions.json"
+    fichier.write_text(json.dumps({
+        "version_format": 1, "mois": aide.MOIS, "preparation": questions["preparation"],
+        "decisions": [{"nature": "classer", "cible": aide.cle(reunion), "confiance": 0.95, "modele": "modele-fictif-1",
+                       "source": {"piece": "agenda", "page": 1, "raisonnement": "réunion du module"},
+                       "ligne": ligne}],
+    }, ensure_ascii=False), encoding="utf-8")
+    code, _ = _cli_json(capsys, "decisions", "appliquer", str(fichier), "--json", "--oui", "--profil", str(p.chemin))
+    assert code == 1
+    assert aide.decisions_ecrites(p) == []

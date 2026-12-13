@@ -247,27 +247,45 @@ def _mode_et_valeur(ligne) -> tuple[str, float | None] | None:
     return mode, float(valeur)
 
 
-def mode_par_defaut(code: str, lu) -> str | None:
-    """Mode d'heures d'une ligne de `Tarifs` proposée pour l'école : `tranches` si l'école a une grille
-    dans `Règles_facturation`, `agenda` sinon ; None si sa grille est illisible (F-77).
+def mode_par_defaut(code: str, lu, cle_tarif: str = "") -> str | None:
+    """Mode d'heures d'une ligne de `Tarifs` proposée pour l'école, ou None : pas de proposition (F-77).
+
+    - `tranches` si l'école a une grille dans `Règles_facturation` ; None si sa grille est illisible ;
+    - None si une règle de `Correspondances` de l'école sur cette clé tarif compte ses heures autrement
+      que l'agenda (`coefficient`, `forfait`) : la valeur de la séance ne se devine pas, la question va
+      à l'utilisateur, ou une de ces règles est proposée si elle est proche du créneau ;
+    - `agenda` sinon.
 
     Une école facturée par tranches ne compte jamais la durée de l'agenda : proposer le mode `agenda`
     pour une de ses séances la ferait surfacturer (une séance de 9 h à 13 h 30 compterait 4,5 h au
-    lieu des 4 h de ses deux tranches).
+    lieu des 4 h de ses deux tranches). De même pour une clé tarif comptée au coefficient.
     """
     from facturation.classement import MODE_AGENDA, MODE_TRANCHES
     from facturation.regles import tranches_de_l_ecole
+    from facturation.sessions import code_ecole
 
     try:
         grille = tranches_de_l_ecole(getattr(lu, "regles_facturation", None) or [], code)
     except ValueError:
         return None
-    return MODE_TRANCHES if grille else MODE_AGENDA
+    if grille:
+        return MODE_TRANCHES
+    for ligne in getattr(lu, "correspondances", None) or []:
+        if _forme(ligne.get("Clé tarif")) != _forme(cle_tarif):
+            continue
+        try:
+            if (code_ecole(ligne.get("École"), lu.ecoles) or "") != code:
+                continue
+        except ValueError:
+            continue
+        if (_forme(ligne.get("Mode heures")) or MODE_AGENDA) != MODE_AGENDA:
+            return None
+    return MODE_AGENDA
 
 
 def propositions_tarifs(lu) -> list[Proposition]:
     """Une proposition par ligne de `Tarifs` au taux lisible (`t1`, `t2`…), une fois par clé, au mode
-    de l'école (`mode_par_defaut`) ; aucune pour une école dont la grille est illisible."""
+    de l'école (`mode_par_defaut`) ; aucune quand ce mode ne se déduit pas."""
     from facturation.sessions import code_ecole
 
     propositions: list[Proposition] = []
@@ -282,7 +300,7 @@ def propositions_tarifs(lu) -> list[Proposition]:
             continue
         cle = f"{code}|{module}|{classe}"
         taux = _taux_de(cle, code, lu)
-        mode = mode_par_defaut(code, lu)
+        mode = mode_par_defaut(code, lu, cle)
         if taux is None or mode is None or _forme(cle) in vues:
             continue
         vues.add(_forme(cle))
