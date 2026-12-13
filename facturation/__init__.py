@@ -7,4 +7,4 @@ Modules :
 Documentation de pilotage : second cerveau Notion « Facturation automatique ».
 """
 
-__version__ = "0.2.0.dev0"
+__version__ = "0.2.0"

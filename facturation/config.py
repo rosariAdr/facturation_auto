@@ -20,11 +20,13 @@ import os
 import re
 import sys
 import tomllib
+from string import Formatter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from facturation.fichiers import masquer_secrets
 from facturation.pcf_format import valider_entite
 
 NOM_FICHIER = "profil.toml"
@@ -33,10 +35,11 @@ SOURCES_AGENDA = ("ical", "api")
 MOTEURS_PDF = ("libreoffice", "excel")
 DATES_EMISSION = ("premier_du_mois_suivant",)
 
-# Valeurs par défaut validées au cadrage (ADR024 : lancement le 25, émission au 1er).
+# Valeurs par défaut (ADR027 : préparation le 20, émission au 1er). Un profil qui garde
+# `jour = 25` (ADR024) reste valide ; `profil verifier` le signale.
 DEFAUTS = {
     "agenda": {"source": "ical", "fuseau": "Europe/Paris"},
-    "lancement": {"jour": 25, "heure": "16:00", "date_emission": "premier_du_mois_suivant"},
+    "lancement": {"jour": 20, "heure": "16:00", "date_emission": "premier_du_mois_suivant"},
     "pdf": {"moteur": "libreoffice"},
 }
 
@@ -47,10 +50,20 @@ SCHEMA = {
     "donnees": {"racine"},
     "lancement": {"jour", "heure", "date_emission"},
     "pdf": {"moteur"},
+    "mails": {"objet_facture", "corps_facture", "objet_relance", "corps_relance"},
 }
+
+# Variables admises dans les gabarits de mail (`[mails]`, F-32, F-66) ; toute autre est refusée.
+VARIABLES_MAIL_FACTURE = frozenset({"numero", "ecole", "mois", "montant", "echeance"})
+VARIABLES_MAIL_RELANCE = VARIABLES_MAIL_FACTURE | {"niveau", "jours_retard"}
 
 _HEURE_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _PREFIXE_RE = re.compile(r"^[A-Z]{1,3}_$")
+
+
+def prefixe_par_defaut(entite: str) -> str:
+    """Préfixe des numéros de facture quand le profil n'en fixe pas : initiale de l'entité + « _ »."""
+    return f"{valider_entite(entite)[0]}_"
 
 
 class ProfilInvalide(ValueError):
@@ -58,7 +71,8 @@ class ProfilInvalide(ValueError):
 
     def __init__(self, chemin: Path, erreurs: list[str]):
         self.chemin = chemin
-        self.erreurs = erreurs
+        # L'adresse iCal n'est recopiée dans aucun message, quelle que soit la clé où elle est collée (F-02b).
+        self.erreurs = erreurs = [masquer_secrets(e) for e in erreurs]
         detail = "\n".join(f"  - {e}" for e in erreurs)
         super().__init__(f"Profil invalide ({chemin}) :\n{detail}")
 
@@ -79,6 +93,12 @@ class Profil:
     lancement_heure: str
     date_emission: str
     pdf_moteur: str
+    # Gabarits de mail facultatifs (`[mails]`), en paires (clé, texte) : vides, le gabarit par défaut sert.
+    mails: tuple[tuple[str, str], ...] = ()
+
+    def gabarit_mail(self, cle: str) -> str | None:
+        """Texte du gabarit `[mails] <cle>` du profil, ou None s'il n'y est pas."""
+        return dict(self.mails).get(cle)
 
     @property
     def dossier_entite(self) -> Path:
@@ -165,7 +185,7 @@ def valider(brut: dict[str, Any], chemin: Path) -> Profil:
 
     prefixe = lire("utilisateur", "prefixe_facture")
     if prefixe is None and isinstance(entite, str):
-        prefixe = f"{entite[0]}_"
+        prefixe = prefixe_par_defaut(entite)
     if prefixe is not None and (not isinstance(prefixe, str) or not _PREFIXE_RE.match(prefixe)):
         erreurs.append(
             f"[utilisateur] prefixe_facture : {prefixe!r} invalide, attendu 1 à 3 "
@@ -181,6 +201,13 @@ def valider(brut: dict[str, Any], chemin: Path) -> Profil:
     if url_secrete is not None:
         if not isinstance(url_secrete, str) or not url_secrete.strip():
             erreurs.append("[agenda] fichier_url_secrete : doit être un chemin de fichier")
+        elif "://" in url_secrete:
+            # L'adresse iCal est un secret : elle n'est recopiée dans aucun message (FA-10).
+            erreurs.append(
+                "[agenda] fichier_url_secrete : contient une adresse (« :// ») au lieu du nom "
+                "du fichier qui la range ; valeur non affichée. Retirez-la du profil et lancez "
+                "`facturation profil agenda` pour la ranger dans agenda.secret"
+            )
         else:
             fichier_url = Path(url_secrete).expanduser()
             if not fichier_url.is_absolute():
@@ -219,6 +246,28 @@ def valider(brut: dict[str, Any], chemin: Path) -> Profil:
     if moteur not in MOTEURS_PDF:
         erreurs.append(f"[pdf] moteur : {moteur!r} invalide, attendu {' ou '.join(MOTEURS_PDF)}")
 
+    mails: list[tuple[str, str]] = []
+    bloc_mails = brut.get("mails") if isinstance(brut.get("mails"), dict) else {}
+    for cle in sorted(SCHEMA["mails"] & bloc_mails.keys()):
+        texte = bloc_mails[cle]
+        variables = VARIABLES_MAIL_RELANCE if cle.endswith("_relance") else VARIABLES_MAIL_FACTURE
+        if not isinstance(texte, str) or not texte.strip():
+            erreurs.append(f"[mails] {cle} : doit être un texte non vide")
+            continue
+        try:
+            noms = {nom for _, nom, _, _ in Formatter().parse(texte) if nom is not None}
+        except ValueError as exc:
+            erreurs.append(f"[mails] {cle} : accolade mal fermée ({exc}) ; écrivez {{{{ et }}}} pour une accolade")
+            continue
+        inconnues = sorted(n for n in noms if n not in variables)
+        if inconnues:
+            erreurs.append(
+                f"[mails] {cle} : variable(s) inconnue(s) {', '.join('{' + n + '}' for n in inconnues)} ; "
+                f"admises : {', '.join('{' + n + '}' for n in sorted(variables))}"
+            )
+            continue
+        mails.append((cle, texte))
+
     if erreurs:
         raise ProfilInvalide(chemin, erreurs)
 
@@ -235,6 +284,7 @@ def valider(brut: dict[str, Any], chemin: Path) -> Profil:
         lancement_heure=heure,
         date_emission=date_emission,
         pdf_moteur=moteur,
+        mails=tuple(mails),
     )
 
 
@@ -337,8 +387,8 @@ fuseau = "Europe/Paris"
 racine = {_texte_toml(racine_posix)}
 
 [lancement]
-jour = 25                        # prépare tout le mois en cours (ADR024)
-heure = "16:00"                  # heure du lancement le 25 (Q6)
+jour = 20                        # préparation le 20 (ADR027)
+heure = "16:00"                  # heure quotidienne de la tâche planifiée (Q6)
 date_emission = "premier_du_mois_suivant"
 
 [pdf]

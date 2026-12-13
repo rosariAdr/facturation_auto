@@ -1,7 +1,9 @@
-"""Profil utilisateur (banque de tests : T-CFG-01 et suivants)."""
+"""Profil utilisateur (banque de tests : T-CFG-01 et suivants ; T-CFG-04 pour F-20, ADR027)."""
 
 from __future__ import annotations
 
+import importlib
+import re
 from pathlib import Path
 
 import pytest
@@ -40,15 +42,69 @@ def test_t_cfg_01_deux_profils_sorties_separees(tmp_path):
 
 
 def test_valeurs_par_defaut_du_cadrage(tmp_path):
-    """ADR024 — lancement le 25, émission au 1er du mois suivant, iCal, LibreOffice."""
+    """ADR027 — préparation le 20, émission au 1er du mois suivant, iCal, LibreOffice.
+
+    Ce test attendait le 25 (ADR024) : l'ADR027 avance la préparation au 20 (F-20, T-CFG-04)."""
     p = config.charger(_ecrire(tmp_path, MINIMAL.format(entite="ROSARI", racine="/donnees")))
-    assert p.lancement_jour == 25
+    assert p.lancement_jour == 20
     assert p.lancement_heure == "16:00"
     assert p.date_emission == "premier_du_mois_suivant"
     assert p.agenda_source == "ical"
     assert p.fuseau == "Europe/Paris"
     assert p.pdf_moteur == "libreoffice"
     assert p.prefixe_facture == "R_"
+
+
+def test_t_cfg_04_preparation_le_20_par_defaut(tmp_path):
+    """T-CFG-04 — Profil par défaut : jour 20 (ADR027) ; `rediger` écrit `jour = 20` en citant l'ADR027 ;
+    l'exemple versionné passe à 20."""
+    assert config.DEFAUTS["lancement"]["jour"] == 20
+    texte = config.rediger("Personne A", "ROSARI", "/donnees")
+    assert re.search(r"^jour = 20\b.*ADR027", texte, re.MULTILINE), texte
+    chemin = tmp_path / "redige" / "profil.toml"
+    chemin.parent.mkdir()
+    chemin.write_text(texte, encoding="utf-8")
+    assert config.charger(chemin).lancement_jour == 20
+    exemple = Path(__file__).resolve().parents[2] / "examples" / "profil_exemple.toml"
+    assert config.charger(exemple).lancement_jour == 20
+
+
+def _constats_lancement(profil) -> list:
+    """Constats de `verification.verifier` qui citent l'ADR027, sans interroger le Planificateur :
+    `schtasks` n'est jamais lancé (le `lancer` par défaut d'`etat_tache` rend « tâche absente »)."""
+    import subprocess
+
+    from facturation import verification
+
+    planification = importlib.import_module("facturation.planification")
+
+    def schtasks_absent(*args, **kwargs):
+        commande = list(args[0] if args else kwargs["args"])
+        return subprocess.CompletedProcess(commande, 1, "", "ERREUR : tâche fictive introuvable.")
+
+    defauts = planification.etat_tache.__kwdefaults__
+    ancien = defauts["lancer"]
+    defauts["lancer"] = schtasks_absent
+    try:
+        constats = verification.verifier(profil)
+    finally:
+        defauts["lancer"] = ancien
+    return [c for c in constats if "ADR027" in c.message]
+
+
+def test_t_cfg_04_jour_25_accepte_et_signale(tmp_path):
+    """T-CFG-04 — Un profil qui fixe `jour = 25` reste valide ; `profil verifier` le signale en ATTENTION
+    (« ADR027 : mettez jour = 20 ») ; aucun signalement avec `jour = 20` (garde cassée une fois)."""
+    racine = (tmp_path / "donnees").as_posix()
+    vingt_cinq = config.charger(_ecrire(tmp_path / "p25", MINIMAL.format(entite="ROSARI", racine=racine)
+                                        + "\n[lancement]\njour = 25\n"))
+    assert vingt_cinq.lancement_jour == 25
+    constats = _constats_lancement(vingt_cinq)
+    assert [c.niveau for c in constats] == ["ATTENTION"], constats
+    assert "jour = 20" in constats[0].message
+
+    vingt = config.charger(_ecrire(tmp_path / "p20", MINIMAL.format(entite="ROSARI", racine=racine)))
+    assert _constats_lancement(vingt) == []
 
 
 def test_profil_incomplet_nomme_chaque_champ(tmp_path):

@@ -1,0 +1,50 @@
+{
+  "version_format": 1,
+  "entite": "ROSARI",
+  "propositions": [
+    {
+      "id": "P1",
+      "onglet": "Écoles",
+      "action": "ajouter",
+      "valeurs": {"École": "ÉCOLE FICTIVE NOUVELLE", "Code facturation": "NOU", "Email contact": "compta@ecole-n.example"},
+      "source": {"type": "contrat", "reference": "contrat_fictif_CTR-FICTIF-0042.pdf", "date": "2026-12-02", "page": 1,
+                 "extrait": "Article 4 — Contact facturation : compta@ecole-n.example"},
+      "confiance": 0.97,
+      "modele": "modele-fictif-1",
+      "commentaire": "code de trois lettres choisi pour la nouvelle école (ADR029)"
+    },
+    {
+      "id": "P2",
+      "onglet": "Règles_facturation",
+      "action": "ajouter",
+      "valeurs": {"École": "NOU", "Statut lot": "Lot 1", "Rythme": "mensuel", "Délai de paiement": "30 jours fin de mois",
+                  "N° de contrat": "CTR-FICTIF-0042", "Une facture par contrat": "non", "Bon de commande requis": "oui"},
+      "source": {"type": "contrat", "reference": "contrat_fictif_CTR-FICTIF-0042.pdf", "date": "2026-12-02", "page": 1,
+                 "extrait": "Article 3 — Facturation (contrat CTR-FICTIF-0042) : une facture par mois, payable à 30 jours fin de mois ; toute facture mentionne le bon de commande de l'école."},
+      "confiance": 0.95,
+      "modele": "modele-fictif-1"
+    },
+    {
+      "id": "P3",
+      "onglet": "Tarifs",
+      "action": "ajouter",
+      "valeurs": {"École": "NOU", "Module / Matière": "Data", "Classe / Programme": "M2", "Taux HT/h": 55,
+                  "Réf. contrat": "CTR-FICTIF-0042"},
+      "source": {"type": "contrat", "reference": "contrat_fictif_CTR-FICTIF-0042.pdf", "date": "2026-12-02", "page": 1,
+                 "extrait": "Article 2 — Rémunération (contrat CTR-FICTIF-0042) : 55 € HT par heure de cours effectuée."},
+      "confiance": 0.95,
+      "modele": "modele-fictif-1"
+    },
+    {
+      "id": "P4",
+      "onglet": "Correspondances",
+      "action": "ajouter",
+      "valeurs": {"Clé": "#NOU-M2-DATA", "Type de clé": "code", "École": "NOU", "Module": "Data", "Promotion": "M2",
+                  "Clé tarif": "NOU|Data|M2"},
+      "source": {"type": "contrat", "reference": "contrat_fictif_CTR-FICTIF-0042.pdf", "date": "2026-12-02", "page": 1,
+                 "extrait": "Article 1 — Objet : interventions du module Data, promotion M2, pour un volume de 20 heures."},
+      "confiance": 0.92,
+      "modele": "modele-fictif-1"
+    }
+  ]
+}
