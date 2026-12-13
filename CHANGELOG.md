@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 
 ## [Unreleased]
 
+### Corrigé (V2, rejeu durci du pilote)
+- F-77 : une séance non reconnue d'une école facturée par tranches était proposée au mode `agenda` (lignes de `Tarifs`) et les règles de `Correspondances` au mode `tranches` n'étaient jamais proposées : classée ainsi, elle comptait la durée de l'agenda (4,5 h au lieu de 4 h) et surfacturait l'école. Les propositions de `classer` et les candidats du fichier de décisions prennent le mode `tranches` quand l'école a une grille dans `Règles_facturation` ; une règle gardée ou une décision `classer` accepte ce mode, sans valeur ; la préparation et le recontrôle comptent alors les tranches couvertes, et une séance hors tranche revient dans la file à classer (`classement.selon_tranches`).
+- F-60 : sans `--mois`, `regles proposer` préparait pour son aperçu le mois de `mois_par_defaut`, le mois précédent avant le jour de lancement, souvent déjà émis : le contrôle « aucun montant changé » ne portait alors sur aucun brouillon en cours. Il retient maintenant le mois suivant dès qu'il est préparé (`mois_controle`).
+
 ### Process (11/12/2026, ADR041)
 - Le contrôle des conventions refuse aussi un commit dont l'auteur ou le committer est l'outil (« Claude », `noreply@anthropic.com`) : GitHub en tire un trailer `Co-authored-by` au squash, comme pour la fusion de #55. Identité des commits et ouverture des PR depuis le poste : CONTRIBUTING §3.
 - `CONTRIBUTING.md` : méthode de travail (branches `type/F-xx-quelques-mots`, Conventional Commits, tickets avec taille et maturité, DoD par type, règle MASTER et profil, porte, PR, release `0.X` par lot avec grille de recette, déploiement). `AGENTS.md` réduit aux règles des agents et aux non négociables ; `.claude/CLAUDE.md` versionné importe les deux.

@@ -1,4 +1,4 @@
-"""Classement des séances de l'agenda (F-12, ADR016, ADR028 ; banque de tests : T-CLA-01 à T-CLA-52).
+"""Classement des séances de l'agenda (F-12, ADR016, ADR028 ; banque de tests : T-CLA-01 à T-CLA-54).
 
 Tests d'acceptation écrits avant l'implémentation : chaque test importe `facturation.classement`
 lui-même, pour que son absence fasse échouer les tests sans bloquer la collecte des autres.
@@ -28,6 +28,7 @@ Lectures retenues là où le contrat se tait (validées par Adrian le 28/11/2026
   valeur absente en mode `coefficient` ou `forfait` contrôlés par `ValueError`.
 
 T-CLA-41 à T-CLA-52 viennent de la revue croisée de F-12. Leurs lectures sont dites dans chaque test.
+T-CLA-53 et T-CLA-54 : mode `tranches` d'une règle gardée (F-77).
 """
 
 from __future__ import annotations
@@ -994,6 +995,21 @@ def test_T_CLA_50_mode_d_heures_vide_vaut_agenda(mode_heures):
     F-13 : « cellule vide comprise ») et se lit sans tenir compte de la casse ni des espaces."""
     ligne = _ligne_proposee(_seance("Atelier fictif"), mode_heures=mode_heures)
     assert (ligne["Mode heures"], ligne["Valeur"]) == ("agenda", None)
+
+
+def test_T_CLA_53_regle_gardee_en_tranches_sans_valeur():
+    """T-CLA-53 (F-77) — Une séance classée dans une école facturée par tranches garde une règle au mode
+    `tranches`, sans valeur : ses heures viennent de la grille de l'école, jamais de la durée de l'agenda."""
+    ligne = _ligne_proposee(_seance("Atelier fictif"), mode_heures=" Tranches ")
+    assert (ligne["Mode heures"], ligne["Valeur"]) == ("tranches", None)
+
+
+def test_T_CLA_54_valeur_refusee_en_tranches():
+    """T-CLA-54 (F-77) — Une valeur donnée en mode `tranches`, qui l'ignorerait, lève `ValueError`,
+    dont le message cite le mode."""
+    with pytest.raises(ValueError) as exc:
+        _ligne_proposee(_seance("Atelier fictif"), mode_heures="tranches", valeur=2.0)
+    assert "tranches" in _message(exc)
 
 
 @pytest.mark.parametrize(

@@ -69,7 +69,7 @@ Pour chaque créneau non reconnu, et chaque blocage qu'une décision peut lever 
    de données), façon dont l'agenda est tenu, factures passées.
 2. **Choisir une ligne existante** parmi `candidats` (ou `lignes`) de `questions.json`. Aucune ligne
    ne convient : ne rien inventer ; la question va à l'utilisateur (une règle est peut-être à créer,
-   voir § 4).
+   voir § 4). École en tranches : ligne au `mode_heures` `tranches` seulement (F-77), sinon question.
 3. **Bon de commande** : avant de proposer une référence, la chercher dans les mails de
    l'utilisateur (connecteur Gmail : numéro du bon, nom de l'école). Trouvée et identique à la pièce :
    la décision suit le seuil comme les autres. Introuvable ou différente : confiance sous 0,90 et

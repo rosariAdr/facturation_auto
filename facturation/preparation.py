@@ -143,9 +143,9 @@ from facturation import __version__, agenda, chemins, facture, fichiers, journal
 from facturation import pcf_format as fmt
 from facturation import regles as regles_facturation
 from facturation.agenda import AgendaIndisponible, Seance
-from facturation.classement import SeanceAClasser, SeanceClassee, classer
+from facturation.classement import SeanceAClasser, SeanceClassee, classer, selon_tranches
 from facturation.decisions import BON_COMMANDE, CLASSER, EXCLURE, INCLURE, Decision, decisions_actives
-from facturation.heures import arrondi_centime, heures_facturables, ligne_tarif, taux_horaire
+from facturation.heures import MODE_TRANCHES, arrondi_centime, heures_facturables, ligne_tarif, taux_horaire
 from facturation.heures import montant as montant_exact
 from facturation.journal import PieceEmission
 from facturation.master import Master, MasterInvalide, MasterVerrouille
@@ -798,7 +798,14 @@ def _valeur_de_decision(texte: str) -> Any:
     return texte  # heures_facturables la refusera : « heures non calculables »
 
 
-def _classee_par_decision(seance: Seance, decision: Decision, ecoles: Sequence[Mapping[str, Any]]) -> SeanceClassee:
+def _classee_par_decision(seance: Seance, decision: Decision, ecoles: Sequence[Mapping[str, Any]], *,
+                          regles_facturation: Iterable[Mapping[str, Any]] | None = None) -> SeanceClassee:
+    """Séance classée par une décision `classer` du journal du mois.
+
+    En mode d'heures `tranches` (F-77), la séance se compte avec la grille de son école, comme une
+    séance reconnue par une ligne de `Correspondances` au même mode (`classement.selon_tranches`) ;
+    une séance hors tranche, qui entame une tranche ou passe minuit lève `ValueError` avec la raison.
+    """
     valeurs = decision.valeurs
     try:
         code = code_ecole(valeurs.get("ecole"), ecoles)
@@ -811,11 +818,17 @@ def _classee_par_decision(seance: Seance, decision: Decision, ecoles: Sequence[M
         "Mode heures": _texte(valeurs.get("mode_heures")) or None,
         "Valeur": _valeur_de_decision(valeurs.get("valeur", "")),
     }
-    return SeanceClassee(
+    classee = SeanceClassee(
         seance=seance, ecole=code, module=_texte(valeurs.get("module")),
         promotion=_texte(valeurs.get("promotion")), cle_tarif=_texte(valeurs.get("cle_tarif")),
         correspondance=correspondance, par=PAR_DECISION,
     )
+    if _texte(correspondance.get("Mode heures")).strip().casefold() != MODE_TRANCHES:
+        return classee
+    resultat = selon_tranches(classee, regles_facturation, ecoles)
+    if isinstance(resultat, SeanceAClasser):
+        raise ValueError(resultat.raison)
+    return resultat
 
 
 def _origine(classee: SeanceClassee, colonne: str) -> str:
@@ -1485,7 +1498,8 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
         if cle in decisions.classer:
             d = decisions.classer[cle]
             try:
-                retenues.append(_classee_par_decision(seance, d, lu.ecoles))
+                retenues.append(_classee_par_decision(seance, d, lu.ecoles,
+                                                       regles_facturation=lu.regles_facturation))
             except ValueError as exc:  # école inconnue : la séance n'est jamais facturée, elle revient à classer
                 a_classer.append(SeanceAClasser(
                     seance=seance,

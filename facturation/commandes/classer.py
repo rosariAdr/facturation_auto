@@ -234,12 +234,12 @@ def _taux_de(cle_tarif: str, ecole: str, lu) -> float | None:
 
 def _mode_et_valeur(ligne) -> tuple[str, float | None] | None:
     """Mode d'heures et valeur d'une ligne de `Correspondances`, ou None s'ils seraient refusés."""
-    from facturation.classement import MODE_AGENDA, MODES_HEURES
+    from facturation.classement import MODE_AGENDA, MODE_TRANCHES, MODES_HEURES
 
     mode = _forme(ligne.get("Mode heures")) or MODE_AGENDA
     if mode not in MODES_HEURES:
         return None
-    if mode == MODE_AGENDA:
+    if mode in (MODE_AGENDA, MODE_TRANCHES):
         return mode, None
     valeur = ligne.get("Valeur")
     if isinstance(valeur, bool) or not isinstance(valeur, (int, float)) or not valeur >= 0:
@@ -247,8 +247,27 @@ def _mode_et_valeur(ligne) -> tuple[str, float | None] | None:
     return mode, float(valeur)
 
 
+def mode_par_defaut(code: str, lu) -> str | None:
+    """Mode d'heures d'une ligne de `Tarifs` proposée pour l'école : `tranches` si l'école a une grille
+    dans `Règles_facturation`, `agenda` sinon ; None si sa grille est illisible (F-77).
+
+    Une école facturée par tranches ne compte jamais la durée de l'agenda : proposer le mode `agenda`
+    pour une de ses séances la ferait surfacturer (une séance de 9 h à 13 h 30 compterait 4,5 h au
+    lieu des 4 h de ses deux tranches).
+    """
+    from facturation.classement import MODE_AGENDA, MODE_TRANCHES
+    from facturation.regles import tranches_de_l_ecole
+
+    try:
+        grille = tranches_de_l_ecole(getattr(lu, "regles_facturation", None) or [], code)
+    except ValueError:
+        return None
+    return MODE_TRANCHES if grille else MODE_AGENDA
+
+
 def propositions_tarifs(lu) -> list[Proposition]:
-    """Une proposition par ligne de `Tarifs` au taux lisible (`t1`, `t2`…), une fois par clé."""
+    """Une proposition par ligne de `Tarifs` au taux lisible (`t1`, `t2`…), une fois par clé, au mode
+    de l'école (`mode_par_defaut`) ; aucune pour une école dont la grille est illisible."""
     from facturation.sessions import code_ecole
 
     propositions: list[Proposition] = []
@@ -263,13 +282,16 @@ def propositions_tarifs(lu) -> list[Proposition]:
             continue
         cle = f"{code}|{module}|{classe}"
         taux = _taux_de(cle, code, lu)
-        if taux is None or _forme(cle) in vues:
+        mode = mode_par_defaut(code, lu)
+        if taux is None or mode is None or _forme(cle) in vues:
             continue
         vues.add(_forme(cle))
         mot = f"t{len(propositions) + 1}"
         contrat = _texte(ligne.get("Réf. contrat"))
-        libelle = f"{mot}  {code} — {module} / {classe} — {_taux(taux)}{f' — contrat {contrat}' if contrat else ''}"
-        propositions.append(Proposition(mot, libelle, code, module, classe, cle, "agenda", None))
+        en_tranches = " — par tranches" if mode != "agenda" else ""
+        libelle = (f"{mot}  {code} — {module} / {classe} — {_taux(taux)}{en_tranches}"
+                   f"{f' — contrat {contrat}' if contrat else ''}")
+        propositions.append(Proposition(mot, libelle, code, module, classe, cle, mode, None))
     return propositions
 
 
@@ -301,7 +323,8 @@ def propositions_correspondances(seance, lu) -> list[Proposition]:
             continue
         vues.add(identite)
         mot = f"c{len(propositions) + 1}"
-        heures = "" if valeur is None else f" — {mode} {_valeur_texte(valeur).replace('.', ',')}"
+        heures = (" — par tranches" if mode == "tranches" else "") if valeur is None else \
+            f" — {mode} {_valeur_texte(valeur).replace('.', ',')}"
         taux = _taux_de(cle_tarif, ecole, lu)
         libelle = (f"{mot}  « {_texte(ligne.get('Clé'))} » ({_texte(ligne.get('Type de clé'))}) → {ecole} — "
                    f"{module} / {promotion} — {_taux(taux)}{heures} (clé tarif {cle_tarif})")

@@ -540,3 +540,22 @@ def test_t_rgp_21_master_ouvert_dans_excel(poste, tmp_path, capsys, monkeypatch)
     fichier = _fichier(tmp_path, [_proposition("E1", "Écoles", ECOLE_NOUVELLE, EXTRAIT_ECOLE)])
     code, rapport = _proposer(capsys, poste, fichier, "--oui")
     assert code == 1 and "ouvert dans Excel" in rapport["erreur"] and rapport["appliquees"] == []
+
+
+@pytest.mark.parametrize("suivant_prepare, attendu", [(True, "2026-12"), (False, "2026-11")],
+                         ids=["mois-suivant-prepare", "mois-suivant-absent"])
+def test_t_rgp_23_mois_de_l_apercu_par_defaut(tmp_path, suivant_prepare, attendu):
+    """T-RGP-23 — Sans `--mois`, l'aperçu porte sur les brouillons en cours : le 13/12, avant le jour de
+    lancement (le 20), `mois_par_defaut` rend novembre, souvent déjà émis ; décembre, s'il est déjà
+    préparé, est retenu à sa place. Sans préparation de décembre, novembre reste le mois contrôlé."""
+    from facturation.commandes.rules import mois_controle
+    from facturation.preparation import NOM_PREPARATION
+
+    p = installer(tmp_path)
+    assert p.lancement_jour > 13
+    if suivant_prepare:
+        dossier = chemins.dossier_mois(p, "2026-12")
+        dossier.mkdir(parents=True, exist_ok=True)
+        (dossier / NOM_PREPARATION).write_text("{}", encoding="utf-8")
+
+    assert mois_controle(p, date(2026, 12, 13)) == attendu
