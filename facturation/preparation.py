@@ -152,7 +152,7 @@ from facturation.master import Master, MasterInvalide, MasterVerrouille
 from facturation.numerotation import lire_numeros, numeros_manquants, prochain_numero
 from facturation.regles import (
     MODULE_HORIZON_DAYS, PeriodDependsOnModule, RegleEcole, ecoles_du_lot, echeance_selon_regle, is_end_of_module,
-    periode_a_facturer, module_period, regles_par_ecole,
+    module_period, periode_a_facturer, regles_par_ecole,
 )
 from facturation.sessions import LigneSessions, chercher, code_ecole, lire_sessions, numeros_abandonnes
 
@@ -910,8 +910,8 @@ def _forme_contrat(contrat: str | None) -> str:
 
 
 def _module_days(code: str, regles_e: list[RegleEcole], modules: list[RegleEcole],
-                       retenues: Sequence[SeanceClassee], lu: Master, sessions: Sequence[LigneSessions],
-                       debut_mois: date) -> tuple[list[tuple[RegleEcole, list[date]]], list[SeanceClassee]]:
+                 retenues: Sequence[SeanceClassee], lu: Master, sessions: Sequence[LigneSessions],
+                 debut_mois: date) -> tuple[list[tuple[RegleEcole, list[date]]], list[SeanceClassee]]:
     """Dates des séances de chaque module « fin de module » de l'école (F-76), et ses séances hors
     module (celles d'un autre contrat, ou sans « Réf. contrat » dans une école de plusieurs lignes).
 
@@ -1564,7 +1564,7 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
     not_this_month: dict[str, set[str]] = {}   # école → contrats (forme) des modules sans facture ce mois-ci
     for code, modules in module_lines.items():
         jours_par_module, sans_module = _module_days(code, par_code[code], modules, retenues, lu,
-                                                           entrees.sessions, debut_mois)
+                                                     entrees.sessions, debut_mois)
         not_this_month[code] = set()
         for regle, jours in jours_par_module:
             periode = module_period(regle, annee, numero, jours)
