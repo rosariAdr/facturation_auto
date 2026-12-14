@@ -69,7 +69,16 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
-        run: python scripts/check_conventions.py --commits-range "$BEFORE..$AFTER"
+        # Après un push forcé, l'ancien sommet (`before`) n'est plus dans le clone : on relit alors tous les
+        # commits de la branche depuis dev, au lieu de planter sans rien vérifier.
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            RANGE="$BEFORE..$AFTER"
+          else
+            echo "Commit $BEFORE introuvable (push forcé) : contrôle des commits depuis origin/dev."
+            RANGE="origin/dev..$AFTER"
+          fi
+          python scripts/check_conventions.py --commits-range "$RANGE"
 
   e2e:
     # F-33 : page de suivi et parcours complet en vrai navigateur (Playwright, Chromium), sur données

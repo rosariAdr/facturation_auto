@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 
 ## [Unreleased]
 
+### Process
+- CI : après un push forcé sur une branche de travail, le contrôle des conventions relit les commits depuis `dev` au lieu d'échouer sur l'ancien sommet introuvable.
+
 ## [v0.2.0] - 2026-12-13
 
 Première version livrée : socle (lot 0), facturation du mois de bout en bout (lot 1) et début du lot 2 (page de suivi, brouillons de mail, règles proposées, rejeu).
