@@ -33,7 +33,7 @@ Conventions : dates et horodatages en ISO 8601, montants en texte décimal (`"11
 
 | Commande | Champs propres |
 |---|---|
-| `preparer --json`, `apercu --json` | `mois`, `prepare_le`, `dossier`, `a_faire` (lignes de « À FAIRE »), `brouillons` (identifiant, `numero_court`, école, statut, état de validation, période, contrat, bon de commande, échéance, numéro probable, totaux, empreinte, blocages, avertissements, `lignes`), `a_classer`, `deja_facturees`, `exclues`, `ecoles_sans_regle`, `ecoles_non_preparees`, `deja_emises` |
+| `preparer --json`, `apercu --json` | `mois`, `prepare_le`, `dossier`, `a_faire` (lignes de « À FAIRE »), `brouillons` (identifiant, `numero_court`, école, statut, état de validation, période, contrat, bon de commande, échéance, numéro probable, totaux, empreinte, blocages, avertissements, `lignes`), `a_classer`, `deja_facturees`, `exclues`, `ecoles_sans_regle`, `ecoles_non_preparees`, `modules_in_progress` (F-76 : `school`, `contract`, `first_session`, `last_session`, `sessions` d'un module « fin de module » pas encore fini), `deja_emises` |
 | `classer --json` | les **questions du moteur** (§ 3) ; aucune question posée, rien n'est écrit |
 | `registre --json` | `vue: "tableau"`, `aujourd_hui`, `filtres`, `factures` (une par ligne, avec `cle`, `entite`, `empreinte` de la ligne Notion (§ 10), `statut`, `retard_jours`, `anomalies`), `echues`, `anomalies` ; avec `--trous` : `vue: "trous"`, `trous`, `registre_vide` ; avec `--notion` : `vue: "notion"` (§ 10) |
 | `signalements --json` | `ouverts`, `tous`, `signalements` (état, suite, commentaire, description, puis les champs du signalement) |

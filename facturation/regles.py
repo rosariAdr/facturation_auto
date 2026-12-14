@@ -6,8 +6,8 @@ Lit les lignes de l'onglet `Règles_facturation` du MASTER, sous la forme que re
 - `regles_par_ecole(lignes)` : une `RegleEcole` par ligne, indexée par le couple (code école,
   n° de contrat) ; une école peut avoir une ligne par contrat (décision Q-B1, P-0b) ;
 - `periode_a_facturer(regle, annee, mois)` : les dates couvertes par la facture du mois,
-  selon le rythme de l'école (`mensuel`, `cycle` ; `fin de module` n'est pas encore pris
-  en charge) ;
+  selon le rythme de l'école (`mensuel`, `cycle`) ; pour `fin de module`, la période dépend des
+  séances du module et se calcule par `module_period` (F-76) ;
 - `echeance_selon_regle(date_emission, delai_paiement)` : la date d'échéance (ADR030) ;
 - `ecoles_du_lot(regles, lot)` : les écoles d'un lot ;
 - `blocages(regle, ref_bon_commande=...)` : ce qui empêche d'émettre la facture.
@@ -81,6 +81,10 @@ RYTHMES = ("mensuel", "cycle", "fin de module")
 COLONNE_JOUR = ("affichée", "masquée")
 REGROUPEMENTS = ("séance", "jour")
 RYTHME_DEFAUT = "mensuel"
+END_OF_MODULE_RHYTHM = "fin de module"
+# Jours d'agenda lus avant et après le mois pour retrouver un module entier (F-76) : un module ne dure
+# pas plus d'une année scolaire.
+MODULE_HORIZON_DAYS = 366
 COLONNE_JOUR_DEFAUT = "affichée"
 REGROUPEMENT_DEFAUT = "séance"
 LOT_DEFAUT = "Lot 1"
@@ -685,6 +689,14 @@ def regles_par_ecole(lignes: Iterable[Mapping[str, Any]]) -> dict[tuple[str, str
 # ──────────────────────────────────────────────────────────────────────
 
 
+class PeriodDependsOnModule(NotImplementedError):
+    """La période d'une ligne « fin de module » ne se calcule pas sans les séances de son module.
+
+    Sous-classe de `NotImplementedError` : les appelants d'avant F-76 (fenêtre du rejeu, contrôle des
+    décisions) ignorent toujours cette ligne ; la préparation la calcule par `module_period`.
+    """
+
+
 def periode_a_facturer(regle: RegleEcole, annee: int, mois: int) -> tuple[date, date]:
     """Première et dernière dates couvertes par la facture du mois `mois` de `annee`.
 
@@ -695,7 +707,8 @@ def periode_a_facturer(regle: RegleEcole, annee: int, mois: int) -> tuple[date, 
 
     Raises:
         ValueError: mois hors de 1 à 12 ; rythme inconnu ; cycle sans début de cycle valide.
-        NotImplementedError: rythme `fin de module`, pas encore pris en charge.
+        PeriodDependsOnModule: rythme `fin de module`, dont la période dépend des séances du module
+            (`module_period`).
     """
     if isinstance(mois, bool) or not isinstance(mois, int) or not 1 <= mois <= 12:
         raise ValueError(f"Mois invalide : {mois!r}. Attendu : un entier de 1 à 12.")
@@ -708,15 +721,53 @@ def periode_a_facturer(regle: RegleEcole, annee: int, mois: int) -> tuple[date, 
         debut = _verifier_cycle(regle.ecole, regle.debut_cycle)
         annee_prec, mois_prec = (annee - 1, 12) if mois == 1 else (annee, mois - 1)
         return date(annee_prec, mois_prec, debut), date(annee, mois, debut) - timedelta(days=1)
-    if rythme == "fin de module":
-        raise NotImplementedError(
+    if rythme == END_OF_MODULE_RHYTHM:
+        raise PeriodDependsOnModule(
             f"Règle de l'école {regle.ecole} : rythme « fin de module ». La facture couvre le "
-            "module entier et part à sa fin : ce calcul n'est pas encore pris en charge."
+            "module entier et part à sa fin : sa période dépend des séances du module (module_period)."
         )
     raise ValueError(
         f"Règle de l'école {regle.ecole} : rythme « {regle.rythme} » inconnu. "
         f"Valeurs possibles : {_liste(RYTHMES)}."
     )
+
+
+def is_end_of_module(regle: RegleEcole) -> bool:
+    """La ligne est au rythme « fin de module » (casse et espaces ignorés)."""
+    return _forme(_texte(regle.rythme)) == END_OF_MODULE_RHYTHM
+
+
+def module_period(regle: RegleEcole, annee: int, mois: int, jours: Iterable[date]) -> tuple[date, date] | None:
+    """Période de la facture du mois pour une ligne « fin de module » (F-76), ou None.
+
+    Un module est l'ensemble des séances du contrat de la ligne ; `jours` donne leurs dates dans
+    l'agenda lu, séances déjà facturées retirées. La facture part le mois de la dernière séance et
+    couvre du jour de la première au dernier jour du mois : un module qui déborde sur le mois suivant
+    attend sa fin, un module fini avant le mois n'a rien de plus à facturer.
+
+    Returns:
+        (premier jour de séance, dernier jour du mois) quand la dernière séance tombe dans le mois ;
+        None sinon (aucune séance, module fini avant le mois ou pas encore fini).
+
+    Raises:
+        ValueError: mois invalide ; ligne qui n'est pas en « fin de module » ; ligne sans N° de
+            contrat (sans lui, rien ne sépare deux modules de la même école).
+    """
+    if isinstance(mois, bool) or not isinstance(mois, int) or not 1 <= mois <= 12:
+        raise ValueError(f"Mois invalide : {mois!r}. Attendu : un entier de 1 à 12.")
+    if not is_end_of_module(regle):
+        raise ValueError(f"Règle de l'école {regle.ecole} : rythme « {regle.rythme} », pas « fin de module ».")
+    if not _texte(regle.n_contrat):
+        raise ValueError(
+            f"Règle de l'école {regle.ecole} : rythme « fin de module » sans N° de contrat. Un module est "
+            "l'ensemble des séances d'un contrat : renseignez la colonne « N° de contrat » de la ligne, et la "
+            "« Réf. contrat » de ses lignes de Tarifs."
+        )
+    triees = sorted(set(jours))
+    debut, fin = date(annee, mois, 1), _dernier_jour(annee, mois)
+    if not triees or not debut <= triees[-1] <= fin:
+        return None
+    return triees[0], fin
 
 
 def echeance_selon_regle(date_emission: date, delai_paiement: str | None) -> date:

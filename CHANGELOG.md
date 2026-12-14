@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 
 ## [Unreleased]
 
+### Ajouté (V2)
+- F-76 : rythme « fin de module ». Un module est l'ensemble des séances du contrat d'une ligne de `Règles_facturation` (« N° de contrat » obligatoire, séances rattachées par la « Réf. contrat » de leurs lignes de Tarifs). La facture part le mois de la dernière séance du module et couvre le module entier, séances des mois précédents comprises ; tant qu'une séance reste à venir après le mois, rien n'est facturé et l'aperçu montre le module dans « MODULES EN COURS » (`modules_in_progress` dans `preparation.json` et `preparer --json`, champ facultatif : une préparation plus ancienne se relit). La fenêtre de lecture de l'agenda s'élargit d'un an de part et d'autre du mois pour ces écoles ; une séance d'avant le mois déjà dans `Sessions` ne recule pas la période, et le mois qui suit la fin du module ne refacture rien. Une ligne sans N° de contrat reste « à préparer à la main ». La page de suivi montre à part les heures tenues d'un module pas encore fini (« en attente de fin de module », sans action attendue), d'après la préparation la plus récente de la période. Tests : T-FDM-01 à 11.
+
 ## [v0.2.0] - 2026-12-13
 
 Première version livrée : socle (lot 0), facturation du mois de bout en bout (lot 1) et début du lot 2 (page de suivi, brouillons de mail, règles proposées, rejeu).

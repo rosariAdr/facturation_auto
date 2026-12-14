@@ -150,7 +150,10 @@ from facturation.heures import montant as montant_exact
 from facturation.journal import PieceEmission
 from facturation.master import Master, MasterInvalide, MasterVerrouille
 from facturation.numerotation import lire_numeros, numeros_manquants, prochain_numero
-from facturation.regles import RegleEcole, ecoles_du_lot, echeance_selon_regle, periode_a_facturer, regles_par_ecole
+from facturation.regles import (
+    MODULE_HORIZON_DAYS, PeriodDependsOnModule, RegleEcole, ecoles_du_lot, echeance_selon_regle, is_end_of_module,
+    module_period, periode_a_facturer, regles_par_ecole,
+)
 from facturation.sessions import LigneSessions, chercher, code_ecole, lire_sessions, numeros_abandonnes
 
 if TYPE_CHECKING:
@@ -373,6 +376,18 @@ class EcoleNonPreparee:
 
 
 @dataclass(frozen=True)
+class ModuleInProgress:
+    """Module au rythme « fin de module » commencé, dont la dernière séance tombe après le mois (F-76) :
+    rien n'est facturé ce mois-ci, la facture part le mois de sa dernière séance."""
+
+    school: str
+    contract: str
+    first_session: date
+    last_session: date
+    sessions: int
+
+
+@dataclass(frozen=True)
 class SeanceExclue:
     """Séance retirée par une décision `exclure` : ni facturée ni à classer, mais toujours montrée."""
 
@@ -435,6 +450,7 @@ class Preparation:
     precedente_le: datetime | None = None
     exclues: tuple[SeanceExclue, ...] = ()
     ecoles_sans_seance_reconnue: tuple[str, ...] = ()   # F-26 : créneaux à classer dans leur période
+    modules_in_progress: tuple[ModuleInProgress, ...] = ()   # F-76 : modules « fin de module » pas finis
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -571,17 +587,24 @@ def _annee_mois(mois: str) -> tuple[int, int]:
 def fenetre_de_lecture(regles: Mapping[Any, RegleEcole], mois: str, ecoles: Sequence[str]) -> tuple[date, date]:
     """Dates de l'agenda à lire : union des périodes des écoles données et du mois civil.
 
-    Le rythme « fin de module » (non pris en charge) et une règle dont la période ne se calcule
-    pas sont ignorés ici : `preparer` en fait une école non préparée.
+    Une ligne « fin de module » qui porte son N° de contrat élargit la fenêtre de `MODULE_HORIZON_DAYS`
+    avant et après le mois, pour retrouver le module entier et savoir s'il se termine dans le mois
+    (F-76). Une règle dont la période ne se calcule pas (dont la ligne « fin de module » sans N° de
+    contrat) est ignorée ici : `preparer` en fait une école non préparée.
     """
     debut, fin = chemins.mois_valide(mois)
     annee, numero = debut.year, debut.month
+    horizon = timedelta(days=MODULE_HORIZON_DAYS)
     codes = {_code(e) for e in ecoles}
     for regle in regles.values():
         if regle.ecole not in codes:
             continue
         try:
             du, au = periode_a_facturer(regle, annee, numero)
+        except PeriodDependsOnModule:
+            if not _texte(regle.n_contrat):
+                continue
+            du, au = debut - horizon, fin + horizon
         except (NotImplementedError, ValueError):
             continue
         debut, fin = min(debut, du), max(fin, au)
@@ -884,6 +907,37 @@ def _suffixes(references: Iterable[str]) -> dict[str, str]:
 
 def _forme_contrat(contrat: str | None) -> str:
     return unicodedata.normalize("NFC", contrat or "").strip().casefold()
+
+
+def _module_days(code: str, regles_e: list[RegleEcole], modules: list[RegleEcole],
+                 retenues: Sequence[SeanceClassee], lu: Master, sessions: Sequence[LigneSessions],
+                 debut_mois: date) -> tuple[list[tuple[RegleEcole, list[date]]], list[SeanceClassee]]:
+    """Dates des séances de chaque module « fin de module » de l'école (F-76), et ses séances hors
+    module (celles d'un autre contrat, ou sans « Réf. contrat » dans une école de plusieurs lignes).
+
+    Une séance appartient au module dont le N° de contrat est la « Réf. contrat » de sa ligne de
+    Tarifs ; une école d'une seule ligne y range aussi ses séances sans « Réf. contrat ». Une séance
+    d'avant le mois déjà dans `Sessions` (même heure) est retirée : un module d'une année passée,
+    déjà facturé, ne recule pas la période. Celles du mois restent, pour qu'un module émis ce mois-ci
+    garde sa période (pièce « déjà émise »).
+    """
+    seule = len(regles_e) == 1
+    par_contrat: dict[str, list[date]] = {_forme_contrat(r.n_contrat): [] for r in modules}
+    sans_module: list[SeanceClassee] = []
+    for classee in retenues:
+        if classee.ecole != code:
+            continue
+        reference = _calculer(classee, lu).ref_contrat
+        forme = _forme_contrat(reference) if reference is not None else (
+            _forme_contrat(modules[0].n_contrat) if seule else None)
+        if forme not in par_contrat:
+            sans_module.append(classee)
+            continue
+        s = classee.seance
+        if s.date < debut_mois and chercher(code, s.debut, s.fin, sessions)[0]:
+            continue
+        par_contrat[forme].append(s.date)
+    return [(r, par_contrat[_forme_contrat(r.n_contrat)]) for r in modules], sans_module
 
 
 def _groupes_de_l_ecole(code: str, regles_e: list[RegleEcole], periodes: dict[str, tuple[date, date]],
@@ -1450,15 +1504,23 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
     du_lot = ecoles_du_lot(entrees.regles, lot)
     selection = _selection(ecoles, du_lot, lot)
     periodes_ecole: dict[str, dict[str, tuple[date, date]]] = {}
+    module_lines: dict[str, list[RegleEcole]] = {}   # F-76 : période calculée après le classement
     non_preparees: list[EcoleNonPreparee] = []
     for code in selection:
         lignes_du_lot = [r for r in par_code[code] if _forme(r.statut_lot) == _forme(lot)]
         try:
-            periodes_ecole[code] = {r.n_contrat: periode_a_facturer(r, annee, numero) for r in lignes_du_lot}
-        except NotImplementedError:
-            non_preparees.append(EcoleNonPreparee(code, "rythme « fin de module » : à préparer à la main"))
+            periodes = {r.n_contrat: periode_a_facturer(r, annee, numero) for r in lignes_du_lot
+                        if not is_end_of_module(r)}
+            modules = [r for r in lignes_du_lot if is_end_of_module(r)]
+            for r in modules:
+                module_period(r, annee, numero, ())   # ligne sans N° de contrat : ValueError
         except ValueError as exc:
             non_preparees.append(EcoleNonPreparee(code, str(exc)))
+            continue
+        if periodes:
+            periodes_ecole[code] = periodes
+        if modules:
+            module_lines[code] = modules
 
     # 2. Classement, puis décisions du mois
     classees, a_classer_brut = classer(entrees.seances, lu.correspondances,
@@ -1496,6 +1558,34 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
         else:
             a_classer.append(file[id(seance)])
 
+    # F-76 : période des modules « fin de module », d'après leurs séances classées
+    modules_in_progress: list[ModuleInProgress] = []
+    modules_without_invoice: list[str] = []   # école dont aucun module n'est à facturer ni en cours ce mois-ci
+    not_this_month: dict[str, set[str]] = {}   # école → contrats (forme) des modules sans facture ce mois-ci
+    for code, modules in module_lines.items():
+        jours_par_module, sans_module = _module_days(code, par_code[code], modules, retenues, lu,
+                                                     entrees.sessions, debut_mois)
+        not_this_month[code] = set()
+        for regle, jours in jours_par_module:
+            periode = module_period(regle, annee, numero, jours)
+            if periode is not None:
+                periodes_ecole.setdefault(code, {})[regle.n_contrat] = periode
+                continue
+            not_this_month[code].add(_forme_contrat(regle.n_contrat))
+            if jours and min(jours) <= fin_mois < max(jours):
+                modules_in_progress.append(
+                    ModuleInProgress(code, regle.n_contrat, min(jours), max(jours), len(jours)))
+        orphelines = [c for c in sans_module if debut_mois <= c.seance.date <= fin_mois]
+        if code in periodes_ecole:
+            continue
+        if orphelines:
+            non_preparees.append(EcoleNonPreparee(code, (
+                f"rythme « fin de module » : {_pluriel(len(orphelines), 'séance')} du mois hors de tout module "
+                "(la « Réf. contrat » de leur ligne de Tarifs n'est le N° de contrat d'aucune ligne de l'école) : "
+                "corrigez la « Réf. contrat »")))
+        elif not any(m.school == code for m in modules_in_progress):
+            modules_without_invoice.append(code)
+
     def dans_une_periode(jour: date) -> bool:
         if debut_mois <= jour <= fin_mois:
             return True
@@ -1524,7 +1614,8 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
     for code in sorted(periodes_ecole):
         calculs = [_calculer(c, lu) for c in par_ecole.get(code, [])]
         groupes, contrats_hors_lot = _groupes_de_l_ecole(code, par_code[code], periodes_ecole[code], calculs, mois)
-        hors_lot += [c.classee for c in contrats_hors_lot if debut_mois <= c.classee.seance.date <= fin_mois]
+        hors_lot += [c.classee for c in contrats_hors_lot if debut_mois <= c.classee.seance.date <= fin_mois
+                     and _forme_contrat(c.ref_contrat) not in not_this_month.get(code, set())]
         engagees = {i: p for i, p in entrees.engagees.items() if i.split("-")[0] == code}
         if not groupes and not engagees:
             # Un créneau à classer de sa période peut être une séance de l'école (F-26).
@@ -1620,11 +1711,12 @@ def preparer(*, entite: str, mois: str, entrees: EntreesPreparation, prefixe: st
         non_facturees_periode_emise=tuple(
             _stockable(c) for c in sorted(non_facturees, key=lambda c: (c.seance.debut, chemins.cle_seance(c.seance)))
         ),
-        ecoles_sans_seance=tuple(sans_seance),
+        ecoles_sans_seance=tuple(sorted({*sans_seance, *modules_without_invoice})),
         ecoles_non_preparees=tuple(non_preparees),
         differences=(),
         exclues=tuple(sorted(exclues, key=lambda e: _cle_chrono(e.cle_seance))),
         ecoles_sans_seance_reconnue=tuple(sans_seance_reconnue),
+        modules_in_progress=tuple(sorted(modules_in_progress, key=lambda m: (m.school, m.contract))),
     )
 
 
@@ -2107,6 +2199,12 @@ def apercu_global(preparation: Preparation, *, etats: Mapping[str, str] | None =
                       f"« {c.seance.intitule} »")
     lignes += ["", f"ÉCOLES NON PRÉPARÉES ({len(p.ecoles_non_preparees)})"]
     lignes += [f"  {e.ecole} : {e.raison}" for e in p.ecoles_non_preparees]
+    if p.modules_in_progress:
+        lignes += ["", f"MODULES EN COURS ({len(p.modules_in_progress)}) — rythme « fin de module » : facturés le mois "
+                       "de leur dernière séance"]
+        lignes += [f"  {m.school} {m.contract} : {_pluriel(m.sessions, 'séance')} du {_date_fr(m.first_session)} au "
+                   f"{_date_fr(m.last_session)}, facture en {chemins.libelle_periode(f'{m.last_session:%Y-%m}')}"
+                   for m in p.modules_in_progress]
     lignes += ["", f"ÉCOLES SANS SÉANCE ({len(p.ecoles_sans_seance)})"]
     if p.ecoles_sans_seance:
         lignes.append(f"  {', '.join(p.ecoles_sans_seance)}")
@@ -2294,6 +2392,12 @@ def _preparation_de(d: Mapping[str, Any]) -> Preparation:
             for x in d.get("exclues") or []
         ),
         ecoles_sans_seance_reconnue=tuple(str(e) for e in d.get("ecoles_sans_seance_reconnue") or []),
+        modules_in_progress=tuple(
+            ModuleInProgress(school=str(x["school"]), contract=str(x["contract"]),
+                             first_session=_date(x["first_session"]), last_session=_date(x["last_session"]),
+                             sessions=int(x["sessions"]))
+            for x in d.get("modules_in_progress") or []
+        ),
     )
 
 
@@ -2503,6 +2607,9 @@ def _fusionner(partielle: Preparation, ancienne: Preparation | None, selection: 
         exclues=tuple(sorted(exclues, key=lambda e: _cle_chrono(e.cle_seance))),
         ecoles_sans_seance_reconnue=tuple(sorted({*partielle.ecoles_sans_seance_reconnue,
                                                   *(e for e in ancienne.ecoles_sans_seance_reconnue if gardee(e))})),
+        modules_in_progress=tuple(sorted([*partielle.modules_in_progress,
+                                       *(m for m in ancienne.modules_in_progress if gardee(m.school))],
+                                      key=lambda m: (m.school, m.contract))),
     )
 
 
