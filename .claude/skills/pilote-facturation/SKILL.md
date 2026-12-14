@@ -169,11 +169,17 @@ leur source. L'utilisateur valide ensuite lui-même (`facturation valider`) et �
 
 ## 6. Après l'émission
 
-- **Brouillons de mail seulement** : pour chaque facture de `_sorties/<AAAA-MM>/a_envoyer.txt`, un
-  brouillon Gmail (connecteur) à l'adresse de facturation de l'école lue dans le MASTER
-  (`Coordonnées`), PDF joint si le connecteur le permet, sinon son chemin dans le brouillon. Adresse
-  absente : pas de brouillon, question. **Jamais d'envoi** ; c'est l'utilisateur qui programme
-  l'envoi, puis note la date (`facturation registre envoyee`).
+- **Brouillons de mail seulement** : `facturation brouillons --mois AAAA-MM --json` (F-32) donne,
+  pour chaque facture émise non encore envoyée, le destinataire lu dans le MASTER, l'objet, le corps
+  et le PDF à joindre. Un brouillon Gmail (connecteur) par facture « prêt », PDF joint ; « bloqué » :
+  pas de brouillon, question ; « pas de mail » : dire où déposer la facture. **Jamais d'envoi** ;
+  c'est l'utilisateur qui envoie, puis note la date (`facturation registre envoyee`).
+- **Règles d'écriture des mails** (F-79), pour toutes les écoles : reprendre l'objet et le corps du
+  moteur sans les enrichir. **Aucun montant** dans le corps d'un mail, et **aucune date d'échéance**
+  dans le mail d'envoi d'une facture : le ton paraît comminatoire, et le PDF joint porte les deux.
+  Une relance (F-66) cite l'échéance, qui est son objet, jamais le montant. Si le profil remplace
+  les gabarits (`[mails]`) par un texte qui cite `{montant}` ou `{echeance}`, le signaler à
+  l'utilisateur plutôt que de le recopier.
 - **Page de suivi** : `facturation suivi --mois AAAA-MM`, puis donner le chemin de la page.
 - **Notion** : recopier le registre dans la base Notion (section « Recopier le registre dans Notion
   (F-68) » ci-dessous).

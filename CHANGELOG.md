@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 
 ## [Unreleased]
 
+### Modifié (V2)
+- Mails de facture (F-79) : le gabarit par défaut du mail d'envoi ne cite plus ni le montant ni la date d'échéance, et les relances ne citent plus le montant (elles gardent l'échéance) ; le PDF joint porte les deux. Règle inscrite dans le skill pilote pour toutes les écoles.
+
 ## [v0.2.0] - 2026-12-13
 
 Première version livrée : socle (lot 0), facturation du mois de bout en bout (lot 1) et début du lot 2 (page de suivi, brouillons de mail, règles proposées, rejeu).
