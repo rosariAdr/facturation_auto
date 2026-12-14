@@ -30,6 +30,10 @@ Décidé (F-35) :
 - états : payée ou abandonnée → fait ; émise, envoyée, en émission → en cours ; à compléter → à
   faire ; échue → urgent ; source illisible → bloqué ; une anomalie est urgente, un créneau non
   reconnu ou des heures non facturées sont à faire ;
+- heures d'un module « fin de module » pas encore fini (F-76) : d'après les `modules_in_progress` de
+  la préparation la plus récente des mois de la période (et du mois qui suit), une séance tenue non
+  facturée de l'école, entre la première et la dernière séance du module, est montrée à part,
+  « en cours » (« en attente de fin de module »), et ne compte pas dans les heures à facturer ;
 - volume contractuel : aucune alerte (décision d'Adrian du 10/12/2026) ; « en cours » sous le
   volume, « fait » une fois le volume atteint ou dépassé (le mot le dit) ; une ligne sans volume est « à faire » (volume non renseigné), jamais
   devinée.
@@ -107,6 +111,19 @@ class HeuresEcole:
     heures: Decimal
     incalculables: int        # séances dont les heures n'ont pas pu être calculées
     dans_un_brouillon: int    # séances déjà dans un brouillon non émis
+
+
+@dataclass(frozen=True)
+class PendingModuleHours:
+    """Heures faites d'un module « fin de module » pas encore fini (F-76) : facturées le mois de sa
+    dernière séance, jamais avant ; montrées à part, sans action attendue."""
+
+    school: str
+    contract: str
+    last_session: date
+    sessions: int
+    hours: Decimal
+    incalculable: int
 
 
 @dataclass(frozen=True)
@@ -189,6 +206,7 @@ class ModeleSuivi:
     bloc_factures: Bloc = field(default_factory=Bloc)
     heures: list[HeuresEcole] = field(default_factory=list)
     heures_hors_lot: list[HeuresEcole] = field(default_factory=list)   # écoles « Plus tard », sans règle…
+    pending_modules: list[PendingModuleHours] = field(default_factory=list)   # F-76 : modules pas finis
     bloc_heures: Bloc = field(default_factory=Bloc)
     anomalies: list[Constat] = field(default_factory=list)
     non_reconnus: list[Constat] = field(default_factory=list)
@@ -314,9 +332,21 @@ def _audit(modele: ModeleSuivi, profil: "Profil", m: Any, contenu_ics: bytes | N
         return
 
     source = f"audit agenda ↔ Sessions du {du:%d/%m/%Y} au {au:%d/%m/%Y}"
+    modules = _modules_in_progress(profil, du, au)
+    par_module: dict[tuple[str, str], dict[str, Any]] = {}
     par_ecole: dict[str, dict[str, Any]] = {}
     for ecart in rapport.ecarts:
-        if ecart.nature == audit.TENUE_NON_FACTUREE:
+        module = (_pending_module(modules, ecart.ecole, ecart.date)
+                  if ecart.nature == audit.TENUE_NON_FACTUREE and not ecart.dans_brouillon else None)
+        if module is not None:
+            cumul = par_module.setdefault((module.school, module.contract),
+                                          {"m": module, "n": 0, "h": Decimal(0), "inc": 0})
+            cumul["n"] += 1
+            if ecart.heures_agenda is None:
+                cumul["inc"] += 1
+            else:
+                cumul["h"] += Decimal(str(ecart.heures_agenda))
+        elif ecart.nature == audit.TENUE_NON_FACTUREE:
             cumul = par_ecole.setdefault(ecart.ecole or "—", {"n": 0, "h": Decimal(0), "inc": 0, "br": 0})
             cumul["n"] += 1
             if ecart.heures_agenda is None:
@@ -334,10 +364,42 @@ def _audit(modele: ModeleSuivi, profil: "Profil", m: Any, contenu_ics: bytes | N
     for ligne in rapport.lignes_non_datees:
         modele.anomalies.append(Constat(f"Sessions, ligne {ligne.rang} : date de séance vide (non rapprochée)",
                                         source, URGENT))
+    for (_, _), c in sorted(par_module.items()):
+        modele.pending_modules.append(PendingModuleHours(c["m"].school, c["m"].contract, c["m"].last_session,
+                                                         c["n"], c["h"], c["inc"]))
     du_lot = _ecoles_du_lot(m)
     for ecole, c in sorted(par_ecole.items()):
         ligne = HeuresEcole(ecole, c["n"], c["h"], c["inc"], c["br"])
         (modele.heures if du_lot is None or ecole.upper() in du_lot else modele.heures_hors_lot).append(ligne)
+
+
+def _modules_in_progress(profil: "Profil", du: date, au: date) -> list[Any]:
+    """Modules « fin de module » pas encore finis (F-76), d'après la préparation la plus récente des
+    mois de la période d'audit et du mois qui la suit ; [] sans préparation lisible.
+
+    Une préparation illisible est ignorée ici : la page ne fait que montrer ces heures à part, elle
+    ne les compte jamais comme facturées."""
+    from facturation import preparation
+
+    rang_du, rang_au = du.year * 12 + du.month - 1, au.year * 12 + au.month
+    for rang in range(rang_au, rang_du - 1, -1):
+        mois = f"{rang // 12}-{rang % 12 + 1:02d}"
+        try:
+            prep = preparation.lire_preparation(profil, mois)
+        except Exception:  # noqa: BLE001 — préparation illisible : rien à montrer à part
+            continue
+        if prep is not None:
+            return list(getattr(prep, "modules_in_progress", ()))
+    return []
+
+
+def _pending_module(modules: Sequence[Any], ecole: str | None, jour: date) -> Any | None:
+    """Le module en cours de l'école dont la séance du `jour` fait partie (entre sa première et sa
+    dernière séance), ou None."""
+    for module in modules:
+        if ecole and module.school == ecole.upper() and module.first_session <= jour <= module.last_session:
+            return module
+    return None
 
 
 def _ecoles_du_lot(m: Any) -> set[str] | None:
@@ -697,9 +759,9 @@ def _bloc_heures(modele: ModeleSuivi) -> str:
     corps = ['<section id="heures" data-bloc="heures"><h2>Heures faites, pas encore facturées</h2>']
     if modele.bloc_heures.bloque:
         corps.append(_bloque(modele.bloc_heures))
-    elif not modele.heures and not modele.heures_hors_lot:
+    elif not modele.heures and not modele.heures_hors_lot and not modele.pending_modules:
         corps.append(f'<p class="vide">{_etat(FAIT)} Aucune séance tenue sans facture sur la période.</p>')
-    else:
+    elif modele.heures:
         total = sum((h.heures for h in modele.heures), Decimal(0))
         corps.append('<div class="tuiles">')
         corps.append(_tuile("heures tenues non facturées", _heures(total), MOTEUR, etat=A_FAIRE))
@@ -714,6 +776,18 @@ def _bloc_heures(modele: ModeleSuivi) -> str:
                 dont.append(f"{h.incalculables} aux heures incalculables")
             corps.append(f'<tr><td>{_e(h.ecole)}</td><td class="n">{h.seances}</td><td class="n">{_heures(h.heures)}</td>'
                          f"<td>{_e(' ; '.join(dont) or '—')}</td><td>{_etat(A_FAIRE)}</td></tr>")
+        corps.append("</tbody></table></div>")
+    if not modele.bloc_heures.bloque and modele.pending_modules:
+        corps.append('<h3 id="heures-modules">Modules pas encore finis (rythme « fin de module »), facturés à leur '
+                     'dernière séance</h3><div class="defile"><table><thead><tr><th>École</th><th>Contrat</th>'
+                     '<th class="n">Séances</th><th class="n">Heures</th><th>Facture</th><th>État</th></tr></thead><tbody>')
+        for pm in modele.pending_modules:
+            facture = f"le mois du {pm.last_session:%d/%m/%Y}"
+            if pm.incalculable:
+                facture += f" ; {pm.incalculable} aux heures incalculables"
+            corps.append(f'<tr><td>{_e(pm.school)}</td><td>{_e(pm.contract)}</td><td class="n">{pm.sessions}</td>'
+                         f'<td class="n">{_heures(pm.hours)}</td><td>{_e(facture)}</td>'
+                         f"<td>{_etat(EN_COURS, 'en attente de fin de module')}</td></tr>")
         corps.append("</tbody></table></div>")
     if not modele.bloc_heures.bloque and modele.heures_hors_lot:
         corps.append('<h3 id="heures-hors-lot">Écoles hors du lot (« Plus tard », sans règle), à part</h3>'

@@ -1,4 +1,4 @@
-"""Rythme « fin de module » (F-76 ; banque : T-FDM-01 à T-FDM-10).
+"""Rythme « fin de module » (F-76 ; banque : T-FDM-01 à T-FDM-11).
 
 Un module est l'ensemble des séances d'un contrat : la ligne de `Règles_facturation` porte le N° de
 contrat, les lignes de Tarifs de ses séances la même « Réf. contrat ». La facture part le mois de la
@@ -186,3 +186,26 @@ def test_t_fdm_10_preparation_relue_et_apercu(tmp_path):
     texte = P.apercu_global(prep)
     assert "MODULES EN COURS (1)" in texte and CONTRAT in texte, texte
     assert "MODULES EN COURS" not in P.apercu_global(aide.preparer(p))
+
+
+def test_t_fdm_11_page_de_suivi_heures_du_module_a_part(tmp_path):
+    """T-FDM-11 — page de suivi : les heures tenues d'un module pas encore fini sont montrées à part,
+    « en attente de fin de module », jamais parmi les heures non facturées à faire ; l'école d'à côté
+    reste dans le tableau principal."""
+    from datetime import datetime
+
+    from facturation import suivi
+
+    p = _installer(tmp_path)
+    contenu = aide.ics([*aide.SEANCES_STANDARD, _abc("abc-j1", "2027-01-07")])
+    maintenant = datetime(2026, 12, 30, 18, 0, tzinfo=aide.PARIS)
+    aide.prp().lancer_preparation(p, "2026-12", contenu_ics=contenu, maintenant=maintenant)
+
+    modele = suivi.construire_modele(p, mois="2026-12", contenu_ics=contenu, maintenant=maintenant)
+    [pm] = modele.pending_modules
+    assert (pm.school, pm.contract, pm.last_session, pm.sessions) == ("ABC", CONTRAT, date(2027, 1, 7), 3)
+    assert pm.hours == 9
+    assert "ABC" not in {h.ecole for h in modele.heures}
+    assert "ECO" in {h.ecole for h in modele.heures}
+    page = suivi.page_html(modele)
+    assert 'id="heures-modules"' in page and "en attente de fin de module" in page
