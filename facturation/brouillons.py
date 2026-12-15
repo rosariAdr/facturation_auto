@@ -50,20 +50,22 @@ MESSAGE_RIEN_ENVOYE = ("Rien n'a été envoyé : ces brouillons sont à créer d
                        "puis à relire et envoyer vous-même.")
 
 # Gabarits par défaut, neutres ; le profil peut les remplacer (`[mails]`, `config.VARIABLES_MAIL_*`).
+# Règle d'écriture (F-79, Adrian le 14/12/2026) : aucun montant dans le corps d'un mail, et aucune date
+# d'échéance dans le mail d'envoi d'une facture (le ton paraît comminatoire) ; le PDF joint porte les deux.
+# Une relance cite l'échéance, qui est son objet, mais pas le montant.
 GABARITS_DEFAUT = {
     "objet_facture": "Facture {numero} — {mois}",
     "corps_facture": (
         "Bonjour,\n\n"
-        "Veuillez trouver ci-joint la facture {numero} pour {mois}, d'un montant de {montant} HT, "
-        "à régler au plus tard le {echeance}.\n\n"
+        "Veuillez trouver ci-joint la facture {numero} pour {mois}.\n\n"
         "Je reste à votre disposition pour toute question.\n\n"
         "Bien cordialement,"
     ),
     "objet_relance_1": "Relance — facture {numero} ({mois})",
     "corps_relance_1": (
         "Bonjour,\n\n"
-        "Sauf erreur de ma part, la facture {numero} ({mois}), d'un montant de {montant} HT, arrivée à "
-        "échéance le {echeance}, n'a pas encore été réglée. Pourriez-vous m'indiquer la date prévue de son "
+        "Sauf erreur de ma part, la facture {numero} ({mois}), arrivée à échéance le {echeance}, "
+        "n'a pas encore été réglée. Pourriez-vous m'indiquer la date prévue de son "
         "règlement ?\n\n"
         "Si le paiement a été fait entre-temps, merci de ne pas tenir compte de ce message.\n\n"
         "Bien cordialement,"
@@ -71,8 +73,8 @@ GABARITS_DEFAUT = {
     "objet_relance_2": "Relance — facture {numero} ({mois}), {jours_retard} jours de retard",
     "corps_relance_2": (
         "Bonjour,\n\n"
-        "Je me permets de revenir vers vous au sujet de la facture {numero} ({mois}), d'un montant de "
-        "{montant} HT, échue depuis le {echeance}, qui reste impayée à ce jour. "
+        "Je me permets de revenir vers vous au sujet de la facture {numero} ({mois}), échue depuis le "
+        "{echeance}, qui reste impayée à ce jour. "
         "Merci de bien vouloir procéder à son règlement dans les meilleurs délais, ou de me dire ce qui le "
         "retient.\n\n"
         "Bien cordialement,"

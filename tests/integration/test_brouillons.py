@@ -116,7 +116,10 @@ def test_un_brouillon_par_facture_emise(tmp_path, monkeypatch, commande):
     abc = liste[N_ABC]
     assert abc.statut == brouillons.PRET and abc.destinataires == (EMAIL_ABC,)
     assert abc.objet == f"Facture {N_ABC} — décembre 2026"
-    assert "111,06 €" in abc.corps and "28/02/2027" in abc.corps and N_ABC in abc.corps
+    assert N_ABC in abc.corps and "décembre 2026" in abc.corps
+    # F-79 : ni montant ni échéance dans le mail d'envoi (le PDF joint les porte).
+    assert "111,06" not in abc.corps and "28/02/2027" not in abc.corps and "€" not in abc.corps
+    assert "montant" not in abc.corps and "régler" not in abc.corps
     assert abc.pieces_jointes and abc.pieces_jointes[0].endswith(f"{ONGLET_ABC}.pdf")
     assert abc.pieces_demandees == "PDF"
     for attendu in (N_ABC, N_ECO, EMAIL_ABC, "PRÊT", "Rien n'a été envoyé"):
@@ -264,7 +267,11 @@ def test_relances_30_et_45_jours(tmp_path):
     assert "seconde" not in par_n["R_ECO001"].objet.lower()
     assert "première relance" not in par_n["R_ECO001"].corps
     assert par_n["R_ABC002"].destinataires == (EMAIL_ABC,)
-    assert "111,06 €" in par_n["R_ABC002"].corps and "Septembre 2026" in par_n["R_ABC002"].corps
+    assert "Septembre 2026" in par_n["R_ABC002"].corps
+    # F-79 : une relance cite l'échéance, jamais le montant.
+    for relance in par_n.values():
+        assert "€" not in relance.corps and "montant" not in relance.corps
+        assert relance.echeance.strftime("%d/%m/%Y") in relance.corps
     assert [b.n_facture for b in liste] == ["R_ECO001", "R_ABC002"], "les plus en retard d'abord"
 
 
