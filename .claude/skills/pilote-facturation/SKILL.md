@@ -23,8 +23,8 @@ Tous les exemples de ce fichier sont fictifs (écoles `ABC`, `ECO`, bon `BC-FICT
 
 1. **Jamais de valeur inventée** : taux, montant, heures, numéro, coordonnée, adresse de mail. Une
    valeur qui manque se demande ; elle ne se déduit pas.
-2. **Jamais `valider` ni `emettre` à la place de l'utilisateur** : ce sont ses commandes. Claude
-   peut lancer `facturation emettre --dry-run` pour montrer le plan, rien de plus.
+2. **Jamais `emettre`, ni `valider` sauf sur un clic Valider de l'utilisateur dans l'interface**, à
+   l'empreinte qu'il a vue (ADR043). `facturation emettre --dry-run` peut montrer le plan, rien de plus.
 3. **Jamais d'envoi** : brouillons de mail seulement.
 4. **Aperçu avant toute écriture** dans le MASTER ou un classeur (`--dry-run`, ou copie).
 5. **Seuil de confiance 0,90** : au-dessus, la décision s'applique seule ; en dessous, elle va dans
@@ -157,15 +157,15 @@ facturation preparer --mois AAAA-MM --json > prep.json
 facturation apercu --mois AAAA-MM
 ```
 
-Présenter à l'utilisateur, en une seule fois :
+Présenter à l'utilisateur, en une seule fois, de préférence dans l'interface de validation (`facturation
+interface --mois AAAA-MM --html`, publiée en Artifact privé : `references/INTERFACE_VALIDATION.md`) :
 - les décisions sous 0,90 et les `inclure` de facture, chacune avec sa source et la question précise ;
 - les écarts signalés (taux, règle qui changerait un montant, référence introuvable) ;
 - les blocages restants et ce qui manque pour les lever ;
 - les brouillons prêts, par leur identifiant, sans recopier de montant hors des aperçus du moteur.
 
 Les lignes à 0,90 ou plus ne sont pas relues une à une : elles sont dans le journal du mois, avec
-leur source. L'utilisateur valide ensuite lui-même (`facturation valider`) et émet lui-même
-(`facturation emettre`).
+leur source. L'utilisateur valide (clic dans l'interface, ou `facturation valider`) et émet lui-même.
 
 ## 6. Après l'émission
 

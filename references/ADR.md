@@ -52,6 +52,7 @@ Décisions en vigueur. Celles qui ne le sont plus (NA_ADR008, 009, 017, 020, 022
 | ADR040 | Le LLM fait la jonction, le code calcule (amende ADR012) | Acté (10/12/2026) |
 | ADR041 | Règles de développement du 11/12/2026 : CONTRIBUTING.md, aucune attribution d'outil, release et déploiement (précise ADR023 et ADR025) | Acté (11/12/2026) |
 | ADR042 | Un taux nouveau cité dans un contrat s'écrit seul ; un écart avec le MASTER va à Adrian, le contrat prime (précise ADR040) | Acté (11/12/2026) |
+| ADR043 | Interface de validation : le pilote valide sur un clic de l'utilisateur, jamais n'émet | Acté (14/12/2026) |
 
 ---
 
@@ -862,3 +863,25 @@ Avec F-60 et F-63, le LLM propose des lignes du MASTER à partir des pièces. La
 ### Conséquences
 - `proposed_rules.new_rate_from_contract` ; T-RGP-01 écrit désormais la fiche complète du contrat d'essai, T-RGP-15 garde la règle par type de pièce.
 - Le skill pilote et `references/FORMAT_DECISIONS.md` § 11 suivent.
+
+## ADR043 — Interface de validation : le pilote valide sur un clic de l'utilisateur
+
+**Date** : 2026-12-14
+**Statut** : Acté (14/12/2026), décision d'Adrian ; précise la règle 2 du skill pilote (F-62)
+
+### Contexte
+Valider un mois demandait de lire l'aperçu du moteur en terminal, puis de taper une commande `valider` par facture avec son empreinte : « trop indigeste en lignes de commandes ». Adrian a choisi une page privée (Artifact) où ses clics s'enregistrent, que le pilote relit pour lancer les commandes.
+
+### Décision
+- **Une page par entité et par mois**, générée par `facturation interface --html` sur la préparation courante, publiée en Artifact privé depuis le compte de l'utilisateur (la base d'un Artifact n'est pas partagée entre comptes).
+- **Un clic ne porte qu'un choix** (facture à valider, ligne choisie pour un créneau, oui ou non à une question), jamais un montant, un taux ni des heures.
+- **Le pilote valide seulement sur un clic Valider** de l'utilisateur, avec l'empreinte que la page lui a montrée (`valider --oui --empreinte`) ; une empreinte qui ne correspond plus n'est pas validée, la page est republiée. Les créneaux et les questions deviennent un fichier de décisions (confiance 1, modèle `humain`) appliqué par `decisions appliquer`.
+- **Inchangé** : `emettre` reste à l'utilisateur, depuis le poste de facturation (ADR032) ; aucun mail n'est envoyé ; `inclure` d'une facture reste à demander.
+
+### Conséquences
+- `facturation/interface.py`, commande `facturation interface` (F-80) ; format : `references/FORMAT_DECISIONS.md` § 12 ; procédure : `references/INTERFACE_VALIDATION.md`.
+- Règle 2 du skill pilote : la seule exception à « jamais `valider` à la place de l'utilisateur ».
+
+### Alternatives écartées
+- Copier-coller des commandes depuis la page : gardé en secours seulement (« Copier pour le pilote »).
+- Valider depuis la page sans passer par le moteur : impossible, la page n'a pas accès au poste, et la validation doit rester contrôlée par l'empreinte.

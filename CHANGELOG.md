@@ -4,6 +4,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions : `0
 
 ## [Unreleased]
 
+### Ajouté
+- F-80 (ADR043) : interface de validation du mois. `facturation interface --mois AAAA-MM --json` rend en un seul objet, en lecture seule, le bandeau (prêtes, bloquées, créneaux, questions), les factures avec leur empreinte et chaque blocage traduit (cause en clair, ce qui le lève ; un blocage inconnu garde son texte, « non traduite »), la file à classer avec ses lignes candidates et, avec `--decisions F`, les décisions sous 0,90 comme questions. `--html` écrit la page autonome `_sorties/<AAAA-MM>/interface.html`, publiée en Artifact privé par le pilote ; chaque clic y est un document de la base de l'Artifact, sans montant, taux ni heures. `facturation interface clics --fichier C --sortie D` transforme les clics relus en fichier de décisions (confiance 1, modèle `humain`) et en validations à l'empreinte vue ; le skill pilote valide seulement sur un clic Valider de l'utilisateur, n'émet jamais. Procédure : `references/INTERFACE_VALIDATION.md`.
+
 ## [v0.2.0] - 2026-12-13
 
 Première version livrée : socle (lot 0), facturation du mois de bout en bout (lot 1) et début du lot 2 (page de suivi, brouillons de mail, règles proposées, rejeu).

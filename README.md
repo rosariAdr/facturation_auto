@@ -120,6 +120,7 @@ Valeurs par défaut du profil : préparation le 20 du mois à 16 h (ADR027), fac
 ## Racine de données
 
 Elle contient `<ENTITE>/<ENTITE>_MASTER.xlsx` : voir [references/MASTER_SCHEMA.md](references/MASTER_SCHEMA.md). Les scripts la résolvent dans cet ordre : `--data-root` > `--profil` > variable `PCF_DATA_ROOT` > profil par défaut s'il existe > dossier courant.
+| Interface de validation du mois : factures, blocages expliqués, créneaux et questions tranchés d'un clic dans un Artifact privé | Disponible (F-80, ADR043) | `facturation interface --mois AAAA-MM --json` (lecture seule) ou `--html` (page sous `_sorties/<AAAA-MM>/`) ; `facturation interface clics --fichier clics.json` transforme les clics relus en fichier de décisions et en validations à l'empreinte vue. Procédure : [references/INTERFACE_VALIDATION.md](references/INTERFACE_VALIDATION.md) |
 
 ## Usage aujourd'hui
 
@@ -232,7 +233,7 @@ Tous les tests tournent sur des données fictives créées à la volée. Un déf
 
 | Fichier | Contenu |
 |---|---|
-| [references/ADR.md](references/ADR.md) | Décisions en vigueur, ADR001 à 040 |
+| [references/ADR.md](references/ADR.md) | Décisions en vigueur, ADR001 à 043 |
 | [references/ADR_NA.md](references/ADR_NA.md) | Décisions remplacées (`NA_ADRxxx`), pour la piste d'audit |
 | [references/ROADMAP.md](references/ROADMAP.md) | Lots, critères de sortie, fonctionnalités et critères d'acceptation |
 | [references/PLAN_ATTAQUE.md](references/PLAN_ATTAQUE.md) | Ordre, dépendances, fichiers et effort des fonctionnalités restantes, décisions attendues |
@@ -243,6 +244,7 @@ Tous les tests tournent sur des données fictives créées à la volée. Un déf
 | [references/GLOSSAIRE.md](references/GLOSSAIRE.md) | Vocabulaire du projet |
 | [references/RECETTE_DOC.md](references/RECETTE_DOC.md) | Vérifier que la documentation suffit, sur un exemple fictif |
 | [CHANGELOG.md](CHANGELOG.md) | Historique des versions |
+| [references/INTERFACE_VALIDATION.md](references/INTERFACE_VALIDATION.md) | Interface de validation : générer, publier, relire les clics (F-80) |
 | [references/FORMAT_DECISIONS.md](references/FORMAT_DECISIONS.md) | Sorties `--json` et fichier de décisions d'un LLM (F-61) : schéma versionné, refus, rejeu |
 
 ## Conventions
