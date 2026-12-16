@@ -32,7 +32,7 @@ Chaque clic écrit un document `clics/<AAAA-MM>__<type>_<cible>` de la base de l
 
 ## 3. Relire les clics
 
-Quand l'utilisateur dit « j'ai fini » (ou que `clics/<AAAA-MM>__fini` existe) :
+Quand l'utilisateur dit « j'ai fini » (ou que `clics/<AAAA-MM>__fini_fini` existe) :
 
 1. `db_list` de la collection `clics` ; garder les documents du mois, et écrire leurs `data` en liste JSON dans `clics.json`, hors du dépôt.
 2. Transformer :
