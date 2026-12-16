@@ -523,3 +523,37 @@ Rapport `--json` (enveloppe du § 2, `commande: "regles"`) : `action` (`proposer
 ```
 
 Champs facultatifs : `rang` (ligne écrite), `cle` et `avant` (modification), `conflits`, `commentaire`.
+
+## 12. Interface de validation : `facturation interface` (F-80)
+
+`facturation interface --mois AAAA-MM --json [--decisions FICHIER.json]` rend, en lecture seule (ni MASTER, ni classeur, ni journal), ce que montre la page de validation. `--html` écrit la même chose embarquée dans `_sorties/<AAAA-MM>/interface.html` (procédure : `references/INTERFACE_VALIDATION.md`). Codes : 0 ; 1 sans préparation du mois ou pour un MASTER, un journal ou un fichier de décisions illisibles ; 2 pour une erreur d'usage.
+
+```json
+{
+  "version_format": 1, "commande": "interface", "entite": "ROSARI", "code": 0,
+  "mois": "2026-12", "preparation": "2026-12-20T16:00:00+01:00",
+  "bandeau": {"pretes": 1, "bloquees": 1, "creneaux": 2, "questions": 0},
+  "factures": [{
+    "identifiant": "ABC-2026-12", "numero_court": "F1", "ecole": "ABC", "ecole_label": "ÉCOLE FICTIVE A",
+    "periode": {"du": "2026-12-01", "au": "2026-12-31", "libelle": "Déc 2026"},
+    "total_heures": 9.0, "total_ht": "111.06", "statut": "bloqué", "etat": "bloquée", "empreinte": "…",
+    "validable": false, "bon_commande": null,
+    "blocages": [{"texte": "École ABC : bon de commande requis et absent. …", "type": "bon_commande_absent",
+                  "cause": "L'école exige un bon de commande et sa référence n'est pas connue.",
+                  "pour_lever": "Donner la référence du bon de commande reçu (`facturation corriger --bon-commande`)."}],
+    "avertissements": [],
+    "lignes": [{"cle_seance": "…", "date": "2026-12-07", "debut": "…", "fin": "…", "intitule": "…", "heures": 3.0, "montant": "37.02"}]
+  }],
+  "creneaux": [{"cle_seance": "inconnu-1@2026-12-11T13:00+0100", "numero_court": "S3", "date": "2026-12-11",
+                "debut": "…", "fin": "…", "intitule": "Réunion pédagogique", "raison": "…",
+                "candidats": [{"cle": "tarif:ABC|Statistiques|M1", "libelle": "ABC — Statistiques / M1", "onglet": "Tarifs"}]}],
+  "questions": []
+}
+```
+
+- `factures` : un objet par brouillon de la préparation ; montants et heures sont ceux du moteur (`preparation.json`). `empreinte` est celle qu'attend `valider --oui --empreinte`. `validable` : aucun blocage, et état « à valider » ou « à revalider ».
+- `blocages` : `texte` (le message du moteur), `type`, `cause`, `pour_lever`, par la table `interface.TRADUCTIONS` (un motif par message de `preparation.py` et `regles.py`). Un message inconnu garde son texte, `type` vide, `cause` « non traduite », `pour_lever` vide : rien n'est deviné.
+- `creneaux` : la file de `classer --json` (§ 3), candidats avec leur libellé.
+- `questions` : avec `--decisions`, les décisions valides de confiance < 0,90 du fichier (`id`, `nature`, `cible`, `proposition` — `ligne`, `raison` ou `bon_commande`, et `libelle` pour `classer` —, `confiance`, `source`, `modele`, `commentaire`). Sans fichier, la liste est vide. Décidé : aucun emplacement fixe n'existe pour le fichier de la passe, d'où l'option.
+
+**Retour des clics** : `facturation interface clics --mois AAAA-MM --fichier CLICS.json [--sortie DECISIONS.json]`. Entrée : une liste (ou `{"clics": [...]}`) d'objets `{type, cible, choix, mois, entite, preparation, quand}`, plus `empreinte` (facture), `nature` et `proposition` (question). Sortie : `fini`, `fichier_decisions` (format § 4, confiance 1.0, modèle `humain`, source « clic de l'utilisateur dans l'interface, <quand> » ; écrit seulement avec `--sortie`), `validations` (`identifiant`, `empreinte`, `commande`), `perimes` (facture changée ou absente, créneau plus à classer), `sans_suite` (« aucun ne convient », « non »). Pour une même cible, le clic le plus récent l'emporte ; un clic d'un autre mois est ignoré ; un clic d'une autre entité refuse le fichier (code 1, ADR001).

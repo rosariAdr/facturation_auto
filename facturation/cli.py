@@ -30,6 +30,7 @@ Lot 1 :
     facturation taux [--json] [--exporter]   # F-67, taux du MASTER, export _sorties/taux/taux.json
     facturation registre --notion   # F-68, lignes de la base Notion « Registre des factures » (JSON)
     facturation regles proposer --fichier F.json [--dry-run | --oui] [--seuil 0.90] [--mois AAAA-MM] [--agenda AGENDA.ics] [--json]   # F-60, F-63
+    facturation interface --mois AAAA-MM (--json | --html) [--decisions F.json] | interface clics --fichier C.json   # F-80, lecture seule
 Toutes acceptent `--profil CHEMIN`.
 
 `preparer` écrit les brouillons et les aperçus sous `_sorties/<AAAA-MM>/`, `audit` son rapport
@@ -63,6 +64,7 @@ from facturation.commandes import brouillons
 from facturation.commandes import rejouer
 from facturation.commandes import rates
 from facturation.commandes import rules
+from facturation.commandes import interface
 
 _COMMANDES = [
     profil,
@@ -80,6 +82,7 @@ _COMMANDES = [
     rejouer,
     rates,
     rules,
+    interface,
 ]
 
 
